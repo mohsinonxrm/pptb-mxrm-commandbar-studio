@@ -129,6 +129,8 @@ function noteText(note: StepNote): string {
 			return "No ribbon defines it, so Unified Interface ignores it";
 		case "recorded":
 			return "Command Checker's outcome on a test org";
+		case "outlook":
+			return "The Dynamics 365 App for Outlook's rule: false in the browser";
 		default:
 			return `CBS can't tell: it depends on ${note.reason ?? "something CBS doesn't model"}`;
 	}

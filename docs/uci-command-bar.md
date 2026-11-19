@@ -273,7 +273,7 @@ fit under a ⋮ button 44 px wide, last ones first.
   (`ribbon/application.All.xml.gz`), and Simulate shows what the header showed. Controls of one
   group with the same Sequence are ordered Unified Interface's own way (the Outlook mail app's eight
   at Sequence 5), all hidden there. Adding and moving keep your buttons in GlobalTab's New group,
-  the only place they show (#166), and Microsoft's global buttons are read-only. A new button's
+  the only place they show (#166), and Microsoft's global buttons are read-only. The Dynamics 365 App for Outlook's buttons (Track, Untrack, Follow, Insert…) run its own rules (`$webresource:new_MailAppScriptResource`), which ask about the mail open in Outlook: CBS takes them as false in the browser, as Command Checker listed every one hidden here and on forms; that also settles the mail app's form buttons C1 couldn't. A new button's
   command reaches the header 20 to 40 minutes after publishing (#306). Quick actions are #308.
 - **Adding and moving on the bar** (#191 C5): a "+" between two commands (shown on hover) adds a
   button there, through New button; dragging a classic command to another place moves it, and so

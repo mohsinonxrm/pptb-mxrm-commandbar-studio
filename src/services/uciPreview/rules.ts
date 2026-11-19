@@ -85,8 +85,9 @@ export interface StepNote {
 	 * - `ignored`: a rule no ribbon defines, which Unified Interface ignores;
 	 * - `recorded`: the whole rule's outcome, from Command Checker on a real org;
 	 * - `cannot-simulate`: CBS can't work it out.
+	 * - `outlook`: the Dynamics 365 App for Outlook's own rule, false in the browser.
 	 */
-	basis: "assumed" | "ignored" | "recorded" | "cannot-simulate";
+	basis: "assumed" | "ignored" | "recorded" | "cannot-simulate" | "outlook";
 	/** The step or rule, e.g. `CustomRule XrmCore.Rules.Enabled.enableImportForWeb`. */
 	step: string;
 	/** What CBS would need (e.g. "custom JavaScript"), or where a recording comes from. */
@@ -204,6 +205,9 @@ const STATE_FREE: ReadonlySet<string> = new Set([
 	"OutlookVersionRule",
 ]);
 
+/** The Dynamics 365 App for Outlook's script library. */
+const MAIL_APP_LIBRARY = /^\$webresource:new_MailAppScriptResource$/i;
+
 /** One rule step, before `InvertResult`. */
 function evaluateBare(step: RuleStep, ctx: SimulationContext): Verdict {
 	switch (step.kind) {
@@ -317,6 +321,17 @@ function evaluateBare(step: RuleStep, ctx: SimulationContext): Verdict {
 				: yes(value === step.propertyValue);
 		}
 		case "CustomRule":
+			// The Dynamics 365 App for Outlook's own rules ask about the mail open in Outlook: false
+			// in the browser. Command Checker listed every mail app button hidden, on the global
+			// command bar (2026-11-18) and on forms (2026-11-15).
+			if (MAIL_APP_LIBRARY.test(step.library))
+				return yes(false, [
+					{
+						basis: "outlook",
+						step: `CustomRule ${step.functionName}`,
+						reason: "the Dynamics 365 App for Outlook",
+					},
+				]);
 			return cannot(`CustomRule ${step.functionName}`, "custom JavaScript");
 		case "FeatureControlRule":
 			return cannot(

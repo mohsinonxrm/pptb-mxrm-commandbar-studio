@@ -1102,16 +1102,6 @@ const KNOWN_GAPS: Record<string, string[]> = {
 	// row selected missed it (account) or the probe's cached HideCustomAction left it out (contact).
 	"account.HomePageGrid.json w1920.sel1": ["Mscrm.HomepageGrid.account.QuickCampaign"],
 	"contact.HomePageGrid.json w1920.sel1": ["Mscrm.HomepageGrid.contact.QuickCampaign"],
-	// The Outlook mail app's buttons: their first rule (an FCB, or a custom rule) is False, so
-	// Command Checker skipped the rest.
-	"contact.Form.json existing.w1920": [
-		"MailApp.Form.SetRegarding.contact.Button",
-		"MailApp.Form.OpenRecordOnWeb.contact.Button",
-	],
-	"contact.Form.json new.w1920": [
-		"MailApp.Form.SetRegarding.contact.Button",
-		"MailApp.Form.OpenRecordOnWeb.contact.Button",
-	],
 };
 
 /**

@@ -67,6 +67,16 @@ describe("#191 C3 the global command bar, against the recordings", () => {
 		]);
 	});
 
+	it("decides every one: the Outlook mail app's buttons are hidden in the browser, as recorded", () => {
+		const unknown = bar().filter((e) => e.verdict.outcome === "unknown");
+		expect(unknown.map((e) => e.id)).toEqual([]);
+		const track = bar().find((e) => e.id === "MailApp.TrackRegarding.Button")!;
+		expect(track.verdict.outcome).toBe(false);
+		expect(track.verdict.rules.flatMap((r) => r.notes).some((n) => n.basis === "outlook")).toBe(
+			true,
+		);
+	});
+
 	it("takes GlobalTab's controls only, in Command Checker's order where Sequences differ", () => {
 		const entries = bar().filter((e) => e.kind === "classic");
 		expect(entries.every((e) => e.kind === "classic" && e.tabId === "Mscrm.GlobalTab")).toBe(
