@@ -932,8 +932,7 @@ const ENTITY_PROPERTIES: Record<string, Partial<Record<EntityProperty, boolean>>
 
 const parsedCache = new Map<string, ReturnType<typeof parseRibbonXml>>();
 const parsed = (entity: string) => {
-	if (!parsedCache.has(entity))
-		parsedCache.set(entity, parseRecordedRibbon(entity));
+	if (!parsedCache.has(entity)) parsedCache.set(entity, parseRecordedRibbon(entity));
 	return parsedCache.get(entity)!;
 };
 /** A group's own controls, not the items of their menus. */
