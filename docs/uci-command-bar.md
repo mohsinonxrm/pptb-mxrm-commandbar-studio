@@ -260,6 +260,21 @@ fit under a ⋮ button 44 px wide, last ones first.
   agree; in Edit it follows Appearance, with a link to change the context in Simulate. A link opens
   the page in Dynamics 365 with `ribbondebug=true` (a new form for a new record, the list
   otherwise, in the app chosen) to check it live in Command Checker.
+- **The Application location is the global command bar** (#191 C3): Unified Interface draws the
+  application ribbon's GlobalTab in the app header, on every page, not on any page's command bar.
+  Recorded on CRM279420 (Sales Hub, 2026-11-18), the header has Dataverse search's box, then
+  Unified Interface's own Assistant, New, Settings and Help (Command Checker's Global bar lists them
+  as "(system)"), then GlobalTab's controls that pass their rules, New group before Tools, then
+  Copilot and the account. Each is a 48 px icon, its label only its name and tooltip. Of
+  GlobalTab's 32 controls only Connect and share (Sales Hub's) showed; the rest run custom
+  JavaScript or feature flags that were False, or have `Mscrm.HideOnModern` and aren't listed at
+  all (New Activity, New Record, Help, Import Data, Advanced Find). Command Checker's Global bar was
+  recorded rule by rule (`commandChecker/2026-11-18.json`) with the application ribbon
+  (`ribbon/application.All.xml.gz`), and Simulate shows what the header showed. Controls of one
+  group with the same Sequence are ordered Unified Interface's own way (the Outlook mail app's eight
+  at Sequence 5), all hidden there. Adding and moving keep your buttons in GlobalTab's New group,
+  the only place they show (#166), and Microsoft's global buttons are read-only. A new button's
+  command reaches the header 20 to 40 minutes after publishing (#306). Quick actions are #308.
 - **Adding and moving on the bar** (#191 C5): a "+" between two commands (shown on hover) adds a
   button there, through New button; dragging a classic command to another place moves it, and so
   do its context menu (Add a button before / after, Move earlier / later) and Alt+←/→ on the
