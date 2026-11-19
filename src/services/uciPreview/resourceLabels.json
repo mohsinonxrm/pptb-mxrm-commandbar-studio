@@ -79,6 +79,7 @@
 	"$Resources:Ribbon.VisualizationTab.Management.Delete.Label": "Delete Chart",
 	"$Resources:Ribbon.VisualizationTab.Management.Edit.Label": "Edit Chart",
 	"$Resources:Ribbon.VisualizationTab.Save.Save.Label": "Save",
+	"$Resources:TeamsChat.TeamsChatTitle": "Teams Chat",
 	"$Resources(EntityDisplayName):Ribbon.HomepageGrid.MainTab.Actions.Close": "Close {EntityDisplayName}",
 	"$Resources(EntityDisplayName):Ribbon.SubGrid.AddExisting": "Add Existing {EntityDisplayName}",
 	"$Resources(EntityDisplayName):Ribbon.SubGrid.AddNew": "Add New {EntityDisplayName}",

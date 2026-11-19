@@ -1,5 +1,5 @@
 {
-	"source": "Command Checker, CRM279420 (org382cc706), Sales Hub (msdynce_saleshub), a System Administrator, 2026-11-15 and 2026-11-16",
+	"source": "Command Checker, CRM279420 (org382cc706), Sales Hub (msdynce_saleshub), a System Administrator, 2026-11-15 and 2026-11-16 and 2026-11-18",
 	"contexts": {
 		"Form.Create": [
 			"appointment",
@@ -32,13 +32,15 @@
 		"SubGridAssociated.sel0": ["contact"],
 		"SubGridAssociated.sel1": ["contact"],
 		"SubGridStandard.sel0": ["contact"],
-		"SubGridStandard.sel1": ["contact"]
+		"SubGridStandard.sel1": ["contact"],
+		"Global.sel0": ["application"]
 	},
 	"rules": {
 		"AIBuilder.FCB.ShowAIBuilderCommandInUCI": {
 			"HomePageGrid.sel0": false,
 			"HomePageGrid.sel1": false
 		},
+		"AcceleratedSales.AutoRefreshDummyButton.EnableRule": { "Global.sel0": false },
 		"AcceleratedSales.IsFocusedViewEnabled": {
 			"HomePageGrid.sel0": false,
 			"HomePageGrid.sel1": false
@@ -180,9 +182,15 @@
 			"SubGridStandard.sel0": false,
 			"SubGridStandard.sel1": true
 		},
+		"Mscrm.ClientUtil.HideOnMobile": { "Global.sel0": true },
+		"Mscrm.ClientUtil.ValidateCurrentAppModule": { "Global.sel0": true },
+		"Mscrm.ClientUtil.ValidateCurrentAppModuleCSAC": { "Global.sel0": false },
+		"Mscrm.ClientUtil.ValidateCurrentAppModuleCSH": { "Global.sel0": false },
+		"Mscrm.ClientUtil.ValidateCurrentAppModuleCSW": { "Global.sel0": false },
 		"Mscrm.CollabNotEnabled": { "Form.Existing": false },
 		"Mscrm.ContextualEmailHideCommand": { "Form.Create": true },
 		"Mscrm.ConvertActivity": { "Form.Existing": false },
+		"Mscrm.CopilotVisibility": { "Global.sel0": false },
 		"Mscrm.CreateAndReadPrimaryEntityPermission": { "HomePageGrid.sel0": true },
 		"Mscrm.CreateConnection": { "Form.Create": true, "Form.Existing": true },
 		"Mscrm.CreateOrderPrivilege": { "Form.Create": true },
@@ -272,6 +280,7 @@
 			"Form.Existing": true,
 			"HomePageGrid.sel1": true
 		},
+		"Mscrm.DontShowInOutlook": { "Global.sel0": true },
 		"Mscrm.EnableChartsButton": {
 			"HomePageGrid.sel0": false,
 			"HomePageGrid.sel1": false,
@@ -282,6 +291,7 @@
 		},
 		"Mscrm.EnableImportForWeb": { "HomePageGrid.sel0": true, "HomePageGrid.sel1": true },
 		"Mscrm.EnableInsertSignatureInUCI": { "Form.Create": true },
+		"Mscrm.EnableLaunchAppCopilotButton": { "Global.sel0": true },
 		"Mscrm.EnableOnHomePageAspxOrOutlook": {
 			"HomePageGrid.sel0": false,
 			"HomePageGrid.sel1": false
@@ -292,7 +302,8 @@
 		"Mscrm.Enabled": {
 			"HomePageGrid.sel0": true,
 			"HomePageGrid.sel1": true,
-			"Form.Create": true
+			"Form.Create": true,
+			"Global.sel0": true
 		},
 		"Mscrm.EntityFormIsEnabled": {
 			"SubGridAssociated.sel0": true,
@@ -368,6 +379,8 @@
 			"SubGridStandard.sel0": true,
 			"SubGridStandard.sel1": true
 		},
+		"Mscrm.GlobalTab": { "Global.sel0": true },
+		"Mscrm.GlobalTab.LoadCopilotInSidePane": { "Global.sel0": false },
 		"Mscrm.GridFiltersEnabled": { "HomePageGrid.sel0": true, "HomePageGrid.sel1": true },
 		"Mscrm.GridShowHierarchyViewerButton": { "HomePageGrid.sel1": false },
 		"Mscrm.HideAddNewForChildEntities": {
@@ -490,6 +503,7 @@
 		"Mscrm.IsBusinessProcessEnabled": { "Form.Existing": true },
 		"Mscrm.IsChartSelected": { "HomePageGrid.sel0": false, "HomePageGrid.sel1": false },
 		"Mscrm.IsConnectionsEnabledPrimary": { "Form.Create": true, "Form.Existing": true },
+		"Mscrm.IsCoreSalesOct19FeatureEnabled": { "Global.sel0": true },
 		"Mscrm.IsCreateEmailWithEntityDocumentSdkAvilable": { "Form.Existing": false },
 		"Mscrm.IsCustomizable": { "HomePageGrid.sel0": true, "HomePageGrid.sel1": true },
 		"Mscrm.IsDefaultVisualizationModule": {
@@ -604,6 +618,7 @@
 		"Mscrm.IsSaveAsDraftEnabledInvertRule": { "Form.Create": true },
 		"Mscrm.IsSaveAsDraftEnabledRule": { "Form.Create": false },
 		"Mscrm.IsTaskEntityAvailableForUserInMocaOffline": { "HomePageGrid.sel0": true },
+		"Mscrm.IsTeamsChatEnabled": { "Global.sel0": false },
 		"Mscrm.IsUci": {
 			"SubGridAssociated.sel0": true,
 			"SubGridAssociated.sel1": true,
@@ -642,6 +657,7 @@
 		},
 		"Mscrm.MinIncidentMerge": { "HomePageGrid.sel0": false },
 		"Mscrm.ModernCase.CanChangeIncidentForm": { "Form.Create": true },
+		"Mscrm.NewCopilotButtonNotEnabled": { "Global.sel0": false },
 		"Mscrm.NotAListForm": {
 			"HomePageGrid.sel1": true,
 			"SubGridAssociated.sel1": true,
@@ -665,7 +681,8 @@
 			"SubGridAssociated.sel0": true,
 			"SubGridAssociated.sel1": true,
 			"SubGridStandard.sel0": true,
-			"SubGridStandard.sel1": true
+			"SubGridStandard.sel1": true,
+			"Global.sel0": true
 		},
 		"Mscrm.NotOnAccountForm": {
 			"SubGridAssociated.sel0": false,
@@ -689,6 +706,7 @@
 		"Mscrm.OpenCustomizations": { "HomePageGrid.sel0": false, "HomePageGrid.sel1": false },
 		"Mscrm.OpportunityIsClosed": { "Form.Create": false, "Form.Existing": false },
 		"Mscrm.OpportunityIsOpen": { "Form.Create": false, "Form.Existing": true },
+		"Mscrm.OpportunityResearchSidePanelLauncherVisibility": { "Global.sel0": false },
 		"Mscrm.OutlookRenderTypeWeb": { "Form.Create": true, "Form.Existing": true },
 		"Mscrm.Pdf2020Wave2UpdatesEnabled": { "Form.Existing": true },
 		"Mscrm.PrimaryEntityHasStatecode": { "Form.Existing": true, "Form.Create": true },
@@ -895,6 +913,7 @@
 			"SubGridStandard.sel1": true
 		},
 		"Mscrm.ShouldShowCreateAndEmailPDFRibbonCommand": { "Form.Existing": false },
+		"Mscrm.ShowDialerOnOCEngagementHub": { "Global.sel0": false },
 		"Mscrm.ShowExportSelectedToExcel": {
 			"HomePageGrid.sel1": true,
 			"SubGridAssociated.sel1": true,
@@ -940,6 +959,7 @@
 			"SubGridStandard.sel0": true,
 			"SubGridStandard.sel1": true
 		},
+		"Mscrm.ShowOnOCEngagementHubV2": { "Global.sel0": false },
 		"Mscrm.ShowOnQuickAction": { "HomePageGrid.sel1": false },
 		"Mscrm.ShowOnlyInBrowsersForModern": { "Form.Existing": true },
 		"Mscrm.ShowOnlyInOutlookExplorerOrInspector": {
@@ -954,9 +974,11 @@
 			"SubGridAssociated.sel0": true,
 			"SubGridAssociated.sel1": true,
 			"SubGridStandard.sel0": true,
-			"SubGridStandard.sel1": true
+			"SubGridStandard.sel1": true,
+			"Global.sel0": true
 		},
 		"Mscrm.ShowRecurrenceButton": { "Form.Create": true },
+		"Mscrm.ShowSalesOpportunityAgentFREVisibility": { "Global.sel0": false },
 		"Mscrm.SubGrid.EnableRule.SubgridEntityMatchesTarget": {
 			"SubGridAssociated.sel0": false,
 			"SubGridAssociated.sel1": false,
@@ -1049,6 +1071,7 @@
 		"Mscrm.incident.ModernCase.IsModernCaseFullPageForm": { "Form.Create": false },
 		"Mscrm.incident.ModernCase.IsModernCaseQuickCreateForm": { "Form.Create": false },
 		"Mscrm.isAttachFileAlertNeeded": { "Form.Create": false },
+		"Mscrm.isEmbeddedCollaborationEnabled": { "Global.sel0": false },
 		"Mscrm.isNotDynamicList": {
 			"SubGridAssociated.sel0": true,
 			"SubGridAssociated.sel1": true,

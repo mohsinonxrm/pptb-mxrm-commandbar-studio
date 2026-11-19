@@ -67,6 +67,8 @@ export interface BarInput {
 }
 
 const MODERN_BASE = 1_000_000_000;
+/** The global command bar's tab in the application ribbon. */
+const GLOBAL_TAB = "Mscrm.GlobalTab";
 
 /** The classic slot a modern command's sequence names, or undefined if it doesn't name one. */
 export function decodeModernSequence(
@@ -233,7 +235,11 @@ export type SystemItemId =
 	| "ShowChartPane"
 	| "OpenEntityDashboard"
 	| "NavigateToAssociatedGrid"
-	| "CommandChecker";
+	| "CommandChecker"
+	| "Assistant"
+	| "CreateNewRecord"
+	| "Settings"
+	| "Help";
 
 /** Options for the items Unified Interface adds that no ribbon defines. */
 export interface SystemItemOptions {
@@ -255,6 +261,10 @@ const SYSTEM_LABELS: Record<SystemItemId, string> = {
 	OpenEntityDashboard: "Open Dashboards",
 	NavigateToAssociatedGrid: "See the records associated with this view",
 	CommandChecker: "Command checker",
+	Assistant: "Assistant",
+	CreateNewRecord: "New",
+	Settings: "Settings",
+	Help: "Help",
 };
 
 /** Unified Interface's own items before and after the ribbon's commands (docs, point 4). */
@@ -272,7 +282,10 @@ export function systemItems(
 				]
 			: location === "SubGridAssociated"
 				? ["ShowChartPane"]
-				: [];
+				: // The header's own buttons, as Command Checker's Global bar lists them (#191 C3).
+					location === "Global"
+					? ["Assistant", "CreateNewRecord", "Settings", "Help"]
+					: [];
 	const trail: SystemItemId[] = [
 		...(location === "HomePageGrid" ? (["OpenEntityDashboard"] as const) : []),
 		...(location === "SubGridStandard" ? (["NavigateToAssociatedGrid"] as const) : []),
@@ -445,7 +458,12 @@ export function simulateBar(
 	options: SystemItemOptions = {},
 ): SimulatedEntry[] {
 	const system = systemItems(ctx.location, options);
-	const entries = barOrder(input).map((entry): SimulatedEntry => {
+	// The global command bar is the application ribbon's GlobalTab; modern commands can't go there.
+	const bar =
+		ctx.location === "Global"
+			? { ...input, tabs: input.tabs.filter((t) => t.id === GLOBAL_TAB), modern: [] }
+			: input;
+	const entries = barOrder(bar).map((entry): SimulatedEntry => {
 		if (entry.kind === "system") return { ...entry, verdict: shown };
 		// A classic button a migrated modern command stands in for shows as that command does.
 		if (entry.kind === "modern" || entry.replacedBy)

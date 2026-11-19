@@ -21,7 +21,12 @@ import type {
  */
 
 /** The page a command bar is on, as Unified Interface's `EntityRule Context` names it. */
-export type UciLocation = "HomePageGrid" | "Form" | "SubGridStandard" | "SubGridAssociated";
+/**
+ * A page Unified Interface draws a command bar on. `Global` is the global command bar in the app
+ * header (the application ribbon's Mscrm.GlobalTab), on every page (#191 C3).
+ */
+export type UciLocation =
+	"HomePageGrid" | "Form" | "SubGridStandard" | "SubGridAssociated" | "Global";
 
 export type FormState = "Create" | "Existing" | "ReadOnly" | "Disabled" | "BulkEdit";
 

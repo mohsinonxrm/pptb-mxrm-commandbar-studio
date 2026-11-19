@@ -66,15 +66,19 @@ export function RibbonButtonIcon({
 	size,
 	style,
 	light,
+	onDark,
 }: {
 	button: RibbonButton;
 	size: number;
 	style?: React.CSSProperties;
 	/** Drawn on a light surface whatever CBS's theme (Simulate's Dynamics 365 page): no inverting. */
 	light?: boolean;
+	/** Drawn on a dark surface whatever CBS's theme (the Dynamics 365 header, #191 C3): dark glyphs inverted. */
+	onDark?: boolean;
 }) {
 	const environment = useSessionStore((s) => s.connectionUrl);
-	const dark = useUIStore((s) => s.themeMode === "dark") && !light;
+	const themeDark = useUIStore((s) => s.themeMode === "dark");
+	const dark = onDark || (themeDark && !light);
 	const resource = webResourceImageOf(button);
 	const key = resource ? `${environment}|${resource}` : "";
 	const [loaded, setLoaded] = useState<{ key: string; src: string | null }>({

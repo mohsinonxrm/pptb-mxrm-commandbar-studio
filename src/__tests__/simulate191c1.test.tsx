@@ -138,7 +138,8 @@ describe("#191 C1 simulation context", () => {
 		expect(
 			uciLocation("SubGrid", { ...DEFAULT_SIMULATION, subGridPage: "SubGridAssociated" }),
 		).toBe("SubGridAssociated");
-		expect(uciLocation("Application", DEFAULT_SIMULATION)).toBeNull();
+		// The application ribbon's buttons show in the header's global command bar (#191 C3).
+		expect(uciLocation("Application", DEFAULT_SIMULATION)).toBe("Global");
 	});
 
 	it("simulates a System Administrator with the recorded outcomes; a form selects nothing", () => {
@@ -379,10 +380,12 @@ describe("#191 C1 Simulate canvas", () => {
 		useSessionStore.setState({ activeEntity: null });
 	});
 
-	it("says the Application ribbon isn't a page of its own", () => {
+	it("draws the Application location as the header's global command bar (#191 C3)", () => {
 		render(<SimulateCanvas location="Application" />);
-		expect(container.textContent).toContain("Simulate shows an entity's pages");
-		expect(simulated()).toEqual([]);
+		expect(simulated()).toEqual(["Assistant", "CreateNewRecord", "Settings", "Help"]);
+		expect(container.querySelector('[aria-label="Global commands"]')).not.toBeNull();
+		// No records to select on it.
+		expect(container.querySelector('[aria-label="Selected records"]')).toBeNull();
 	});
 });
 

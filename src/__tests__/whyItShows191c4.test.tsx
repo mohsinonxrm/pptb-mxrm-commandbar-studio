@@ -360,16 +360,14 @@ describe("#191 C4 Why it shows here", () => {
 		expect(container.textContent).not.toContain("Change in Simulate");
 	});
 
-	it("says Simulate doesn't cover a location it has no page for", () => {
+	it("judges the Application location on the global command bar (#191 C3)", () => {
 		act(() => useSelectionStore.getState().setLocation("Application"));
 		render(
 			<WhyItShows
 				target={{ kind: "classic", button: button("a", 1, "Cmd.New"), tabId: MAIN }}
 			/>,
 		);
-		expect(container.textContent).toContain(
-			"Simulate covers the main grid, the main form and sub-grids.",
-		);
+		expect(whyText()).toContain("Global command bar, on every page");
 	});
 
 	it("agrees with the bar on a control it leaves out: a HideCustomAction, the chart designer's tab", () => {

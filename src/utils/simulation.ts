@@ -11,6 +11,8 @@ export function uciLocation(location: RibbonLocation, simulation: Simulation): U
 	if (location === "HomepageGrid") return "HomePageGrid";
 	if (location === "Form") return "Form";
 	if (location === "SubGrid") return simulation.subGridPage;
+	// The application ribbon's buttons show in the global command bar (#191 C3).
+	if (location === "Application") return "Global";
 	return null;
 }
 
@@ -24,7 +26,7 @@ export function simulationContext(
 	return {
 		location: page,
 		entity,
-		selectedCount: page === "Form" ? 0 : simulation.selection,
+		selectedCount: page === "Form" || page === "Global" ? 0 : simulation.selection,
 		...(page === "Form" ? { formState: simulation.formState } : {}),
 		privileges: "all",
 		recorded: RECORDED_RULES,
@@ -60,6 +62,7 @@ const PAGE_NAMES: Record<UciLocation, string> = {
 	Form: "Main form",
 	SubGridStandard: "Sub-grid on a form",
 	SubGridAssociated: "Associated view",
+	Global: "Global command bar",
 };
 
 const FORM_STATES: Record<Simulation["formState"], string> = {
@@ -76,6 +79,8 @@ const SELECTIONS: Record<Simulation["selection"], string> = {
 
 /** The page and its state, as the simulation strip sets them: "Main grid, 1 record selected". */
 export function describeContext(page: UciLocation, simulation: Simulation): string {
+	// The header's bar is the same on every page, with no records selected.
+	if (page === "Global") return `${PAGE_NAMES.Global}, on every page`;
 	const state =
 		page === "Form" ? FORM_STATES[simulation.formState] : SELECTIONS[simulation.selection];
 	return `${PAGE_NAMES[page]}, ${state}`;

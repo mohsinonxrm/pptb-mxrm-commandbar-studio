@@ -35,7 +35,7 @@ import { groupControls } from "@/utils/ribbonMenu";
 import {
 	commandCheckerCapture,
 	formatJson,
-	ribbonXml,
+	parseRecordedRibbon,
 	type CommandCheckerCapture,
 } from "@/__fixtures__/uci-preview/load";
 import type {
@@ -933,7 +933,7 @@ const ENTITY_PROPERTIES: Record<string, Partial<Record<EntityProperty, boolean>>
 const parsedCache = new Map<string, ReturnType<typeof parseRibbonXml>>();
 const parsed = (entity: string) => {
 	if (!parsedCache.has(entity))
-		parsedCache.set(entity, parseRibbonXml(ribbonXml(entity), "HomepageGrid", entity));
+		parsedCache.set(entity, parseRecordedRibbon(entity));
 	return parsedCache.get(entity)!;
 };
 /** A group's own controls, not the items of their menus. */
@@ -1075,8 +1075,10 @@ describe("#191 B1 against Command Checker (CRM279420, 2026-11-15 and 2026-11-16)
 				expect(withRecorded, `${id}: with the recorded outcomes`).toBe(shown);
 			}
 			expect(checked).toBeGreaterThan(20);
-			// CBS decides some of them without any recording (5 with an opportunity selected).
-			expect(decided).toBeGreaterThan(2);
+			// CBS decides some of them without any recording (5 with an opportunity selected). Not on
+			// the global command bar: every GlobalTab control there runs custom JavaScript or a feature
+			// flag, so only the recorded outcomes decide it (#191 C3).
+			if (location !== "Global") expect(decided).toBeGreaterThan(2);
 		});
 	}
 });

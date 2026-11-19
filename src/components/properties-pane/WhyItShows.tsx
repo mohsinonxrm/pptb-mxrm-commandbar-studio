@@ -396,8 +396,11 @@ export function WhyItShows({ target }: { target: WhyTarget }) {
 				)
 			: undefined;
 	// Only a main grid and a new form open as the page simulated; the rest are reached from the list.
+	// The global command bar is on every page, the list included.
 	const direct =
-		page === "HomePageGrid" || (page === "Form" && simulation.formState === "Create");
+		page === "HomePageGrid" ||
+		page === "Global" ||
+		(page === "Form" && simulation.formState === "Create");
 
 	return (
 		<div className={styles.root} data-why-it-shows>
