@@ -15,7 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Platform ToolBox's details page shows, were read from `main`, so a beta's npm page showed the
   stable release's version and PPTB showed the stable README. Badges now read the version's own
   tag. The details page reads the branch the version is released from: `release/X.Y` for a beta,
-  `main` for a stable release. `npm run version-badge` sets both, and the release check fails
+  `support/X.Y` for a support release, `main` for any other stable release. `npm run version-badge` sets both, and the release check fails
   when they aren't the version's. As FetchXML Studio and Dataverse Request Studio do.
 
 ## [0.10.0-beta.1] - 2026-11-14

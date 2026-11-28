@@ -43,10 +43,10 @@ export const supportBranchOf = (pkg) => `support/${lineOf(pkg)}`;
  * The git ref of the README Power Platform ToolBox's details page shows
  * (`configurations.readmeUrl`, #309). `pptb-validate` fetches it in CI and in the release build,
  * before the version's tag exists, so it can't be the tag. It's the branch the version is released
- * from, which holds that version's README and is kept (frozen) after the line moves on:
- * - a prerelease: its release branch, release/X.Y;
+ * from, which holds its line's README, not main's:
+ * - a prerelease: its release branch, release/X.Y (kept, frozen at X.Y.0 once the line ships);
  * - a support release (`support: true`, released from support/X.Y): that branch;
- * - any other stable release: main.
+ * - any other stable release: main, which moves on with the next minor.
  * As FetchXML Studio does (#379 there).
  * @param {{ support?: boolean }} [options]
  */
@@ -88,13 +88,34 @@ export const rewriteBadgeLines = (readme, pkg) =>
 
 /**
  * package.json's text with only `configurations.readmeUrl`'s value changed, so the file keeps its
- * formatting. Unchanged when there's no such key.
+ * formatting. Unchanged when there's no such key. The key is found by its current value after
+ * `"configurations"`, so nested objects before it and a top-level `readmeUrl` don't matter.
  */
-export const rewriteReadmeUrl = (pkgText, readmeUrl) =>
-	pkgText.replace(
-		/("configurations"\s*:\s*\{[^{}]*?"readmeUrl"\s*:\s*)"[^"]*"/,
-		(_, key) => `${key}${JSON.stringify(readmeUrl)}`,
+export function rewriteReadmeUrl(pkgText, readmeUrl) {
+	const current = JSON.parse(pkgText).configurations?.readmeUrl;
+	if (typeof current !== "string") return pkgText;
+	const start = pkgText.search(/"configurations"\s*:/);
+	const key = new RegExp(
+		String.raw`("readmeUrl"\s*:\s*)${escapeRegExp(JSON.stringify(current))}`,
 	);
+	return (
+		pkgText.slice(0, start) +
+		pkgText.slice(start).replace(key, (_, prefix) => `${prefix}${JSON.stringify(readmeUrl)}`)
+	);
+}
+
+/**
+ * The branch whose `readmeUrl` rule applies (#309): `--branch`, or main when CI checks a PR into
+ * main or a push to it. A support branch only counts when named with `--branch` (the release
+ * build does, for a support release): CI on support/X.Y also runs on the branch's first push,
+ * which still carries the stable release's `readmeUrl`, and on fixes that aren't releases yet.
+ * @param {{ branch?: string, env?: Record<string, string | undefined> }} input
+ */
+export function checkedBranch({ branch, env = {} }) {
+	if (branch) return branch;
+	const ci = env.GITHUB_BASE_REF || (env.GITHUB_REF_TYPE === "branch" ? env.GITHUB_REF_NAME : "");
+	return ci === "main" ? "main" : undefined;
+}
 
 /**
  * The version badge for a version, as `npm run version-badge` writes it: shields.io's look,

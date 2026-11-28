@@ -158,7 +158,8 @@ Before promoting a beta to `latest`:
 3. Check the release build in PPTB (*Before every tag*), then tag the merge commit on `main`:
    `git switch main && git pull && git tag v0.6.0 && git push origin v0.6.0`.
 4. Run *After every release*, then merge `main` into `dev` (merge commit). **Keep
-   `release/0.6`**, frozen: its betas' `readmeUrl` reads it (#309).
+   `release/0.6`**, frozen: its betas' `readmeUrl` reads it, so they show their line's README
+   rather than the next minor's (#309).
 
 ## Hotfixes (to the current stable release)
 
@@ -272,17 +273,21 @@ even on a tag.
   `raw.githubusercontent.com/...` URLs, and don't use `img.shields.io` or HTML tags. The
   version badge is generated (`npm run version-badge`); update the other badge SVGs by hand
   when the versions they show change.
-- **Each version shows its own README (#309).** npm keeps each version's README for good, and
-  PPTB's details page reads `configurations.readmeUrl`, so neither may follow `main`:
+- **Each version's README follows its own line (#309).** npm keeps each version's README for
+  good, and PPTB's details page reads `configurations.readmeUrl`:
   - **Badge lines** read the version's tag, `refs/tags/vX.Y.Z[-beta.N]/assets/badges/…`. The tag
     is immutable and exists before npm and PPTB show the package; until it's pushed, the
     release-prep PR's preview shows broken badges.
   - **`readmeUrl`** can't be the tag, because `pptb-validate` fetches it in CI and in the
     release build before the tag exists. It reads the branch the version is released from: a
-    beta or rc `release/X.Y`, a support release `support/X.Y`, any other stable release `main`.
-    So release and support branches are kept, frozen, after their line moves on.
+    beta or rc `release/X.Y` (so a beta shows its line's README, frozen at `X.Y.0` once that
+    ships, not the next minor's), a support release `support/X.Y`, any other stable release
+    `main` (which moves on with the next minor). So release and support branches are kept,
+    frozen, after their line moves on.
   - `npm run version-badge` sets both; `check-release.mjs` fails when either isn't the
-    version's (on `main` or `support/X.Y` only that branch's `readmeUrl` passes).
+    version's. On `main` (a PR into it, a push to it) and in the release build of a stable or
+    support release, only that branch's `readmeUrl` passes. CI on `support/X.Y` itself accepts
+    either, since the branch's first push still carries the stable release's `readmeUrl`.
   - Screenshots still read `main`.
 
 ## One-time setup

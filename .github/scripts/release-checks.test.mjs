@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
 	badgeLines,
+	checkedBranch,
 	changelogSections,
 	checkReleaseFiles,
 	expectedIconSource,
@@ -203,6 +204,32 @@ describe("README badges and readmeUrl follow the version (#309)", () => {
 		const text = `{\n\t"readmeUrl": "top",\n\t"configurations": {\n\t\t"website": "w",\n\t\t"readmeUrl": "old"\n\t}\n}\n`;
 		expect(rewriteReadmeUrl(text, "new")).toBe(text.replace('"old"', '"new"'));
 		expect(rewriteReadmeUrl('{ "name": "x" }', "new")).toBe('{ "name": "x" }');
+		// A nested object before it, and the same value at the top level, don't get in the way.
+		const nested = `{"readmeUrl":"old","configurations":{"x":{"y":1},"readmeUrl":"old"}}`;
+		expect(rewriteReadmeUrl(nested, "new")).toBe(
+			`{"readmeUrl":"old","configurations":{"x":{"y":1},"readmeUrl":"new"}}`,
+		);
+	});
+
+	it("takes main from CI, and a support branch only when named (the release build names it)", () => {
+		expect(checkedBranch({ env: { GITHUB_BASE_REF: "main" } })).toBe("main");
+		expect(
+			checkedBranch({
+				env: { GITHUB_BASE_REF: "", GITHUB_REF_TYPE: "branch", GITHUB_REF_NAME: "main" },
+			}),
+		).toBe("main");
+		// The first push of support/0.10 still carries 0.10.0's readmeUrl (main): not strict.
+		expect(
+			checkedBranch({ env: { GITHUB_REF_TYPE: "branch", GITHUB_REF_NAME: "support/0.10" } }),
+		).toBeUndefined();
+		expect(checkedBranch({ env: { GITHUB_BASE_REF: "support/0.10" } })).toBeUndefined();
+		expect(checkedBranch({ env: { GITHUB_REF_TYPE: "tag", GITHUB_REF_NAME: "v0.10.0" } })).toBe(
+			undefined,
+		);
+		expect(checkedBranch({ env: { GITHUB_BASE_REF: "release/0.10" } })).toBeUndefined();
+		expect(checkedBranch({ branch: "support/0.10", env: { GITHUB_BASE_REF: "main" } })).toBe(
+			"support/0.10",
+		);
 	});
 });
 
