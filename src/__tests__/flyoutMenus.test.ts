@@ -683,9 +683,8 @@ describe("#112 a menu your layer already overrides", () => {
 		const all = [...merged.customActions.values()].join("\n");
 		expect(all).not.toContain(`Location="${SEND}.View"`);
 		expect(all).not.toContain("OldLabel");
-		expect(all.match(new RegExp(`Location="${SEND.replace(/\./g, "\\.")}"`, "g"))).toHaveLength(
-			1,
-		);
+		// One override of Send: counted as plain text, no pattern built from the id.
+		expect(all.split(`Location="${SEND}"`).length - 1).toBe(1);
 	});
 });
 
