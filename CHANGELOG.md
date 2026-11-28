@@ -9,14 +9,46 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-11-28
+
+Editor and publish correctness, and performance. Publishing runs in the background and can be
+cancelled, edits are faster on large entities, and a series of fixes makes what Command Bar Studio
+writes and shows match Dynamics 365. This release is 0.10.0-beta.1 plus the fix below; the beta's
+notes below are the full list. Requires Power Platform ToolBox 1.2.7 or later, as 0.9 does.
+
+### Highlights
+
+- **Publish (#107):** imports run in the background, with **Cancel** and **View import log**, and a
+  failed import says why. The publish dialog also checks the XML against Microsoft's ribbon schema,
+  as warnings only, and never blocks a publish (#126).
+- **Faster editing (#111):** an edit copies only the ribbon it changes, and checking for
+  unpublished changes compares only what was edited; on a large entity an undo is about ten times
+  faster.
+- **Compare with published** shows what Publish will import, moved tabs included (#216).
+- **Translate tab and group titles** (#136).
+- **Fixes:** global command bar locations (#166), sub-grid notes (#167), Microsoft's grid and
+  quick action rules (#162), scaling and template checks (#165), Open a URL with web resources
+  (#160), the context value picker (#161), and raw `$Resources:` keys (#201).
+- **The solution picker** is the scope chip FetchXML Studio and Dataverse Request Studio share
+  (#174, #264), and Command Bar Studio says "entity" throughout.
+
+### ⚠️ Upgrading from 0.9.x
+
+- **Nothing to do:** the PPTB requirement (1.2.7) and the published format are the same.
+- **Changes you'll notice:** **Publish** imports in the background, with **Cancel** while it runs;
+  the solution picker is a chip in the top bar; and the app says "entity" where it said "table".
+- **0.9.x is end of life:** 0.9.0 is deprecated on npm and gets no support window, because 0.10.0
+  needs the same PPTB (see `SECURITY.md`).
+
 ### 🐛 Fixed
 
 - **Each version's README shows its own badges (#309).** The README's badges, and the README Power
   Platform ToolBox's details page shows, were read from `main`, so a beta's npm page showed the
   stable release's version and PPTB showed the stable README. Badges now read the version's own
   tag. The details page reads the branch the version is released from: `release/X.Y` for a beta,
-  `support/X.Y` for a support release, `main` for any other stable release. `npm run version-badge` sets both, and the release check fails
-  when they aren't the version's. As FetchXML Studio and Dataverse Request Studio do.
+  `support/X.Y` for a support release, `main` for any other stable release.
+  `npm run version-badge` sets both, and the release check fails when they aren't the version's.
+  As FetchXML Studio and Dataverse Request Studio do.
 
 ## [0.10.0-beta.1] - 2026-11-14
 
