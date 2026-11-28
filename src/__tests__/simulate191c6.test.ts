@@ -6,6 +6,7 @@ import { describe, it, expect } from "vitest";
 import { parseRecordedRibbon } from "@/__fixtures__/uci-preview/load";
 import { ribbonRules, simulateBar, standInVerdict } from "@/services/uciPreview/bar";
 import { RECORDED_RULES } from "@/services/uciPreview/recordedRules";
+import { fillEntityNames } from "@/services/uciPreview/labels";
 import { mapAppActionRow, CLASSIC_RULES_NAV } from "@/services/modernCommands";
 import { groupControls } from "@/utils/ribbonMenu";
 import type { RibbonButton } from "@/types/ribbon";
@@ -85,5 +86,24 @@ describe("#191 C6 a migrated command keeps the classic rules its migration dropp
 			(e) => e.id === "Mscrm.Form.contact.SendSelected",
 		)!;
 		expect(entry.verdict.outcome).toBe(false);
+	});
+});
+
+describe("#191 C6 the entity's names in a migrated command's label", () => {
+	it("fills Microsoft's placeholders as Unified Interface draws them", () => {
+		const contact = { name: "Contact", plural: "Contacts" };
+		// The contact sub-grid, live: "New Contact", "Add Existing Contact", "Export Contacts".
+		expect(fillEntityNames("New {EntityLogicalNameMarker}", contact)).toBe("New Contact");
+		expect(fillEntityNames("Add Existing {EntityLogicalNameMarker}", contact)).toBe(
+			"Add Existing Contact",
+		);
+		expect(fillEntityNames("Export {EntityLogicalNameCollectionMarker}", contact)).toBe(
+			"Export Contacts",
+		);
+		expect(fillEntityNames("Refresh", contact)).toBe("Refresh");
+		// Without a plural, a label that takes one can't be filled.
+		expect(
+			fillEntityNames("Assign {EntityLogicalNameCollectionMarker}", { name: "Contact" }),
+		).toBeUndefined();
 	});
 });

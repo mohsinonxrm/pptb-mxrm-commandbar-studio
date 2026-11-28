@@ -32,6 +32,7 @@ import {
 import { summarizeStep } from "@/utils/ruleEngine";
 import { commandCheckerUrl, describeContext } from "@/utils/simulation";
 import { GLOBAL_TAB_ID } from "@/utils/globalTab";
+import { fillEntityNames, type EntityNames } from "@/services/uciPreview/labels";
 import type { RibbonButton, RuleStep } from "@/types/ribbon";
 import type { ModernCommand } from "@/types/modernCommand";
 
@@ -252,12 +253,15 @@ const OFF_BAR: Record<OffBar, string> = {
 };
 
 /** Why the verdict is what it is, before the rules: the cases no single rule explains first. */
-function headline(verdict: EntryVerdict, standIn?: ModernCommand): string[] {
+function headline(verdict: EntryVerdict, standIn?: ModernCommand, names?: EntityNames): string[] {
 	const out: string[] = [];
-	if (standIn)
+	if (standIn) {
+		const label =
+			(standIn.label && names && fillEntityNames(standIn.label, names)) || standIn.label;
 		out.push(
-			`The modern command “${standIn.label || standIn.uniqueName}” takes its place on the bar, so its rules decide.`,
+			`The modern command “${label || standIn.uniqueName}” takes its place on the bar, so its rules decide.`,
 		);
+	}
 	const special = verdict.offBar
 		? OFF_BAR[verdict.offBar]
 		: verdict.hiddenBySelection
@@ -305,6 +309,7 @@ export function WhyItShows({ target }: { target: WhyTarget }) {
 	const { simulation, page, context, rules, entries, overrides } = useSimulatedPage(location);
 	const connectionUrl = useSessionStore((s) => s.connectionUrl);
 	const entityLabel = useSessionStore((s) => s.activeEntity?.displayName);
+	const entityPlural = useSessionStore((s) => s.activeEntity?.collectionName);
 	const isActivity = useSessionStore((s) => !!s.activeEntity?.isActivity);
 	const appFilter = useModernCommandStore((s) => s.appFilter);
 	const canvasMode = useUIStore((s) => s.canvasMode);
@@ -390,7 +395,11 @@ export function WhyItShows({ target }: { target: WhyTarget }) {
 							: `It's an item of “${parentName}”'s menu, which shows here.`,
 				]
 			: []),
-		...headline(verdict, standIn),
+		...headline(
+			verdict,
+			standIn,
+			entityLabel ? { name: entityLabel, plural: entityPlural } : undefined,
+		),
 	];
 	const stepsOf = (r: RuleVerdict) =>
 		(r.kind === "display" ? rules.displayRules : rules.enableRules).get(r.ruleId)?.steps;

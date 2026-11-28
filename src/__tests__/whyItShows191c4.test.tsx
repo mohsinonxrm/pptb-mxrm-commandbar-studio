@@ -447,6 +447,20 @@ describe("#191 C4 Why it shows here", () => {
 		expect(whyText()).toContain("The modern command “New+” takes its place on the bar");
 		expect(whyText()).toContain("Records are selected, and its command doesn't count them");
 	});
+
+	it("names a stand-in with the entity's name in its placeholder (#191 C6)", () => {
+		loadModern([
+			modernRow({
+				appactionid: M1,
+				uniquename: "x.New",
+				buttonlabeltext: "New {EntityLogicalNameMarker}",
+				origin: 1,
+			}),
+		]);
+		select("x.New");
+		render(<PropertiesPane />);
+		expect(whyText()).toContain("The modern command “New Account” takes its place on the bar");
+	});
 });
 
 describe("#191 C4 helpers", () => {

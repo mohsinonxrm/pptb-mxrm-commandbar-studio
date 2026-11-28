@@ -37,6 +37,23 @@ const DISPLAY_NAME: Record<string, string> = {
 	appointment: "Appointment",
 	activitypointer: "Activity",
 };
+/** Their plural display names (DisplayCollectionName), as the bars write them. */
+const PLURAL_NAME: Record<string, string> = {
+	contact: "Contacts",
+	account: "Accounts",
+	lead: "Leads",
+	opportunity: "Opportunities",
+	quote: "Quotes",
+	salesorder: "Orders",
+	invoice: "Invoices",
+	product: "Products",
+	incident: "Cases",
+	email: "Email Messages",
+	task: "Tasks",
+	phonecall: "Phone Calls",
+	appointment: "Appointments",
+	activitypointer: "Activities",
+};
 
 /** Each control's label token, by id, in an entity's saved ribbon (menu items too). */
 function tokensOf(entity: string): Map<string, string> {
@@ -58,21 +75,26 @@ function derive(): Record<string, string> {
 	const bars = new Map<string, Set<string>>();
 	const checker = new Map<string, Set<string>>();
 	let seen = bars;
-	const note = (entity: string, tokens: Map<string, string>, id: string, text: string) => {
+	const note = (entity: string, tokens: Map<string, string>, id: string, raw: string) => {
 		const token = tokens.get(id);
-		// A label with the entity's plural name is left out: the session has no plural to put in.
+		// Command Checker writes the entity's names as placeholders ("New {EntityLogicalNameMarker}").
+		const text = raw
+			.replace(/\{EntityLogicalNameMarker\}/g, "{EntityDisplayName}")
+			.replace(/\{EntityLogicalNameCollectionMarker\}/g, "{EntityPluralDisplayName}");
 		if (
 			!token?.startsWith("$Resources") ||
-			token.startsWith("$Resources(EntityPluralDisplayName)") ||
 			!text ||
-			/[{}]/.test(text) ||
+			/[{}]/.test(text.replace(/\{Entity(Plural)?DisplayName\}/g, "")) ||
 			text === "---"
 		)
 			return;
-		const name = DISPLAY_NAME[entity];
-		const value = /^\$Resources\(EntityDisplayName\):/.test(token)
-			? text.split(name).join("{EntityDisplayName}")
-			: text;
+		const parameter = token.match(/^\$Resources\((\w+)\):/)?.[1];
+		const value =
+			parameter === "EntityDisplayName"
+				? text.split(DISPLAY_NAME[entity]).join("{EntityDisplayName}")
+				: parameter === "EntityPluralDisplayName"
+					? text.split(PLURAL_NAME[entity]).join("{EntityPluralDisplayName}")
+					: text;
 		(seen.get(token) ?? seen.set(token, new Set()).get(token)!).add(value);
 	};
 	const parsedTokens = new Map<string, Map<string, string>>();
@@ -120,19 +142,22 @@ describe("#191 Unified Interface's labels", () => {
 
 	it("gives the text users see, with the entity's name where the label takes it", () => {
 		const tokens = tokensOf("contact");
-		expect(uciLabel(tokens.get("Mscrm.HomepageGrid.contact.Send"), "Contact")).toBe(
+		const contact = { name: "Contact", plural: "Contacts" };
+		expect(uciLabel(tokens.get("Mscrm.HomepageGrid.contact.Send"), contact)).toBe(
 			"Email a Link",
 		);
 		expect(
-			uciLabel(
-				tokens.get("Mscrm.HomepageGrid.contact.MainTab.QuickPowerBI.Button"),
-				"Contact",
-			),
+			uciLabel(tokens.get("Mscrm.HomepageGrid.contact.MainTab.QuickPowerBI.Button"), contact),
 		).toBe("Visualize this view");
-		expect(uciLabel(tokens.get("Mscrm.SubGrid.contact.AddNewStandard"), "Lead")).toBe(
+		expect(uciLabel(tokens.get("Mscrm.SubGrid.contact.AddNewStandard"), { name: "Lead" })).toBe(
 			"Add New Lead",
 		);
-		expect(uciLabel("$Resources:Not.Recorded", "Contact")).toBeUndefined();
-		expect(uciLabel(undefined, "Contact")).toBeUndefined();
+		// A label with the plural name (the live contact sub-grid, 2026-11-27: "Export Contacts"),
+		// and none where the plural isn't known.
+		const exportToken = tokens.get("Mscrm.SubGrid.contact.ExportToExcel");
+		expect(uciLabel(exportToken, contact)).toBe("Export Contacts");
+		expect(uciLabel(exportToken, { name: "Contact" })).toBeUndefined();
+		expect(uciLabel("$Resources:Not.Recorded", contact)).toBeUndefined();
+		expect(uciLabel(undefined, contact)).toBeUndefined();
 	});
 });

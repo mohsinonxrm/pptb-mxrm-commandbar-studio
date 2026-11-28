@@ -31,7 +31,7 @@ export async function fetchEntitiesByMetadataIds(metadataIds: string[]): Promise
 	);
 
 	const select =
-		"MetadataId,LogicalName,SchemaName,DisplayName,IsCustomEntity,IsIntersect,IsActivity";
+		"MetadataId,LogicalName,SchemaName,DisplayName,DisplayCollectionName,IsCustomEntity,IsIntersect,IsActivity";
 
 	const toEntity = (r: Record<string, unknown>): EntityMetadata => ({
 		metadataId: String(r["MetadataId"] ?? ""),
@@ -40,6 +40,8 @@ export async function fetchEntitiesByMetadataIds(metadataIds: string[]): Promise
 		displayName:
 			(r["DisplayName"] as { UserLocalizedLabel?: { Label?: string } })?.UserLocalizedLabel
 				?.Label ?? String(r["LogicalName"] ?? ""),
+		collectionName: (r["DisplayCollectionName"] as { UserLocalizedLabel?: { Label?: string } })
+			?.UserLocalizedLabel?.Label,
 		isCustomEntity: Boolean(r["IsCustomEntity"]),
 		isManaged: false,
 		isIntersect: Boolean(r["IsIntersect"]),

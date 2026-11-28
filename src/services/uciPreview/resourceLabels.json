@@ -83,5 +83,9 @@
 	"$Resources(EntityDisplayName):Ribbon.HomepageGrid.MainTab.Actions.Close": "Close {EntityDisplayName}",
 	"$Resources(EntityDisplayName):Ribbon.SubGrid.AddExisting": "Add Existing {EntityDisplayName}",
 	"$Resources(EntityDisplayName):Ribbon.SubGrid.AddNew": "Add New {EntityDisplayName}",
-	"$Resources(EntityDisplayName):Ribbon.SubGrid.MainTab.Management.Delete": "Delete {EntityDisplayName}"
+	"$Resources(EntityDisplayName):Ribbon.SubGrid.MainTab.Management.Delete": "Delete {EntityDisplayName}",
+	"$Resources(EntityDisplayName):Ribbon.SubGrid.MainTab.New": "New {EntityDisplayName}",
+	"$Resources(EntityPluralDisplayName):Ribbon.SubGrid.Data.Export.ExportToExcel": "Export {EntityPluralDisplayName}",
+	"$Resources(EntityPluralDisplayName):Ribbon.SubGrid.Data.Export.ExportToExcelOnline": "Export {EntityPluralDisplayName} in Excel Online",
+	"$Resources(EntityPluralDisplayName):Ribbon.SubGrid.MainTab.Actions.Assign": "Assign {EntityPluralDisplayName}"
 }
