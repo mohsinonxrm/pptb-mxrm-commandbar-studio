@@ -222,6 +222,33 @@ const useStyles = makeStyles({
 	},
 	fieldValue: { color: D365.text },
 	subHead: { display: "flex", alignItems: "center", gap: "8px", minWidth: 0 },
+	/** Dataverse search's box in the header (#191 C3). */
+	searchBox: {
+		display: "inline-flex",
+		alignItems: "center",
+		gap: "8px",
+		height: "32px",
+		width: "260px",
+		minWidth: "120px",
+		flexShrink: 1,
+		padding: "0 10px",
+		borderRadius: "4px",
+		backgroundColor: "rgba(255,255,255,.92)",
+		color: D365.secondaryText,
+		fontSize: "13px",
+	},
+	copilot: {
+		display: "inline-flex",
+		alignItems: "center",
+		height: "28px",
+		padding: "0 12px",
+		borderRadius: "14px",
+		border: "1px solid rgba(255,255,255,.7)",
+		fontSize: "13px",
+		whiteSpace: "nowrap",
+		flexShrink: 0,
+	},
+	everyPage: { padding: "24px 16px", color: D365.secondaryText },
 });
 
 export interface D365PageProps {
@@ -247,19 +274,50 @@ export function D365Page(props: D365PageProps) {
 				role="region"
 				aria-label={`Dynamics 365 page (simulated): ${pageName(page)}`}
 			>
-				<div className={styles.header} aria-hidden="true">
-					<GridDotsRegular fontSize={20} />
-					<span className={styles.product}>Dynamics 365</span>
-					{props.appName && width !== "phone" && (
-						<span className={styles.app}>{props.appName}</span>
-					)}
-					<span className={styles.spacer} />
-					{width !== "phone" && <SearchRegular fontSize={20} />}
-					{width === "desktop" && <LightbulbRegular fontSize={20} />}
-					<AddRegular fontSize={20} />
-					{width !== "phone" && <SettingsRegular fontSize={20} />}
-					<span className={styles.avatar}>AB</span>
-				</div>
+				{page === "Global" ? (
+					// The global command bar is the header's (#191 C3): real, so not hidden.
+					<div className={styles.header}>
+						<GridDotsRegular fontSize={20} aria-hidden="true" />
+						<span className={styles.product} aria-hidden="true">
+							Dynamics 365
+						</span>
+						{props.appName && width !== "phone" && (
+							<span className={styles.app} aria-hidden="true">
+								{props.appName}
+							</span>
+						)}
+						<span className={styles.spacer} />
+						{width !== "phone" && (
+							<span className={styles.searchBox} aria-hidden="true">
+								<SearchRegular fontSize={16} />
+								Search
+							</span>
+						)}
+						<D365CommandBar label="Global commands" commands={props.commands} header />
+						{width === "desktop" && (
+							<span className={styles.copilot} aria-hidden="true">
+								Copilot
+							</span>
+						)}
+						<span className={styles.avatar} aria-hidden="true">
+							AB
+						</span>
+					</div>
+				) : (
+					<div className={styles.header} aria-hidden="true">
+						<GridDotsRegular fontSize={20} />
+						<span className={styles.product}>Dynamics 365</span>
+						{props.appName && width !== "phone" && (
+							<span className={styles.app}>{props.appName}</span>
+						)}
+						<span className={styles.spacer} />
+						{width !== "phone" && <SearchRegular fontSize={20} />}
+						{width === "desktop" && <LightbulbRegular fontSize={20} />}
+						<AddRegular fontSize={20} />
+						{width !== "phone" && <SettingsRegular fontSize={20} />}
+						<span className={styles.avatar}>AB</span>
+					</div>
+				)}
 				<div className={styles.body}>
 					{width !== "phone" && (
 						<nav className={styles.rail} aria-hidden="true">
@@ -271,6 +329,7 @@ export function D365Page(props: D365PageProps) {
 						{page === "Form" && <FormPage {...props} />}
 						{page === "SubGridStandard" && <SubGridPage {...props} />}
 						{page === "SubGridAssociated" && <AssociatedPage {...props} />}
+						{page === "Global" && <EveryPage />}
 					</div>
 				</div>
 			</div>
@@ -285,9 +344,24 @@ const pageName = (page: UciLocation) =>
 			? "main form"
 			: page === "SubGridStandard"
 				? "sub-grid on a form"
-				: "associated view";
+				: page === "Global"
+					? "global command bar"
+					: "associated view";
 
 const barLabel = (props: D365PageProps) => `${props.entityLabel} Commands`;
+
+/** Any page: the global command bar is in the header of every one. */
+function EveryPage() {
+	const styles = useStyles();
+	return (
+		<div className={styles.card} aria-hidden="true">
+			<div className={styles.everyPage}>
+				The global command bar is in the header of every page of the app: a dashboard, a
+				list, a record.
+			</div>
+		</div>
+	);
+}
 
 function GridPage(props: D365PageProps) {
 	const styles = useStyles();

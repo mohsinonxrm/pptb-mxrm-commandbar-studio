@@ -6,6 +6,7 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { gunzipSync } from "node:zlib";
+import { parseRibbonXml } from "@/services/xmlParser";
 
 const dir = __dirname;
 
@@ -14,6 +15,17 @@ export function ribbonXml(entity: string): string {
 	const plain = resolve(dir, `ribbon/${entity}.All.xml`);
 	if (existsSync(plain)) return readFileSync(plain, "utf-8");
 	return gunzipSync(readFileSync(`${plain}.gz`)).toString("utf-8");
+}
+
+/**
+ * A recorded ribbon, parsed: an entity's (RetrieveEntityRibbon) as its main grid sees it, or the
+ * application ribbon's (`application`, RetrieveApplicationRibbon, #191 C3) as the Application
+ * location, with the template's {!EntityLogicalName}.
+ */
+export function parseRecordedRibbon(entity: string) {
+	return entity === "application"
+		? parseRibbonXml(ribbonXml(entity), "Application", "{!EntityLogicalName}")
+		: parseRibbonXml(ribbonXml(entity), "HomepageGrid", entity);
 }
 
 /** The entities a ribbon was recorded for. */

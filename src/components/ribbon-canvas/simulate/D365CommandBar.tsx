@@ -13,7 +13,15 @@ import {
 	useIsOverflowItemVisible,
 	useOverflowMenu,
 } from "@fluentui/react-components";
-import { AddRegular, ChevronDownRegular, MoreVerticalRegular } from "@fluentui/react-icons";
+import {
+	AddRegular,
+	BugRegular,
+	ChevronDownRegular,
+	LightbulbRegular,
+	MoreVerticalRegular,
+	QuestionRegular,
+	SettingsRegular,
+} from "@fluentui/react-icons";
 import { RibbonButtonIcon } from "@/components/shared/RibbonButtonIcon";
 import type { SimulatedEntry } from "@/services/uciPreview/bar";
 import { D365 } from "./d365Theme";
@@ -116,6 +124,46 @@ const useStyles = makeStyles({
 		":focus-visible": { outline: `2px solid ${D365.text}`, outlineOffset: "-2px" },
 	},
 	compactMore: { width: "28px", height: "28px" },
+	/** The global command bar in the app header (#191 C3): 48 px icon buttons on the dark header. */
+	headerCard: {
+		height: "48px",
+		padding: 0,
+		boxShadow: "none",
+		backgroundColor: "transparent",
+		color: D365.headerText,
+		// It takes the header's free room, icons to the right: sized to its content, Fluent's
+		// Overflow would measure only the room the icons already take and fold them away (review).
+		flex: "1 1 auto",
+		minWidth: "48px",
+	},
+	headerFill: { justifyContent: "flex-end" },
+	headerCommand: {
+		width: "48px",
+		height: "48px",
+		maxWidth: "48px",
+		padding: 0,
+		justifyContent: "center",
+		borderRadius: 0,
+		color: D365.headerText,
+		":hover": { backgroundColor: "rgba(255,255,255,.12)" },
+		":focus-visible": { outline: `2px solid ${D365.headerText}`, outlineOffset: "-2px" },
+	},
+	headerIcon: { display: "inline-flex", color: D365.headerText },
+	headerHidden: { opacity: 0.45, border: "1px dashed rgba(255,255,255,.6)" },
+	headerUnknown: { border: "1px dashed rgba(255,255,255,.6)" },
+	headerSelected: {
+		backgroundColor: "rgba(255,255,255,.2)",
+		border: `1px solid ${D365.headerText}`,
+	},
+	headerMore: { width: "48px", height: "48px", color: D365.headerText, borderRadius: 0 },
+	srOnly: {
+		position: "absolute",
+		width: "1px",
+		height: "1px",
+		overflow: "hidden",
+		clipPath: "inset(50%)",
+		whiteSpace: "nowrap",
+	},
 	fill: { display: "flex", alignItems: "center", flex: "1 1 0", minWidth: 0, overflow: "hidden" },
 	/** A command's place on the bar: the insert marker and drop line sit on its edges. */
 	slot: { position: "relative", display: "inline-flex", flexShrink: 0 },
@@ -192,11 +240,14 @@ export function D365CommandBar({
 	label,
 	commands,
 	compact,
+	header,
 }: {
 	label: string;
 	commands: BarCommandProps[];
 	/** A sub-grid's bar: no card, smaller commands. */
 	compact?: boolean;
+	/** The global command bar in the app header: icons only, on the dark header (#191 C3). */
+	header?: boolean;
 }) {
 	const styles = useStyles();
 	const arrowKeys = useArrowNavigationGroup({ axis: "horizontal", memorizeCurrent: true });
@@ -206,7 +257,11 @@ export function D365CommandBar({
 	const drag: DragState = { dragId, setDragId, dropGap, setDropGap };
 	return (
 		<div
-			className={mergeClasses(styles.card, compact && styles.compact)}
+			className={mergeClasses(
+				styles.card,
+				compact && styles.compact,
+				header && styles.headerCard,
+			)}
 			onDragLeave={(e) => {
 				// Left the bar (not just moved between its commands): no drop place.
 				if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropGap(null);
@@ -215,7 +270,12 @@ export function D365CommandBar({
 			{/* Remounted when the order changes: Overflow measures items once, so a reordered bar
 			    would keep the old ones under ⋮. */}
 			<Overflow key={commands.map((c) => c.entry.id).join("|")} padding={compact ? 32 : 48}>
-				<div className={styles.fill} role="toolbar" aria-label={label} {...arrowKeys}>
+				<div
+					className={mergeClasses(styles.fill, header && styles.headerFill)}
+					role="toolbar"
+					aria-label={label}
+					{...arrowKeys}
+				>
 					{commands.map((c, i) => (
 						<OverflowItem
 							key={c.entry.id}
@@ -228,12 +288,13 @@ export function D365CommandBar({
 								index={i}
 								last={i === commands.length - 1}
 								compact={compact}
+								header={header}
 								editing={editing}
 								drag={drag}
 							/>
 						</OverflowItem>
 					))}
-					<MoreCommands commands={commands} compact={compact} />
+					<MoreCommands commands={commands} compact={compact} header={header} />
 				</div>
 			</Overflow>
 		</div>
@@ -252,10 +313,11 @@ const BarSlot = forwardRef<
 		index: number;
 		last: boolean;
 		compact?: boolean;
+		header?: boolean;
 		editing: BarEditing | null;
 		drag: DragState;
 	}
->(function BarSlot({ command, index, last, compact, editing, drag }, ref) {
+>(function BarSlot({ command, index, last, compact, header, editing, drag }, ref) {
 	const styles = useStyles();
 	const { entry } = command;
 	const movable = !!editing && editing.canMove(entry);
@@ -285,6 +347,7 @@ const BarSlot = forwardRef<
 		<BarCommand
 			{...command}
 			compact={compact}
+			header={header}
 			draggable={movable || undefined}
 			aria-keyshortcuts={movable ? "Alt+ArrowLeft Alt+ArrowRight" : undefined}
 			onDragStart={
@@ -420,11 +483,23 @@ type NativeButtonProps = Pick<
 	"draggable" | "onDragStart" | "onDragEnd" | "onKeyDown" | "aria-keyshortcuts" | "onContextMenu"
 >;
 
+/** The header's own buttons, drawn with Unified Interface's icons. */
+const SYSTEM_ICONS: Partial<Record<string, React.ReactElement>> = {
+	Assistant: <LightbulbRegular fontSize={20} />,
+	CreateNewRecord: <AddRegular fontSize={20} />,
+	Settings: <SettingsRegular fontSize={20} />,
+	Help: <QuestionRegular fontSize={20} />,
+	CommandChecker: <BugRegular fontSize={20} />,
+};
+
 /** One command, as Dynamics 365 draws it. */
 const BarCommand = forwardRef<
 	HTMLButtonElement,
-	BarCommandProps & { compact?: boolean } & NativeButtonProps
->(function BarCommand({ entry, text, reason, selected, mine, onChoose, compact, ...native }, ref) {
+	BarCommandProps & { compact?: boolean; header?: boolean } & NativeButtonProps
+>(function BarCommand(
+	{ entry, text, reason, selected, mine, onChoose, compact, header, ...native },
+	ref,
+) {
 	const styles = useStyles();
 	const v = entry.verdict.outcome;
 	// A flyout shows its chevron, menu filled when opened (Run Report) too; a split button its
@@ -447,28 +522,55 @@ const BarCommand = forwardRef<
 			className={mergeClasses(
 				styles.command,
 				compact && styles.compactCommand,
+				header && styles.headerCommand,
 				entry.kind === "system" && styles.system,
-				v === "unknown" && styles.unknown,
-				v === false && styles.hidden,
+				v === "unknown" && (header ? styles.headerUnknown : styles.unknown),
+				v === false && (header ? styles.headerHidden : styles.hidden),
 				mine && styles.mine,
-				selected && styles.selected,
+				selected && (header ? styles.headerSelected : styles.selected),
 			)}
 			onClick={entry.kind === "system" ? undefined : onChoose}
 		>
-			{entry.kind === "classic" && (
-				<span className={styles.icon}>
-					<RibbonButtonIcon button={entry.button} size={16} light />
-				</span>
+			{header ? (
+				// The header shows icons only: the label is the button's name and tooltip.
+				<>
+					<span className={styles.headerIcon} aria-hidden="true">
+						{entry.kind === "classic" ? (
+							<RibbonButtonIcon button={entry.button} size={20} onDark />
+						) : entry.kind === "system" ? (
+							(SYSTEM_ICONS[entry.id] ?? <AddRegular fontSize={20} />)
+						) : (
+							<AddRegular fontSize={20} />
+						)}
+					</span>
+					<span className={styles.srOnly}>{text}</span>
+				</>
+			) : (
+				<>
+					{entry.kind === "classic" && (
+						<span className={styles.icon}>
+							<RibbonButtonIcon button={entry.button} size={16} light />
+						</span>
+					)}
+					<span className={styles.label}>{text}</span>
+					{menu && split && <span className={styles.splitDivider} aria-hidden="true" />}
+					{menu && <ChevronDownRegular fontSize={12} className={styles.chevron} />}
+				</>
 			)}
-			<span className={styles.label}>{text}</span>
-			{menu && split && <span className={styles.splitDivider} aria-hidden="true" />}
-			{menu && <ChevronDownRegular fontSize={12} className={styles.chevron} />}
 		</button>
 	);
 });
 
 /** ⋮: the commands that didn't fit, in the bar's order. */
-function MoreCommands({ commands, compact }: { commands: BarCommandProps[]; compact?: boolean }) {
+function MoreCommands({
+	commands,
+	compact,
+	header,
+}: {
+	commands: BarCommandProps[];
+	compact?: boolean;
+	header?: boolean;
+}) {
 	const styles = useStyles();
 	const { ref, isOverflowing, overflowCount } = useOverflowMenu<HTMLButtonElement>();
 	if (!isOverflowing) return null;
@@ -482,7 +584,11 @@ function MoreCommands({ commands, compact }: { commands: BarCommandProps[]; comp
 					aria-haspopup="menu"
 					aria-label={`More commands (${overflowCount})`}
 					title="More commands"
-					className={mergeClasses(styles.more, compact && styles.compactMore)}
+					className={mergeClasses(
+						styles.more,
+						compact && styles.compactMore,
+						header && styles.headerMore,
+					)}
 				>
 					<MoreVerticalRegular fontSize={compact ? 16 : 20} />
 				</button>

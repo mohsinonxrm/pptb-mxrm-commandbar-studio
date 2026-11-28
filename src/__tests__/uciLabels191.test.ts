@@ -5,9 +5,12 @@
 import { describe, it, expect, vi } from "vitest";
 import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { parseRibbonXml } from "@/services/xmlParser";
 import { groupControls } from "@/utils/ribbonMenu";
-import { commandCheckerCapture, formatJson, ribbonXml } from "@/__fixtures__/uci-preview/load";
+import {
+	commandCheckerCapture,
+	formatJson,
+	parseRecordedRibbon,
+} from "@/__fixtures__/uci-preview/load";
 import { uciLabel } from "@/services/uciPreview/labels";
 import recorded from "@/services/uciPreview/resourceLabels.json";
 import type { RibbonButton } from "@/types/ribbon";
@@ -37,7 +40,7 @@ const DISPLAY_NAME: Record<string, string> = {
 
 /** Each control's label token, by id, in an entity's saved ribbon (menu items too). */
 function tokensOf(entity: string): Map<string, string> {
-	const p = parseRibbonXml(ribbonXml(entity), "HomepageGrid", entity);
+	const p = parseRecordedRibbon(entity);
 	const out = new Map<string, string>();
 	const walk = (b: RibbonButton) => {
 		const token = b.source?.labelToken;

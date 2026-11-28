@@ -9,6 +9,7 @@ import { useDisplayText } from "@/hooks/useDisplayText";
 import { useSimulatedPage } from "@/hooks/useSimulatedPage";
 import type { SimulatedEntry } from "@/services/uciPreview/bar";
 import { entryReason, moveGap, placementGoal } from "@/utils/simulation";
+import { GLOBAL_NEW_GROUP_ID, GLOBAL_TAB_ID } from "@/utils/globalTab";
 import { planPlacement } from "@/services/uciPreview/bar";
 import { isMenuKind } from "@/utils/ribbonMenu";
 import { uciLabel } from "@/services/uciPreview/labels";
@@ -216,22 +217,41 @@ export function SimulateCanvas({ location }: { location: RibbonLocation }) {
 	// button that isn't yours, the original hidden). Where no Sequence can, it says so.
 	const tabOf = (groupId: string) =>
 		ribbon?.tabs.find((t) => t.groups.some((g) => g.id === groupId))?.id;
+	// The commands either side of where it lands, in words: Unified Interface's own items aren't
+	// ribbon controls (on the global command bar a button goes after Help, whichever of them the
+	// marker was beside), and the moving command isn't its own neighbour.
 	const between = (gap: number, moving?: string) => {
-		const at = (offset: number) => listed[gap + offset];
-		const named = (e: SimulatedEntry | undefined) => (e ? textOf(e) : undefined);
-		return { left: named(at(-1)), right: named(at(0)), moving };
+		const goal = placementGoal(listed, gap, tabOf, moving);
+		const named = (id: string | undefined) => {
+			const e = id ? listed.find((x) => x.id === id) : undefined;
+			return e ? textOf(e) : undefined;
+		};
+		return { left: named(goal.after), right: named(goal.before) };
 	};
+	const place = ({ left, right }: { left?: string; right?: string }) =>
+		right ? `before “${right}”` : left ? `after “${left}”` : "on the bar";
+	const global = location === "Application";
 	const cantPlace = (what: string, gap: number) => {
 		const { left, right } = between(gap);
 		announce(
-			`Can't ${what} ${left && right ? `between ${left} and ${right}` : right ? `before ${right}` : `after ${left}`}: no Sequence puts it there, as the group's controls aren't in Sequence order in the ribbon.`,
+			`Can't ${what} ${left && right ? `between ${left} and ${right}` : right ? `before ${right}` : left ? `after ${left}` : "there"}: ` +
+				(global
+					? "the global command bar takes your buttons only in its New group, which comes before Microsoft's Tools buttons."
+					: "no Sequence puts it there, as the group's controls aren't in Sequence order in the ribbon."),
 		);
+	};
+	// The global command bar takes your buttons only in GlobalTab's New group (#166, #191 C3).
+	const goalFor = (gap: number, moving?: string) => {
+		const goal = placementGoal(listed, gap, tabOf, moving);
+		return global
+			? { ...goal, groups: [{ tabId: GLOBAL_TAB_ID, groupId: GLOBAL_NEW_GROUP_ID }] }
+			: goal;
 	};
 	const moveTo = (id: string, gap: number) => {
 		const at = listed.findIndex((e) => e.id === id);
 		const entry = listed[at];
 		if (entry?.kind !== "classic" || gap === at || gap === at + 1) return;
-		const plan = planPlacement(input, placementGoal(listed, gap, tabOf, id));
+		const plan = planPlacement(input, goalFor(gap, id));
 		if (!plan) {
 			cantPlace(`move ${textOf(entry)}`, gap);
 			return;
@@ -242,9 +262,8 @@ export function SimulateCanvas({ location }: { location: RibbonLocation }) {
 		);
 		if (!movedId) return;
 		selectButtonInContext(location, plan.tabId, plan.groupId, movedId);
-		const { left, right } = between(gap);
 		announce(
-			`Moved ${textOf(entry)} ${right && listed[gap]?.id !== id ? `before ${right}` : `after ${left}`}${movedId === entry.button.id ? "" : ", as your copy"}.`,
+			`Moved ${textOf(entry)} ${place(between(gap, id)).replace(/[“”]/g, "")}${movedId === entry.button.id ? "" : ", as your copy"}.`,
 		);
 		// Keep the keyboard on it: a copy is a new button on the bar.
 		requestAnimationFrame(() =>
@@ -255,16 +274,12 @@ export function SimulateCanvas({ location }: { location: RibbonLocation }) {
 	};
 	const editing: BarEditing = {
 		insertAt(gap) {
-			const plan = planPlacement(input, placementGoal(listed, gap, tabOf));
+			const plan = planPlacement(input, goalFor(gap));
 			if (!plan) {
 				cantPlace("add a button", gap);
 				return;
 			}
-			const { left, right } = between(gap);
-			openNewButton(plan.groupId, {
-				sequence: plan.sequence,
-				where: right ? `before “${right}”` : `after “${left}”`,
-			});
+			openNewButton(plan.groupId, { sequence: plan.sequence, where: place(between(gap)) });
 		},
 		moveTo,
 		moveBy(id, direction) {
@@ -273,6 +288,8 @@ export function SimulateCanvas({ location }: { location: RibbonLocation }) {
 		},
 		canMove: (e) =>
 			e.kind === "classic" &&
+			// Microsoft's global command bar buttons are read-only; yours there move within New.
+			(!global || (e.groupId === GLOBAL_NEW_GROUP_ID && e.button.origin === "unmanaged")) &&
 			// A button that isn't yours moves as your copy; one with a menu can't (publish doesn't
 			// move Microsoft's menus), nor one a migrated modern command stands in for (the copy
 			// wouldn't be it).
@@ -312,7 +329,8 @@ export function SimulateCanvas({ location }: { location: RibbonLocation }) {
 						]}
 						onChange={(v) => setSimulation({ formState: v })}
 					/>
-				) : (
+				) : location === "Application" ? null : (
+					// The global command bar has no records to select.
 					<Segmented
 						label="Selected records"
 						value={simulation.selection}
@@ -361,7 +379,12 @@ export function SimulateCanvas({ location }: { location: RibbonLocation }) {
 				</span>
 				<InfoLabel
 					size="small"
-					info="The command bar as a System Administrator gets it in Unified Interface on the web. Rules CBS can't work out from the ribbon (custom JavaScript, the organization's features, the record's data) use the outcomes Command Checker reported on a test org; the ones still unknown are dashed. The page around the bar is illustrative."
+					info={
+						"The command bar as a System Administrator gets it in Unified Interface on the web. Rules CBS can't work out from the ribbon (custom JavaScript, the organization's features, the record's data) use the outcomes Command Checker reported on a test org; the ones still unknown are dashed. The page around the bar is illustrative." +
+						(location === "Application"
+							? " The global command bar shows the header's own buttons, then GlobalTab's that pass their rules; yours go in its New group. Dataverse adds a new button's command 20 to 40 minutes after it's published, and the button doesn't show until then (#306)."
+							: "")
+					}
 					infoButton={{ "aria-label": "About this simulation" }}
 				/>
 			</div>

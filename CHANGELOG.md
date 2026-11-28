@@ -33,6 +33,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Simulate and follows Appearance in Edit, and modern commands get it too. A link opens the page in
   Dynamics 365 with Command Checker on, to check it live.
 
+- **Simulate the global command bar (#191).** The Application location now shows the Dynamics 365
+  header with its global command bar: the search box, Unified Interface's own Assistant, New,
+  Settings and Help, then the global buttons that pass their rules, as icons, in the order Dynamics
+  365 draws them. It was checked against Command Checker's Global bar on a test org. Your global
+  buttons can be added and moved there, in the New group where they show; Microsoft's are read-only.
+
 - **Add and move commands on Simulate's bar (#191).** Hover between two commands and click **+** to
   add a button there. Drag a command to move it, or use its context menu (**Add a button before /
   after**, **Move earlier / later**) or **Alt+←/→**. It goes into the group at that place, with a
