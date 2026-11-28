@@ -540,6 +540,7 @@ export interface PublishRibbonInput {
 		Partial<
 			Pick<
 				ScopePlan,
+				| "foldedMenuItemIds"
 				| "deletedContainerIds"
 				| "movedButtons"
 				| "editedLocLabelIds"
@@ -834,6 +835,7 @@ export async function buildMergedRibbonDiffXml(
 		editedDisplayRuleIds: input.plan.editedDisplayRuleIds,
 		deletedControlIds: input.plan.deletedButtonIds,
 		unhiddenControlIds: input.plan.unhiddenButtonIds,
+		foldedControlIds: input.plan.foldedMenuItemIds,
 		deletedContainerIds: plan.deletedContainerIds,
 		movedControls: plan.movedButtons,
 		resequencedContainers: [...plan.resequencedTabs, ...plan.resequencedGroups],

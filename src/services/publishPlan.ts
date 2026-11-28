@@ -125,6 +125,11 @@ export interface ScopePlan {
 	editedDisplayRuleIds: string[];
 	/** Unmanaged buttons removed this session. */
 	deletedButtonIds: string[];
+	/**
+	 * Menu items written inside their flyout or split button's override (#112): an override of one
+	 * at its own id, left in the layer from an earlier edit, goes.
+	 */
+	foldedMenuItemIds: string[];
 	/** Buttons hidden when loaded / last published and visible now. */
 	unhiddenButtonIds: string[];
 	/** Tabs and groups the layer adds that were removed this session (#48). */
@@ -219,6 +224,7 @@ export function planScope(input: PlanInput): ScopePlan {
 	const unsupported: string[] = [];
 	const warnings: string[] = [];
 	const deleted: string[] = [];
+	const folded: string[] = [];
 	const unhidden: string[] = [];
 	const deletedContainers: string[] = [];
 	const moved: MovedControl[] = [];
@@ -362,6 +368,11 @@ export function planScope(input: PlanInput): ScopePlan {
 		// now; Unified Interface ignores `_children` once an override exists, so their own
 		// CustomActions go (#112).
 		for (const [key, c] of cur) {
+			for (let p = c.menu?.parentKey; p; p = cur.get(p)?.menu?.parentKey)
+				if (frozen.has(p)) {
+					if (!folded.includes(c.button.id)) folded.push(c.button.id);
+					break;
+				}
 			const b = base.get(key)?.button;
 			if (!b || b.origin !== "unmanaged" || b.overridden || deleted.includes(c.button.id))
 				continue;
@@ -857,6 +868,7 @@ export function planScope(input: PlanInput): ScopePlan {
 		editedEnableRuleIds,
 		editedDisplayRuleIds,
 		deletedButtonIds: deleted,
+		foldedMenuItemIds: folded,
 		unhiddenButtonIds: [...unhidden, ...unhiddenLayer],
 		deletedContainerIds: deletedContainers,
 		movedButtons: moved,

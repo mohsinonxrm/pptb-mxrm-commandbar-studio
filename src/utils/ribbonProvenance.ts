@@ -74,6 +74,31 @@ export function applyLayerOwnership(
 }
 
 /**
+ * After a publish, what the published layer owns and overrides (#112). The current state becomes
+ * the baseline without a reload, so a control your layer now overrides is marked `overridden`,
+ * and an item of yours whose `_children` CustomAction was folded into its menu's override is no
+ * longer yours on its own: it's written with that override from now on.
+ */
+export function refreshLayerOwnership(
+	def: RibbonDefinition,
+	ownIds: Set<string>,
+	overriddenIds: Set<string>,
+): void {
+	for (const tab of def.tabs)
+		for (const group of tab.groups)
+			for (const button of groupControls(group)) {
+				if (overriddenIds.has(button.id) && !ownIds.has(button.id))
+					button.overridden = true;
+				else if (
+					button.origin === "unmanaged" &&
+					!button.overridden &&
+					!ownIds.has(button.id)
+				)
+					applyButtonOrigin(button, { origin: "managed" });
+			}
+}
+
+/**
  * Whether a control is yours: the table's unmanaged layer adds it (set at
  * load, applyLayerOwnership), or it was created this session. Publish removes
  * only these (publishPlan); anything else can only be hidden.

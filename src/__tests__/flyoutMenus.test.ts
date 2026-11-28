@@ -21,7 +21,7 @@ import {
 } from "@/services/ribbonDiffMerge";
 import { planScope, type PlanInput } from "@/services/publishPlan";
 import { layerSnapshotFromParts } from "@/services/dataverse/ribbonLayerService";
-import { applyLayerOwnership } from "@/utils/ribbonProvenance";
+import { applyLayerOwnership, refreshLayerOwnership } from "@/utils/ribbonProvenance";
 import { copyControl, groupControls, menuItemsOf } from "@/utils/ribbonMenu";
 import { useRibbonStore } from "@/store/ribbonStore";
 import type { RibbonButton, RibbonDefinition, RibbonGroup, RibbonLocation } from "@/types/ribbon";
@@ -639,6 +639,53 @@ describe("#112 a menu your layer already overrides", () => {
 		const def = parseOob().ribbon;
 		applyLayerOwnership(def, ownControlIds(parts), overriddenControlIds(parts));
 		expect(ctl(def, SEND)).toMatchObject({ overridden: true, origin: "oob" });
+	});
+
+	it("after a publish that folded your item in, a second publish doesn't try to delete it", () => {
+		// Publish 1: Send relabelled, with your earlier item folded into its override.
+		const base = parseOob().ribbon;
+		const section = ctl(base, SEND).menu!.sections[0];
+		section.controls.push(mine("cbs.contact.Mine.Button", 40));
+		const cur = clone(base);
+		ctl(cur, SEND).label = "Share";
+		const layerXml = `<RibbonDiffXml><CustomActions><CustomAction Id="cbs.contact.Mine.Button.CustomAction" Location="${section.controlsId}._children" Sequence="40"><CommandUIDefinition><Button Id="cbs.contact.Mine.Button" Command="cbs.contact.Mine.Button.Command" Sequence="40" LabelText="Mine" /></CommandUIDefinition></CustomAction></CustomActions></RibbonDiffXml>`;
+		const published = mergeScopeChanges(
+			parseRibbonDiffParts(layerXml),
+			parseRibbonDiffParts(generate(cur, base)),
+			{ deletedControlIds: planOf(cur, base).deletedButtonIds },
+		);
+		// The store makes the current state the baseline and refreshes ownership from the layer.
+		refreshLayerOwnership(cur, ownControlIds(published), overriddenControlIds(published));
+		expect(ctl(cur, SEND).overridden).toBe(true);
+		expect(ctl(cur, "cbs.contact.Mine.Button").origin).toBe("managed");
+		// Publish 2: hide a Microsoft item. Send's override is rewritten, and nothing is deleted.
+		const next = clone(cur);
+		ctl(next, `${SEND}.View`).hidden = true;
+		const plan = planOf(next, cur);
+		expect(plan.unsupported).toEqual([]);
+		expect(plan.deletedButtonIds).toEqual([]);
+		expect(itemIds(overrideOf(generate(next, cur), SEND))).toContain("cbs.contact.Mine.Button");
+	});
+
+	it("drops an old override of a menu item once the item is written inside its menu's override", () => {
+		const base = parseOob().ribbon;
+		ctl(base, SEND).overridden = true;
+		const cur = clone(base);
+		ctl(cur, `${SEND}.View`).label = "Of this view";
+		const plan = planOf(cur, base);
+		expect(plan.foldedMenuItemIds).toContain(`${SEND}.View`);
+		const layerXml = `<RibbonDiffXml><CustomActions><CustomAction Id="${SEND}.Override.CustomAction" Location="${SEND}"><CommandUIDefinition><SplitButton Id="${SEND}" Command="x" LabelText="Share" /></CommandUIDefinition></CustomAction><CustomAction Id="${SEND}.View.Override.CustomAction" Location="${SEND}.View"><CommandUIDefinition><Button Id="${SEND}.View" Command="x" LabelText="OldLabel" /></CommandUIDefinition></CustomAction></CustomActions></RibbonDiffXml>`;
+		const merged = mergeScopeChanges(
+			parseRibbonDiffParts(layerXml),
+			parseRibbonDiffParts(generate(cur, base)),
+			{ foldedControlIds: plan.foldedMenuItemIds },
+		);
+		const all = [...merged.customActions.values()].join("\n");
+		expect(all).not.toContain(`Location="${SEND}.View"`);
+		expect(all).not.toContain("OldLabel");
+		expect(all.match(new RegExp(`Location="${SEND.replace(/\./g, "\\.")}"`, "g"))).toHaveLength(
+			1,
+		);
 	});
 });
 

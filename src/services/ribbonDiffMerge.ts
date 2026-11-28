@@ -418,6 +418,11 @@ export interface ScopeMergeOptions {
 	/** Buttons un-hidden this session: HideCustomActions targeting them are removed. */
 	unhiddenControlIds?: Iterable<string>;
 	/**
+	 * Menu items written inside their flyout or split button's override this time (#112): an
+	 * override of the item at its own id, left from an earlier edit, is removed.
+	 */
+	foldedControlIds?: Iterable<string>;
+	/**
 	 * Commands still used by a button in the edited ribbon. A deleted control's
 	 * command (and its now-unused rules) is removed from the layer unless it is
 	 * listed here or another control in the layer still uses it.
@@ -505,12 +510,6 @@ function innerControls(root: Element): Element[] {
 }
 
 /**
- * Ids of the controls the layer itself adds: the control of a
- * `CustomAction Location="…._children"`, the controls written inside a tab
- * or group such a CustomAction adds, and the menu items written inline in
- * such a control (#27).
- */
-/**
  * Controls your layer overrides (#112): a CustomAction whose Location is the control's own id,
  * not a `…._children` collection. Unified Interface draws the override's control in its place,
  * menu included, so items added to its menu with `_children` don't show (CRM279420, 2026-11-28).
@@ -527,6 +526,12 @@ export function overriddenControlIds(parts: RibbonDiffParts): Set<string> {
 	return out;
 }
 
+/**
+ * Ids of the controls the layer itself adds: the control of a
+ * `CustomAction Location="…._children"`, the controls written inside a tab
+ * or group such a CustomAction adds, and the menu items written inline in
+ * such a control (#27).
+ */
 export function ownControlIds(parts: RibbonDiffParts): Set<string> {
 	const out = new Set<string>();
 	for (const xml of parts.customActions.values()) {
@@ -893,6 +898,7 @@ export function mergeScopeChanges(
 	const editedDisplayRules = new Set(options.editedDisplayRuleIds ?? []);
 	const deleted = new Set(options.deletedControlIds ?? []);
 	const unhidden = new Set(options.unhiddenControlIds ?? []);
+	const folded = new Set(options.foldedControlIds ?? []);
 	const retainedCommands = new Set(options.retainedCommandIds ?? []);
 	const s = serializer();
 
@@ -1039,6 +1045,13 @@ export function mergeScopeChanges(
 			continue;
 		}
 		merged.customActions.set(key, xml);
+	}
+
+	// Item overrides of menu items now written inside their menu's override (#112).
+	for (const id of folded) {
+		const key = overrideAt.get(id);
+		if (key && merged.customActions.get(key) === existing.customActions.get(key))
+			merged.customActions.delete(key);
 	}
 
 	// Reordered tabs and groups the layer adds (#163, #194): the Tab or Group
