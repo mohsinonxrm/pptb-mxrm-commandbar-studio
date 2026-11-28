@@ -22,6 +22,7 @@ import {
 import {
 	AddRegular,
 	EyeRegular,
+	TranslateRegular,
 	GroupRegular,
 	MoreHorizontalRegular,
 	TabDesktopRegular,
@@ -46,6 +47,8 @@ import {
 	RENAME_NOT_PUBLISHABLE,
 } from "@/utils/ribbonProvenance";
 import type { RibbonButton, RibbonGroup, RibbonTab } from "@/types/ribbon";
+import { idCaption } from "@/utils/displayText";
+import { newGroupBlockedReason } from "@/utils/globalTab";
 
 /**
  * The left pane's Structure tab (#194): the location's ribbon as a tree of
@@ -137,6 +140,7 @@ export function StructurePane() {
 	const openNewTab = useUIStore((s) => s.openNewTab);
 	const openNewGroup = useUIStore((s) => s.openNewGroup);
 	const openTabDisplayRules = useUIStore((s) => s.openTabDisplayRules);
+	const openTitleTranslations = useUIStore((s) => s.openTitleTranslations);
 	const announce = useUIStore((s) => s.announce);
 	const noteStructureChoice = useUIStore((s) => s.noteStructureChoice);
 
@@ -155,9 +159,9 @@ export function StructurePane() {
 	const treeRef = useRef<HTMLDivElement>(null);
 
 	const tabText = (tab: RibbonTab) =>
-		captionOf(tab.label, locLabels, lang, tab.source?.titleToken) || tab.id;
+		idCaption(tab.id, captionOf(tab.label, locLabels, lang, tab.source?.titleToken));
 	const groupText = (group: RibbonGroup) =>
-		captionOf(group.label, locLabels, lang, group.source?.titleToken) || group.id;
+		idCaption(group.id, captionOf(group.label, locLabels, lang, group.source?.titleToken));
 	const buttonText = (button: RibbonButton) =>
 		captionOf(button.label, locLabels, undefined, button.source?.labelToken) || button.id;
 
@@ -525,11 +529,11 @@ export function StructurePane() {
 			<div className={styles.body}>
 				{!hasTable ? (
 					<Text as="p" block size={200} className={styles.empty}>
-						Choose a table to see its tabs, groups and buttons.
+						Choose an entity to see its tabs, groups and buttons.
 					</Text>
 				) : !loaded ? (
 					<Text as="p" block size={200} className={styles.empty}>
-						Shown once the table&apos;s ribbon is loaded.
+						Shown once the entity&apos;s ribbon is loaded.
 					</Text>
 				) : tabs.length === 0 ? (
 					<Text as="p" block size={200} className={styles.empty}>
@@ -583,6 +587,21 @@ export function StructurePane() {
 									Rename…
 								</MenuItem>
 							)}
+							{/* Translations of the title, where it's yours (#136) */}
+							<MenuItem
+								icon={<TranslateRegular />}
+								disabled={!canRenameTab(tabMenu.tab)}
+								onClick={() =>
+									openTitleTranslations(
+										location,
+										"tab",
+										tabMenu.tab.id,
+										tabMenu.tab.id,
+									)
+								}
+							>
+								Translate title…
+							</MenuItem>
 							<MenuItem
 								icon={<EyeRegular />}
 								secondaryContent={ruleCount > 0 ? String(ruleCount) : undefined}
@@ -592,6 +611,8 @@ export function StructurePane() {
 							</MenuItem>
 							<MenuItem
 								icon={<AddRegular />}
+								disabled={!!newGroupBlockedReason(location, tabMenu.tab.id)}
+								subText={newGroupBlockedReason(location, tabMenu.tab.id)}
 								onClick={() => {
 									chooseTab(tabMenu.tab);
 									openNewGroup();

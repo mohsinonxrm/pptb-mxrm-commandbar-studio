@@ -39,6 +39,8 @@ import { ribbonUsage } from "@/utils/usage";
 import { reusedButton } from "@/utils/reuseButton";
 import { distinguishingSegment } from "@/utils/idSegment";
 import type { RibbonButton, RibbonLocation } from "@/types/ribbon";
+import { idCaption } from "@/utils/displayText";
+import { newButtonBlockedReason } from "@/utils/globalTab";
 
 /**
  * The left pane's Solution tab (#194): your buttons, the commands, the rules
@@ -216,7 +218,10 @@ export function SolutionElementsPane() {
 
 	// The groups a button can be added to: the open tab's, in the order shown.
 	const tab = ribbons[location].tabs.find((t) => t.id === tabId);
-	const targetGroups = tab ? bySequence(tab.groups) : [];
+	// Not the global command bar's groups that wouldn't show it (#166)
+	const targetGroups = tab
+		? bySequence(tab.groups).filter((g) => !newButtonBlockedReason(location, tab.id, g.id))
+		: [];
 	const crossScope =
 		!!buttonMenu &&
 		(buttonMenu.row.location === "Application") !== (location === "Application");
@@ -534,17 +539,18 @@ export function SolutionElementsPane() {
 							{crossScope && (
 								<MenuGroupHeader>
 									{location === "Application"
-										? "A table's button can't go on the application ribbon."
-										: "An application ribbon button can't go on a table's ribbon."}
+										? "An entity's button can't go on the application ribbon."
+										: "An application ribbon button can't go on an entity's ribbon."}
 								</MenuGroupHeader>
 							)}
 							{targetGroups.length === 0 ? (
 								<MenuItem disabled>No groups on this tab</MenuItem>
 							) : (
 								targetGroups.map((g) => {
-									const label =
-										captionOf(g.label, locLabels, lang, g.source?.titleToken) ||
-										g.id;
+									const label = idCaption(
+										g.id,
+										captionOf(g.label, locLabels, lang, g.source?.titleToken),
+									);
 									return (
 										<MenuItem
 											key={g.id}

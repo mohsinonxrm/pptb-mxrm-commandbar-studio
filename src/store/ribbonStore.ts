@@ -30,6 +30,7 @@ import {
 import type { LayerOrphan } from "@/services/layerOrphans";
 import { defaultTabDisplayRules, newTabCommandId } from "@/services/xmlGenerator";
 import { generateRibbonId, newButtonIds } from "@/utils/idGenerator";
+import { jsonEqual } from "@/utils/jsonEqual";
 import {
 	copyControl,
 	findGroupControl,
@@ -49,6 +50,7 @@ import { useRuntimeLogStore } from "@/store/runtimeLogStore";
 import { canDeleteControl, canDeleteGroup, canDeleteTab } from "@/utils/ribbonProvenance";
 import { onSolutionSwitch, useSessionStore } from "@/store/sessionStore";
 import { useSelectionStore } from "@/store/selectionStore";
+import { newButtonBlockedReason, newGroupBlockedReason } from "@/utils/globalTab";
 import {
 	OPEN_RECORD_ITEM_COMMAND_ID,
 	OPEN_RECORD_ITEM_LOCATIONS,
@@ -572,23 +574,57 @@ function record(
 	return { ...change, ...historyAfter(state, meta, () => workspaceOf(state), coalesceKey) };
 }
 
+/**
+ * The ribbons for a mutator to change in place (#111): a location is copied the first time the
+ * mutator reads it. A one-field edit of one location used to copy all four ribbons, keystrokes
+ * included; now it copies one, and the others stay shared with the state before.
+ */
+function copyOnRead(ribbons: Record<RibbonLocation, RibbonDefinition>): {
+	draft: Record<RibbonLocation, RibbonDefinition>;
+	next: Record<RibbonLocation, RibbonDefinition>;
+} {
+	const next = { ...ribbons };
+	const copied = new Set<PropertyKey>();
+	const draft = new Proxy(next, {
+		get(target, key, receiver) {
+			if (!copied.has(key) && Object.prototype.hasOwnProperty.call(target, key)) {
+				copied.add(key);
+				const location = key as RibbonLocation;
+				target[location] = JSON.parse(JSON.stringify(target[location]));
+			}
+			return Reflect.get(target, key, receiver);
+		},
+		set(target, key, value, receiver) {
+			copied.add(key);
+			return Reflect.set(target, key, value, receiver);
+		},
+	});
+	return { draft, next };
+}
+
 function commitMutation(
 	state: RibbonStoreState,
 	mutator: (ribbons: Record<RibbonLocation, RibbonDefinition>) => void,
 	meta: HistoryMeta,
 	coalesceKey?: string,
 ): Partial<RibbonStoreState> {
-	const next = cloneRibbons(state.ribbons);
-	mutator(next);
+	const { draft, next } = copyOnRead(state.ribbons);
+	mutator(draft);
 	return record(state, { ribbons: next }, meta, coalesceKey);
 }
 
 /**
  * Whether the workspace has anything to publish (#34 review): after an undo
  * the change counter alone can't tell, e.g. when undoing past a publish.
+ *
+ * Compares by reference first (#111): a load or publish shares each location, command, rule and
+ * label between the workspace and its baseline, edits copy only what they change, and undo puts
+ * back the very objects it saved. What is still shared isn't walked; what isn't is compared by
+ * value, so an edit typed back to what was loaded is no change. Nothing in the workspace or the
+ * baseline is changed in place (only copies an edit made itself), so sharing them is safe.
  */
 export function hasPendingChanges(state: RibbonStoreState): boolean {
-	const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+	const same = jsonEqual;
 	return (
 		state.pendingUnhides.entity.length + state.pendingUnhides.application.length > 0 ||
 		state.pendingOrphanDeletes.entity.length + state.pendingOrphanDeletes.application.length >
@@ -609,7 +645,7 @@ export function hasPendingChanges(state: RibbonStoreState): boolean {
 function upsertById<T extends { id: string }>(items: T[], item: T): T[] | null {
 	const i = items.findIndex((x) => x.id === item.id);
 	if (i < 0) return [...items, item];
-	if (JSON.stringify(items[i]) === JSON.stringify(item)) return null;
+	if (jsonEqual(items[i], item)) return null;
 	return items.map((x, j) => (j === i ? item : x));
 }
 
@@ -827,6 +863,13 @@ export function isLoadedControl(
 	);
 }
 
+/** Logs why an add or move to the global command bar was refused (#166); true when it was. */
+function refusedOnGlobalTab(what: string, reason: string | undefined): boolean {
+	if (!reason) return false;
+	useRuntimeLogStore.getState().logWarn("ribbon", `Can't ${what}: ${reason}`);
+	return true;
+}
+
 function isReadOnlyGlobalOobButton(
 	location: RibbonLocation,
 	tabId: string,
@@ -939,9 +982,9 @@ const withoutCommand = (
 function loadedCommands(state: RibbonStoreState, commandId: string): CommandDefinition[] {
 	const loaded = state.baselineCommands.find((c) => c.id === commandId);
 	const current = state.commands.find((c) => c.id === commandId);
-	if (!loaded || !current || JSON.stringify(loaded) === JSON.stringify(current))
-		return state.commands;
-	return state.commands.map((c) => (c.id === commandId ? JSON.parse(JSON.stringify(loaded)) : c));
+	if (!loaded || !current || jsonEqual(loaded, current)) return state.commands;
+	// The loaded definition itself: shared with the baseline, it compares by reference (#111).
+	return state.commands.map((c) => (c.id === commandId ? loaded : c));
 }
 
 export const useRibbonStore = create<RibbonStore>()(
@@ -973,9 +1016,11 @@ export const useRibbonStore = create<RibbonStore>()(
 		future: [],
 
 		loadRibbons(ribbons) {
+			const loaded = cloneRibbons(ribbons);
 			set({
-				ribbons: cloneRibbons(ribbons),
-				baseline: cloneRibbons(ribbons),
+				// The baseline shares the loaded locations (#111): see hasPendingChanges.
+				ribbons: loaded,
+				baseline: { ...loaded },
 				mutationsSincePublish: 0,
 				past: [],
 				future: [],
@@ -1007,18 +1052,24 @@ export const useRibbonStore = create<RibbonStore>()(
 		},
 
 		loadWorkspace(seed) {
+			// One copy of what was loaded, shared by the workspace and its baseline (#111): see
+			// hasPendingChanges. Each gets its own lists.
 			const ribbons = cloneRibbons(seed.ribbons);
+			const commands: CommandDefinition[] = JSON.parse(JSON.stringify(seed.commands));
+			const displayRules: DisplayRule[] = JSON.parse(JSON.stringify(seed.displayRules));
+			const enableRules: EnableRule[] = JSON.parse(JSON.stringify(seed.enableRules));
+			const locLabels: LocLabel[] = JSON.parse(JSON.stringify(seed.locLabels));
 			set({
 				ribbons,
-				baseline: cloneRibbons(ribbons),
-				commands: [...seed.commands],
-				displayRules: [...seed.displayRules],
-				enableRules: [...seed.enableRules],
-				baselineCommands: JSON.parse(JSON.stringify(seed.commands)),
-				baselineDisplayRules: JSON.parse(JSON.stringify(seed.displayRules)),
-				baselineEnableRules: JSON.parse(JSON.stringify(seed.enableRules)),
-				locLabels: [...seed.locLabels],
-				baselineLocLabels: JSON.parse(JSON.stringify(seed.locLabels)),
+				baseline: { ...ribbons },
+				commands,
+				displayRules,
+				enableRules,
+				baselineCommands: [...commands],
+				baselineDisplayRules: [...displayRules],
+				baselineEnableRules: [...enableRules],
+				locLabels,
+				baselineLocLabels: [...locLabels],
 				layers: { ...NO_LAYERS, ...(seed.layers ?? {}) },
 				pendingUnhides: { ...NO_UNHIDES },
 				orphans: { entity: [], application: [], ...(seed.orphans ?? {}) },
@@ -1057,11 +1108,9 @@ export const useRibbonStore = create<RibbonStore>()(
 						application: stillHidden("application"),
 					},
 				};
-				// Nothing to restore (the server has it all): not a change.
-				if (
-					JSON.stringify(workspaceOf({ ...state, ...change })) ===
-					JSON.stringify(workspaceOf(state))
-				)
+				// Nothing to restore (the server has it all): not a change. Key order doesn't
+				// count, as in hasPendingChanges (#111).
+				if (jsonEqual(workspaceOf({ ...state, ...change }), workspaceOf(state)))
 					return state;
 				return record(
 					state,
@@ -1160,6 +1209,17 @@ export const useRibbonStore = create<RibbonStore>()(
 				.find((t) => t.id === dst.tabId)
 				?.groups.find((g) => g.id === dst.groupId);
 			if (!original || !srcGroup || !dstGroup) return null;
+			// Reordering inside a group is fine; moving into another global command bar group isn't
+			if (
+				(src.location !== dst.location ||
+					src.tabId !== dst.tabId ||
+					src.groupId !== dst.groupId) &&
+				refusedOnGlobalTab(
+					`move ${original.id} to ${dst.groupId}`,
+					newButtonBlockedReason(dst.location, dst.tabId, dst.groupId),
+				)
+			)
+				return null;
 			// Judged by the origin it was loaded with, as publish does: "Create
 			// override…" makes the current origin unmanaged, but the button is
 			// still not in your layer. Only when the origin is known (provenance
@@ -1185,7 +1245,7 @@ export const useRibbonStore = create<RibbonStore>()(
 				// commands and rules aren't in the application ribbon, nor the reverse.
 				if ((src.location === "Application") !== (dst.location === "Application"))
 					return refuse(
-						"it isn't yours, and a copy can't move between the table's ribbon and the application ribbon.",
+						"it isn't yours, and a copy can't move between the entity's ribbon and the application ribbon.",
 					);
 				const prefix = sessionIdPrefix();
 				let moved: string | null = null;
@@ -1395,6 +1455,13 @@ export const useRibbonStore = create<RibbonStore>()(
 		},
 
 		addMenuItem({ location, tabId, groupId, parentId, sectionId, item }) {
+			if (
+				refusedOnGlobalTab(
+					`add a menu item to ${parentId}`,
+					newButtonBlockedReason(location, tabId, groupId),
+				)
+			)
+				return;
 			set((state) =>
 				commitMutation(
 					state,
@@ -1442,6 +1509,13 @@ export const useRibbonStore = create<RibbonStore>()(
 		},
 
 		addMenuSection(location, tabId, groupId, parentId, title) {
+			if (
+				refusedOnGlobalTab(
+					`add a menu section to ${parentId}`,
+					newButtonBlockedReason(location, tabId, groupId),
+				)
+			)
+				return;
 			set((state) =>
 				commitMutation(
 					state,
@@ -1541,6 +1615,13 @@ export const useRibbonStore = create<RibbonStore>()(
 		},
 
 		duplicateButton(location, tabId, groupId, buttonId) {
+			if (
+				refusedOnGlobalTab(
+					`duplicate ${buttonId} in ${groupId}`,
+					newButtonBlockedReason(location, tabId, groupId),
+				)
+			)
+				return;
 			set((state) =>
 				commitMutation(
 					state,
@@ -1606,6 +1687,13 @@ export const useRibbonStore = create<RibbonStore>()(
 		},
 
 		createButton({ tabId, groupId, location, button }) {
+			if (
+				refusedOnGlobalTab(
+					`add "${button.label ?? "New Button"}" to ${groupId}`,
+					newButtonBlockedReason(location, tabId, groupId),
+				)
+			)
+				return;
 			set((state) =>
 				commitMutation(
 					state,
@@ -1655,6 +1743,13 @@ export const useRibbonStore = create<RibbonStore>()(
 		},
 
 		createGroup({ tabId, location, group }) {
+			if (
+				refusedOnGlobalTab(
+					`add the group "${group.label ?? "New Group"}" to ${tabId}`,
+					newGroupBlockedReason(location, tabId),
+				)
+			)
+				return;
 			set((state) =>
 				commitMutation(
 					state,
@@ -1725,6 +1820,8 @@ export const useRibbonStore = create<RibbonStore>()(
 		},
 
 		duplicateGroup(location, tabId, groupId) {
+			if (refusedOnGlobalTab(`duplicate ${groupId}`, newGroupBlockedReason(location, tabId)))
+				return;
 			// The copy's id and title, when it kept a title it can't rename once published.
 			let keptTitle: { copyId: string; title: string } | null = null;
 			set((state) =>
@@ -2175,6 +2272,14 @@ export const useRibbonStore = create<RibbonStore>()(
 		},
 
 		customiseButton(location, tabId, groupId, buttonId, idPrefix) {
+			// The copy goes in the same group (#166)
+			if (
+				refusedOnGlobalTab(
+					`customise ${buttonId} in ${groupId}`,
+					newButtonBlockedReason(location, tabId, groupId),
+				)
+			)
+				return null;
 			const state = get();
 			const btn = state.ribbons[location].tabs
 				.find((t) => t.id === tabId)
@@ -2218,7 +2323,7 @@ export const useRibbonStore = create<RibbonStore>()(
 			}
 			const labelIds = new Set(labels.map((l) => l.id));
 			set((s) => {
-				const ribbons = cloneRibbons(s.ribbons);
+				const { draft: ribbons, next: copied } = copyOnRead(s.ribbons);
 				const group = ribbons[location].tabs
 					.find((t) => t.id === tabId)
 					?.groups.find((g) => g.id === groupId);
@@ -2249,7 +2354,7 @@ export const useRibbonStore = create<RibbonStore>()(
 				return record(
 					s,
 					{
-						ribbons,
+						ribbons: copied,
 						...(labels.length > 0
 							? {
 									locLabels: [
@@ -2316,7 +2421,7 @@ export const useRibbonStore = create<RibbonStore>()(
 					historyMeta(
 						"uncustomised",
 						commandId,
-						`command removed from the ${scope === "entity" ? "table's" : "application ribbon's"} layer on publish`,
+						`command removed from the ${scope === "entity" ? "entity's" : "application ribbon's"} layer on publish`,
 						"arrow_undo",
 					),
 				),
@@ -2374,7 +2479,7 @@ export const useRibbonStore = create<RibbonStore>()(
 							id,
 							label: "Open record",
 							tooltipTitle: "Open record",
-							tooltipBody: `Runs the table's ${OPEN_RECORD_ITEM_COMMAND_ID} action for the selected row, as opening a row does.`,
+							tooltipBody: `Runs the entity's ${OPEN_RECORD_ITEM_COMMAND_ID} action for the selected row, as opening a row does.`,
 							kind: "button",
 							templateAlias: "o1",
 							commandId: OPEN_RECORD_ITEM_COMMAND_ID,
@@ -2663,8 +2768,10 @@ export const useRibbonStore = create<RibbonStore>()(
 			set((state) => {
 				const all = Object.keys(state.ribbons) as RibbonLocation[];
 				const published = locations ?? all;
-				const baseline = cloneRibbons(state.baseline);
-				const current = cloneRibbons(state.ribbons);
+				// The published locations become the baseline as they are, shared with the
+				// workspace (#111): only a location the published layer changes is copied.
+				const baseline = { ...state.baseline };
+				const current = { ...state.ribbons };
 				let locLabels = state.locLabels;
 				let baselineLocLabels = state.baselineLocLabels;
 				const withLabels = (list: LocLabel[], from: LocLabel[]) => [
@@ -2677,17 +2784,18 @@ export const useRibbonStore = create<RibbonStore>()(
 				][]) {
 					const locs: RibbonLocation[] =
 						scope === "entity" ? ENTITY_LOCATIONS : ["Application"];
-					for (const loc of locs)
-						if (published.includes(loc)) applyPublishedLayer(current[loc], parts);
+					for (const loc of locs) {
+						if (!published.includes(loc)) continue;
+						if (current[loc] === state.ribbons[loc])
+							current[loc] = JSON.parse(JSON.stringify(current[loc]));
+						applyPublishedLayer(current[loc], parts);
+					}
 					// The layer's labels as published are both current and baseline.
 					const fromLayer = locLabelsFromParts(parts);
 					locLabels = withLabels(locLabels, fromLayer);
-					baselineLocLabels = withLabels(
-						baselineLocLabels,
-						JSON.parse(JSON.stringify(fromLayer)),
-					);
+					baselineLocLabels = withLabels(baselineLocLabels, fromLayer);
 				}
-				for (const loc of published) baseline[loc] = cloneRibbons(current)[loc];
+				for (const loc of published) baseline[loc] = current[loc];
 				const everything = all.every((loc) => published.includes(loc));
 				// Un-hides of published scopes are done: drop them from the hidden list.
 				const layers = { ...state.layers };
@@ -2812,12 +2920,10 @@ export const useRibbonStore = create<RibbonStore>()(
 					pendingOrphanDeletes,
 					...(everything
 						? {
-								baselineCommands: JSON.parse(JSON.stringify(state.commands)),
-								baselineEnableRules: JSON.parse(JSON.stringify(state.enableRules)),
-								baselineDisplayRules: JSON.parse(
-									JSON.stringify(state.displayRules),
-								),
-								baselineLocLabels: JSON.parse(JSON.stringify(locLabels)),
+								baselineCommands: [...state.commands],
+								baselineEnableRules: [...state.enableRules],
+								baselineDisplayRules: [...state.displayRules],
+								baselineLocLabels: [...locLabels],
 								customisedCommandIds: [],
 							}
 						: {}),

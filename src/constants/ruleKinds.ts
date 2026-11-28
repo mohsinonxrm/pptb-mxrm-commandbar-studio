@@ -10,11 +10,11 @@ export const RULE_KIND_LABELS: Record<RuleKind, string> = {
 	CrmOutlookClientVersionRule: "Outlook client version",
 	CustomRule: "Your JavaScript",
 	DeviceTypeRule: "Device",
-	EntityPrivilegeRule: "Table privilege",
-	EntityPropertyRule: "Table property",
-	EntityRule: "Table",
+	EntityPrivilegeRule: "Entity privilege",
+	EntityPropertyRule: "Entity property",
+	EntityRule: "Entity",
 	FeatureControlRule: "Feature control bit",
-	FormEntityContextRule: "Form's table",
+	FormEntityContextRule: "Form's entity",
 	FormStateRule: "Form state",
 	FormTypeRule: "Form type",
 	HideForTabletExperienceRule: "Hide on tablets",
@@ -62,7 +62,7 @@ export const RULE_KIND_GROUPS: RuleKindGroup[] = [
 		kinds: ["FormStateRule", "FormTypeRule", "FormEntityContextRule"],
 	},
 	{
-		label: "Table",
+		label: "Entity",
 		kinds: ["EntityRule", "EntityPrivilegeRule", "EntityPropertyRule", "OptionSetRule"],
 	},
 	{
@@ -163,6 +163,32 @@ export const DISPLAY_ONLY_RULE_TAGS = new Set<string>([
 	"HideIfEmailIsApprovedByAdminBasedOnESPRule",
 	"HideIfProductRecommendationsNotEnabledRule",
 ]);
+
+/**
+ * Microsoft's enable rules that place a grid command (#162): bound by id. They're defined in the
+ * application ribbon, so a table's ribbon doesn't list them.
+ * https://learn.microsoft.com/power-apps/developer/model-driven-apps/define-ribbon-enable-rules
+ */
+export const PLATFORM_ENABLE_RULES: { id: string; label: string }[] = [
+	{ id: "Mscrm.ShowOnGridAndQuickAction", label: "Show on the grid and as a quick action" },
+	{ id: "Mscrm.ShowOnGrid", label: "Show only on the grid" },
+	{ id: "Mscrm.ShowOnQuickAction", label: "Show only as a quick action" },
+];
+export const PLATFORM_ENABLE_RULE_IDS = PLATFORM_ENABLE_RULES.map((r) => r.id);
+
+/**
+ * Whether a rule (or an `<Or>` group in it) has a step of this kind, including one kept as
+ * raw XML because it didn't round-trip.
+ */
+export function hasRuleStepKind(steps: RuleStep[], kind: RuleKind): boolean {
+	return steps.some((s) =>
+		s.kind === "OrRule"
+			? s.groups.some((g) => hasRuleStepKind(g, kind))
+			: s.kind === "RawRule"
+				? s.tagName === kind || new RegExp(`<${kind}\\b`).test(s.xml)
+				: s.kind === kind,
+	);
+}
 
 export type RuleContainer = "enable" | "display";
 

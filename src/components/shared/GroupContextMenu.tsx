@@ -15,6 +15,7 @@ import {
 	CopyRegular,
 	DeleteRegular,
 	RenameRegular,
+	TranslateRegular,
 } from "@fluentui/react-icons";
 import { RenameGroupDialog } from "@/components/modals/RenameGroupDialog";
 import { ChangeGroupTemplateDialog } from "@/components/modals/ChangeGroupTemplateDialog";
@@ -29,6 +30,8 @@ import {
 	RENAME_NOT_PUBLISHABLE,
 } from "@/utils/ribbonProvenance";
 import type { RibbonGroup, RibbonLocation, RibbonTab } from "@/types/ribbon";
+import { idCaption } from "@/utils/displayText";
+import { newButtonBlockedReason, newGroupBlockedReason } from "@/utils/globalTab";
 
 /**
  * The one menu for a ribbon group (#194), wherever it is shown: the Classic
@@ -93,6 +96,7 @@ export function GroupContextMenu({
 	const moveGroup = useRibbonStore((s) => s.moveGroup);
 	const ribbons = useRibbonStore((s) => s.ribbons);
 	const openNewButton = useUIStore((s) => s.openNewButton);
+	const openTitleTranslations = useUIStore((s) => s.openTitleTranslations);
 	// The dialogs outlive the menu (#18: window.prompt / confirm don't work in PPTB).
 	const [renaming, setRenaming] = useState<RibbonGroup | null>(null);
 	const [retemplating, setRetemplating] = useState<RibbonGroup | null>(null);
@@ -106,7 +110,7 @@ export function GroupContextMenu({
 
 	// An imported group keeps its Title token in source (#30): it's the reference to caption.
 	const groupText = (group: RibbonGroup) =>
-		captionOf(group.label, locLabels, lang, group.source?.titleToken) || group.id;
+		idCaption(group.id, captionOf(group.label, locLabels, lang, group.source?.titleToken));
 
 	const menu =
 		target &&
@@ -133,8 +137,11 @@ export function GroupContextMenu({
 					</MenuTrigger>
 					<MenuPopover>
 						<MenuList aria-label={`Actions for ${groupText(group)}`}>
+							{/* Only where the button would show (#166) */}
 							<MenuItem
 								icon={<AddRegular />}
+								disabled={!!newButtonBlockedReason(location, tab.id, group.id)}
+								subText={newButtonBlockedReason(location, tab.id, group.id)}
 								onClick={run(() => openNewButton(group.id))}
 							>
 								Add button…
@@ -162,8 +169,27 @@ export function GroupContextMenu({
 									Rename…
 								</MenuItem>
 							)}
+							{/* Translations of the title, where it's yours (#136) */}
+							<MenuItem
+								icon={<TranslateRegular />}
+								disabled={
+									!canRenameContainer(
+										"group",
+										group.id,
+										baseline[location],
+										scopeLayer({ layers }, location),
+									)
+								}
+								onClick={run(() =>
+									openTitleTranslations(location, "group", tab.id, group.id),
+								)}
+							>
+								Translate title…
+							</MenuItem>
 							<MenuItem
 								icon={<CopyRegular />}
+								disabled={!!newGroupBlockedReason(location, tab.id)}
+								subText={newGroupBlockedReason(location, tab.id)}
 								onClick={run(() => duplicateGroup(location, tab.id, group.id))}
 							>
 								Duplicate group

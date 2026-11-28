@@ -20,6 +20,7 @@ import { findGroupControl, groupControls } from "@/utils/ribbonMenu";
 import { isReadOnlyControlKind } from "@/utils/controlKinds";
 import { LOCATION_INFO } from "@/constants/locationInfo";
 import type { RibbonLocation } from "@/types/ribbon";
+import { idCaption } from "@/utils/displayText";
 
 const useStyles = makeStyles({
 	// A real dialog (#189): focus stays in it, Escape and the backdrop close it.
@@ -101,7 +102,7 @@ const KIND_LABEL: Record<Kind, string> = {
 	command: "Command",
 	enable: "Enable rule",
 	display: "Display rule",
-	table: "Table",
+	table: "Entity",
 };
 
 const GROUPS: { kinds: Kind[]; title: string; limit: number }[] = [
@@ -109,7 +110,7 @@ const GROUPS: { kinds: Kind[]; title: string; limit: number }[] = [
 	{ kinds: ["button"], title: "Buttons", limit: 20 },
 	{ kinds: ["command"], title: "Commands", limit: 30 },
 	{ kinds: ["enable", "display"], title: "Rules", limit: 30 },
-	{ kinds: ["table"], title: "Tables", limit: 30 },
+	{ kinds: ["table"], title: "Entities", limit: 30 },
 ];
 
 interface PaletteItem {
@@ -241,10 +242,14 @@ export const CommandPalette: React.FC = () => {
 								b.id,
 							subtitle: [
 								LOCATION_INFO[loc].label,
-								captionOf(t.label, locLabels, undefined, t.source?.titleToken) ||
+								idCaption(
 									t.id,
-								captionOf(g.label, locLabels, undefined, g.source?.titleToken) ||
+									captionOf(t.label, locLabels, undefined, t.source?.titleToken),
+								),
+								idCaption(
 									g.id,
+									captionOf(g.label, locLabels, undefined, g.source?.titleToken),
+								),
 							].join(" › "),
 							keywords: `${b.label} ${b.id}`,
 							kind: "button",
@@ -377,7 +382,7 @@ export const CommandPalette: React.FC = () => {
 						size="large"
 						// eslint-disable-next-line jsx-a11y/no-autofocus -- the palette is a search dialog: typing starts at once
 						autoFocus
-						placeholder="Search buttons, commands, rules and tables"
+						placeholder="Search buttons, commands, rules and entities"
 						value={query}
 						onChange={(_, d) => {
 							setQuery(d.value);
@@ -461,7 +466,7 @@ export const CommandPalette: React.FC = () => {
 					<Caption1>Enter choose</Caption1>
 					<Caption1>Esc close</Caption1>
 					<Caption1>/ actions only</Caption1>
-					<Caption1>@ tables only</Caption1>
+					<Caption1>@ entities only</Caption1>
 				</div>
 			</DialogSurface>
 		</Dialog>

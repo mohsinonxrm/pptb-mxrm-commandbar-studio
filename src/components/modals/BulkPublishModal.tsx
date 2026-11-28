@@ -34,6 +34,7 @@ import {
 	CodeRegular,
 	CopyRegular,
 	DeleteRegular,
+	DocumentSearchRegular,
 	EditRegular,
 	EyeOffRegular,
 	EyeRegular,
@@ -47,6 +48,10 @@ import { withCloseGuard } from "@/utils/pptbRuntime";
 import { useRuntimeLogStore } from "@/store/runtimeLogStore";
 import {
 	checkBeforePublish,
+	cancelMayStillFinish,
+	fetchImportJobLog,
+	importJobIdOf,
+	isPublishCancelled,
 	publishAllAsync,
 	publishRibbon,
 	withCheckTimeout,
@@ -117,7 +122,7 @@ const useStyles = makeStyles({
 	},
 });
 
-type PublishStatus = "pending" | "publishing" | "success" | "error";
+type PublishStatus = "pending" | "publishing" | "success" | "error" | "cancelled";
 
 /** Status in words (#188): no raw enums in the progress list. */
 const STATUS_TEXT: Record<PublishStatus, string> = {
@@ -125,12 +130,24 @@ const STATUS_TEXT: Record<PublishStatus, string> = {
 	publishing: "Publishing…",
 	success: "Done",
 	error: "Failed",
+	cancelled: "Cancelled",
 };
 const STATUS_COLOR: Record<PublishStatus, BadgeProps["color"]> = {
 	pending: "subtle",
 	publishing: "informative",
 	success: "success",
 	error: "danger",
+	cancelled: "warning",
+};
+
+/** A scope that didn't publish: why, and the import job behind it (#107). */
+type ScopeError = {
+	scope: string;
+	message: string;
+	importJobId?: string;
+	cancelled?: boolean;
+	/** Cancelled while an import ran that Dataverse didn't say ended: it may still finish. */
+	mayStillFinish?: boolean;
 };
 
 const CHANGE_BADGE: Record<
@@ -164,10 +181,46 @@ const FindingList: React.FC<{ findings: ScopeFinding[]; showScope: boolean }> = 
 	);
 };
 
+/** Scopes that didn't publish, each with View import log when an import ran (#107). */
+const ScopeErrorList: React.FC<{
+	errors: ScopeError[];
+	onViewLog: (e: ScopeError) => void;
+}> = ({ errors, onViewLog }) => {
+	const styles = useStyles();
+	return (
+		<ul className={styles.list}>
+			{errors.map((e, i) => (
+				<li key={i}>
+					<span style={{ fontFamily: tokens.fontFamilyMonospace }}>
+						<strong>{e.scope}:</strong> {e.message}
+					</span>
+					{e.importJobId && (
+						<>
+							{" "}
+							<Button
+								size="small"
+								appearance="transparent"
+								icon={<DocumentSearchRegular />}
+								onClick={() => onViewLog(e)}
+							>
+								View import log
+							</Button>
+						</>
+					)}
+				</li>
+			))}
+		</ul>
+	);
+};
+
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 /** How long the pre-publish check may hold Publish back (#35). */
 const PRECHECK_TIMEOUT_MS = 30_000;
+/** How long the schema check (#126) may run. It never holds Publish back. */
+const SCHEMA_CHECK_TIMEOUT_MS = 60_000;
+
+type CheckedXml = { scope: string; xml: string; entity: boolean; changedKeys: string[] };
 
 /**
  * Publishes the table being edited (all of its ribbon locations in one
@@ -240,7 +293,21 @@ export const BulkPublishModal: React.FC = () => {
 	const [progressMessage, setProgressMessage] = useState("");
 	const [publishComment, setPublishComment] = useState("");
 	const [solutionVersion, setSolutionVersion] = useState(activeSolution?.version ?? "1.0.0.0");
-	const [errorMessages, setErrorMessages] = useState<{ scope: string; message: string }[]>([]);
+	const [errorMessages, setErrorMessages] = useState<ScopeError[]>([]);
+	// The run's cancel (#107): set while a run is under way, so a second Publish can't start.
+	const abortRef = React.useRef<AbortController | null>(null);
+	// Cancel is offered while ribbons import; not for the publish-all step, which can't stop.
+	const [cancellable, setCancellable] = useState(false);
+	const [cancelling, setCancelling] = useState(false);
+	// View import log (#107): the import job's data XML of a scope that didn't publish.
+	const [importLog, setImportLog] = useState<{
+		scope: string;
+		importJobId: string;
+		xml?: string | null;
+		error?: string;
+	} | null>(null);
+	// A run still under way when the dialog goes away stops waiting.
+	React.useEffect(() => () => abortRef.current?.abort(), []);
 	// Scopes being published in the current run (frozen when Publish is clicked).
 	const [runScopes, setRunScopes] = useState<string[]>([]);
 	// The number of changes the run publishes, for "Published n changes" afterwards.
@@ -249,7 +316,7 @@ export const BulkPublishModal: React.FC = () => {
 		{ scope: string; result: PublishVerification }[]
 	>([]);
 	// The XML view (#188): what each import writes, without leaving the dialog.
-	const [view, setView] = useState<"summary" | "xml">("summary");
+	const [view, setView] = useState<"summary" | "xml" | "log">("summary");
 	const [openSections, setOpenSections] = useState<string[]>([]);
 
 	const nextVersion = React.useMemo(() => {
@@ -275,7 +342,7 @@ export const BulkPublishModal: React.FC = () => {
 	// the XML view shows.
 	const [checkState, setCheckState] = useState<"idle" | "running" | "done" | "failed">("idle");
 	const [checkFindings, setCheckFindings] = useState<ScopeFinding[]>([]);
-	const [checkXml, setCheckXml] = useState<{ scope: string; xml: string }[]>([]);
+	const [checkXml, setCheckXml] = useState<CheckedXml[]>([]);
 	const [checkError, setCheckError] = useState("");
 	const canCheck =
 		bulkPublishOpen && !!activeSolution && unsupported.length === 0 && scopes.length > 0;
@@ -283,7 +350,7 @@ export const BulkPublishModal: React.FC = () => {
 	const solutionPrefix = activeSolution?.publisherPrefix || publisherPrefix;
 	const runChecks = React.useCallback(async (): Promise<{
 		findings: ScopeFinding[];
-		xml: { scope: string; xml: string }[];
+		xml: CheckedXml[];
 	}> => {
 		const common = {
 			commands,
@@ -301,7 +368,7 @@ export const BulkPublishModal: React.FC = () => {
 			lookupWebResources: (names: string[]) => loadWebResourceStatus(names, solutionId),
 		};
 		const out: ScopeFinding[] = [];
-		const xml: { scope: string; xml: string }[] = [];
+		const xml: CheckedXml[] = [];
 		if (activeEntity && entityPlan?.hasChanges) {
 			const result = await checkBeforePublish(
 				{
@@ -319,7 +386,12 @@ export const BulkPublishModal: React.FC = () => {
 				options,
 			);
 			out.push(...result.findings.map((f) => ({ ...f, scope: activeEntity.logicalName })));
-			xml.push({ scope: activeEntity.logicalName, xml: result.xml });
+			xml.push({
+				scope: activeEntity.logicalName,
+				xml: result.xml,
+				entity: true,
+				changedKeys: result.changedKeys,
+			});
 		}
 		if (includeApplicationRibbon) {
 			const result = await checkBeforePublish(
@@ -332,7 +404,12 @@ export const BulkPublishModal: React.FC = () => {
 				options,
 			);
 			out.push(...result.findings.map((f) => ({ ...f, scope: "Application ribbon" })));
-			xml.push({ scope: "Application ribbon", xml: result.xml });
+			xml.push({
+				scope: "Application ribbon",
+				xml: result.xml,
+				entity: false,
+				changedKeys: result.changedKeys,
+			});
 		}
 		return { findings: out, xml };
 	}, [
@@ -378,12 +455,107 @@ export const BulkPublishModal: React.FC = () => {
 			cancelled = true;
 		};
 	}, [canCheck, publishing, done, runChecks]);
+	// Microsoft's 2017 ribbon schema (#126), once the check above has built the
+	// XML. Its findings are warnings and it never holds Publish back: Dataverse
+	// accepts ribbon XML the schema doesn't describe. Loaded on first use (the
+	// validator is WebAssembly in a Web Worker); where the host allows no
+	// workers, the dialog says it couldn't run.
+	const [schemaState, setSchemaState] = useState<"idle" | "running" | "done" | "unavailable">(
+		"idle",
+	);
+	const [schemaFindings, setSchemaFindings] = useState<ScopeFinding[]>([]);
+	const [schemaError, setSchemaError] = useState("");
+	React.useEffect(() => {
+		if (checkState !== "done" || checkXml.length === 0) {
+			setSchemaState("idle");
+			setSchemaFindings([]);
+			return;
+		}
+		let cancelled = false;
+		setSchemaState("running");
+		setSchemaError("");
+		const run = async () => {
+			const { checkRibbonSchema } = await import("@/services/ribbonXsdCheck");
+			const out: ScopeFinding[] = [];
+			for (const x of checkXml) {
+				const found = await checkRibbonSchema({
+					xml: x.xml,
+					entity: x.entity,
+					changedKeys: x.changedKeys,
+				});
+				out.push(...found.map((f) => ({ ...f, scope: x.scope })));
+			}
+			return out;
+		};
+		withCheckTimeout(run(), SCHEMA_CHECK_TIMEOUT_MS)
+			.then((found) => {
+				if (cancelled) return;
+				setSchemaFindings(found);
+				setSchemaState("done");
+			})
+			.catch((err: unknown) => {
+				if (cancelled) return;
+				setSchemaFindings([]);
+				setSchemaError(err instanceof Error ? err.message : String(err));
+				setSchemaState("unavailable");
+			});
+		return () => {
+			cancelled = true;
+		};
+	}, [checkState, checkXml]);
+	const schemaNote =
+		schemaState === "running"
+			? "Checking against Microsoft's ribbon schema…"
+			: schemaState === "unavailable"
+				? `Microsoft's ribbon schema check couldn't run here (${schemaError}). It never blocks publishing.`
+				: "";
 	const checkErrors = checkFindings.filter((f) => f.severity === "error");
 	const checkWarnings = checkFindings.filter((f) => f.severity === "warning");
-	const showFindingScope = new Set(checkFindings.map((f) => f.scope)).size > 1;
+	// Two imports (the entity and the application ribbon): every finding says which.
+	const showFindingScope =
+		checkXml.length > 1 || new Set(checkFindings.map((f) => f.scope)).size > 1;
 	const checkBlocks = canCheck && (checkState === "running" || checkErrors.length > 0);
 
-	const handlePublish = () =>
+	// One run at a time (#107): a second click, before the first re-render, starts nothing.
+	const startPublish = () => {
+		if (abortRef.current) return;
+		const controller = new AbortController();
+		abortRef.current = controller;
+		void handlePublish(controller.signal).finally(() => {
+			if (abortRef.current === controller) abortRef.current = null;
+			setCancellable(false);
+			setCancelling(false);
+		});
+	};
+
+	// Cancel (#107): the run stops at its next step; an import being waited for stops at once,
+	// and Dataverse is asked to cancel it.
+	const cancelPublish = () => {
+		if (!abortRef.current || cancelling) return;
+		setCancelling(true);
+		setProgressMessage("Cancelling…");
+		useRuntimeLogStore.getState().logWarn("publish", "Publish cancelled.");
+		abortRef.current.abort();
+	};
+
+	const openImportLog = (e: ScopeError) => {
+		if (!e.importJobId) return;
+		const importJobId = e.importJobId;
+		setImportLog({ scope: e.scope, importJobId });
+		setView("log");
+		fetchImportJobLog(importJobId).then(
+			(xml) =>
+				setImportLog((cur) => (cur?.importJobId === importJobId ? { ...cur, xml } : cur)),
+			(err: unknown) =>
+				setImportLog((cur) =>
+					cur?.importJobId === importJobId
+						? { ...cur, error: err instanceof Error ? err.message : String(err) }
+						: cur,
+				),
+		);
+	};
+
+	const handlePublish = (signal: AbortSignal) =>
 		withCloseGuard(async () => {
 			if (
 				!activeSolution ||
@@ -429,18 +601,61 @@ export const BulkPublishModal: React.FC = () => {
 			setRunScopes(scopes);
 			setRunCount(changes.length);
 			setStatusMap(Object.fromEntries(scopes.map((s) => [s, "pending" as PublishStatus])));
+			setImportLog(null);
+			setView("summary");
+			setCancellable(true);
 
 			let hadError = false;
 			const published: RibbonLocation[] = [];
 			// The layers as imported: the store takes their scaling / labels (#66 review).
 			const importedLayers: { entity?: RibbonDiffParts; application?: RibbonDiffParts } = {};
-			const errors: { scope: string; message: string }[] = [];
+			const errors: ScopeError[] = [];
+			// Once cancelling, the progress line keeps saying so while a step that can't stop ends.
+			const progress = (msg: string) => {
+				if (!signal.aborted) setProgressMessage(msg);
+			};
+			// A scope that didn't publish (#107): cancelled or failed, with its import job.
+			const failScope = (scope: string, err: unknown, what: string) => {
+				hadError = true;
+				const cancelled = isPublishCancelled(err);
+				errors.push({
+					scope,
+					message: fmt(err),
+					importJobId: importJobIdOf(err),
+					cancelled,
+					mayStillFinish: cancelMayStillFinish(err),
+				});
+				if (cancelled) logs.logWarn("publish", `${what} cancelled: ${fmt(err)}`);
+				else logs.logError("publish", `${what} failed: ${fmt(err)}`);
+				setStatusMap((prev) => ({ ...prev, [scope]: cancelled ? "cancelled" : "error" }));
+			};
+			// A scope the run didn't get to, because it was cancelled.
+			const skipCancelled = (scope: string) => {
+				hadError = true;
+				errors.push({
+					scope,
+					message: "Not published: you cancelled the publish.",
+					cancelled: true,
+				});
+				setStatusMap((prev) => ({ ...prev, [scope]: "cancelled" }));
+			};
 			const verified: { scope: string; result: PublishVerification }[] = [];
 			const logs = useRuntimeLogStore.getState();
 			const fmt = (e: unknown) => (e instanceof Error ? e.message : String(e));
 			// The comment goes to the Console log with this publish (#109): it was collected and dropped.
 			if (publishComment.trim())
 				logs.logInfo("publish", `Publish comment: ${publishComment.trim()}`);
+			// Published anyway: the schema warnings go to the Console log with it (#126).
+			if (schemaState === "running")
+				logs.logInfo(
+					"publish",
+					"Microsoft's ribbon schema check hadn't finished when this publish started; its findings aren't logged.",
+				);
+			for (const f of schemaFindings)
+				logs.logWarn(
+					"publish",
+					`Microsoft's ribbon schema doesn't allow this (${f.scope}): ${f.message}`,
+				);
 			const common = {
 				commands,
 				enableRules,
@@ -450,6 +665,7 @@ export const BulkPublishModal: React.FC = () => {
 				baselineEnableRules,
 				baselineDisplayRules,
 				publishCustomizations: true,
+				signal,
 				// The language the canvas resolved labels in (#106 review): a fresh read could
 				// differ and turn unchanged labels into edits.
 				languageCode: baseLanguageCode,
@@ -486,7 +702,7 @@ export const BulkPublishModal: React.FC = () => {
 							})),
 							plan: entityPlan,
 						},
-						(msg) => setProgressMessage(msg),
+						progress,
 					);
 					published.push(...ENTITY_LOCATIONS);
 					importedLayers.entity = result.parts;
@@ -496,16 +712,15 @@ export const BulkPublishModal: React.FC = () => {
 					if (result.verification) verified.push({ scope, result: result.verification });
 					setStatusMap((prev) => ({ ...prev, [scope]: "success" }));
 				} catch (err) {
-					hadError = true;
-					errors.push({ scope, message: fmt(err) });
-					logs.logError("publish", `Ribbon publish failed (${scope}): ${fmt(err)}`);
-					setStatusMap((prev) => ({ ...prev, [scope]: "error" }));
+					failScope(scope, err, `Ribbon publish (${scope})`);
 				}
 			} else if (activeEntity) {
 				published.push(...ENTITY_LOCATIONS); // nothing changed there
 			}
 
-			if (includeApplicationRibbon && !switched()) {
+			if (includeApplicationRibbon && !switched() && signal.aborted) {
+				skipCancelled("Application ribbon");
+			} else if (includeApplicationRibbon && !switched()) {
 				const scope = "Application ribbon";
 				setStatusMap((prev) => ({ ...prev, [scope]: "publishing" }));
 				try {
@@ -520,25 +735,26 @@ export const BulkPublishModal: React.FC = () => {
 							ribbonCustomizationIds: solutionRibbonComponentIds ?? [],
 							plan: appPlan,
 						},
-						(msg) => setProgressMessage(msg),
+						progress,
 					);
 					published.push("Application");
 					importedLayers.application = result.parts;
 					if (result.verification) verified.push({ scope, result: result.verification });
 					setStatusMap((prev) => ({ ...prev, [scope]: "success" }));
 				} catch (err) {
-					hadError = true;
-					errors.push({ scope, message: fmt(err) });
-					logs.logError("publish", `Application ribbon publish failed: ${fmt(err)}`);
-					setStatusMap((prev) => ({ ...prev, [scope]: "error" }));
+					failScope(scope, err, "Application ribbon publish");
 				}
 			} else if (!appPlan.hasChanges) {
 				published.push("Application"); // nothing changed there
 			}
 
-			if (!hadError && publishStrategy === "allAsync") {
+			// Publishing everything can't be stopped once it starts: no Cancel from here on.
+			setCancellable(false);
+			if (!hadError && publishStrategy === "allAsync" && signal.aborted) {
+				skipCancelled("Publish all customizations");
+			} else if (!hadError && publishStrategy === "allAsync") {
 				try {
-					await publishAllAsync((msg) => setProgressMessage(msg), { guard });
+					await publishAllAsync(progress, { guard });
 				} catch (err) {
 					hadError = true;
 					errors.push({ scope: "Publish all customizations", message: fmt(err) });
@@ -598,6 +814,7 @@ export const BulkPublishModal: React.FC = () => {
 		setCheckXml([]);
 		setCheckError("");
 		setView("summary");
+		setImportLog(null);
 		setOpenSections([]);
 		setTarget({ confirmed: false });
 		setPublishStrategy("targeted");
@@ -614,7 +831,7 @@ export const BulkPublishModal: React.FC = () => {
 	const appRibbonPending = appPlan.hasChanges && !solutionSupportsAppRibbon;
 	const problems = unsupported.length + (canCheck ? checkErrors.length : 0);
 	const checkWarningCount = canCheck
-		? checkWarnings.length + (checkState === "failed" ? 1 : 0)
+		? checkWarnings.length + schemaFindings.length + (checkState === "failed" ? 1 : 0)
 		: 0;
 	// Problems open by themselves when there are any (#188).
 	React.useEffect(() => {
@@ -638,8 +855,8 @@ export const BulkPublishModal: React.FC = () => {
 		: baseLanguageUnknown
 			? {
 					intent: "error",
-					title: "Reload the table first",
-					text: "The organization's base language couldn't be read when the table loaded, so labels are shown in English. Publishing now could write English texts as the base language's titles.",
+					title: "Reload the entity first",
+					text: "The organization's base language couldn't be read when the entity loaded, so labels are shown in English. Publishing now could write English texts as the base language's titles.",
 				}
 			: unsupported.length > 0
 				? {
@@ -671,7 +888,7 @@ export const BulkPublishModal: React.FC = () => {
 							: {
 									intent: "info",
 									title: "Nothing to publish",
-									text: "Every change on this table is already published.",
+									text: "Every change on this entity is already published.",
 								}
 						: publishAllBlocked
 							? {
@@ -708,14 +925,22 @@ export const BulkPublishModal: React.FC = () => {
 			? `Publish ${plural(changes.length, "change")}`
 			: "Publish";
 	const editing = !publishing && !done;
+	const failedScopes = errorMessages.filter((e) => !e.cancelled);
+	const cancelledScopes = errorMessages.filter((e) => e.cancelled);
 
 	return (
 		<AppDialog
 			open={bulkPublishOpen}
 			onOpenChange={(open) => !open && !publishing && handleClose()}
 			// XML reads better wide, as in the editor drawer (#229).
-			size={view === "xml" ? "large" : "medium"}
-			title={view === "xml" ? "What Publish imports" : title}
+			size={view === "summary" ? "medium" : "large"}
+			title={
+				view === "xml"
+					? "What Publish imports"
+					: view === "log" && importLog
+						? `Import log: ${importLog.scope}`
+						: title
+			}
 			startActions={
 				editing ? (
 					view === "summary" ? (
@@ -739,13 +964,24 @@ export const BulkPublishModal: React.FC = () => {
 			}
 			actions={
 				<>
-					<Button appearance="secondary" onClick={handleClose} disabled={publishing}>
-						{done ? "Close" : "Cancel"}
-					</Button>
+					{publishing ? (
+						// Stops the publish (#107); the dialog stays open to say what happened.
+						<Button
+							appearance="secondary"
+							onClick={cancelPublish}
+							disabled={!cancellable || cancelling}
+						>
+							{cancelling ? "Cancelling…" : "Cancel"}
+						</Button>
+					) : (
+						<Button appearance="secondary" onClick={handleClose}>
+							{done ? "Close" : "Cancel"}
+						</Button>
+					)}
 					{!done && (
 						<Button
 							appearance="primary"
-							onClick={() => void handlePublish()}
+							onClick={startPublish}
 							disabled={
 								publishing ||
 								!activeSolution ||
@@ -763,7 +999,52 @@ export const BulkPublishModal: React.FC = () => {
 				</>
 			}
 		>
-			{view === "xml" && editing ? (
+			{view === "log" && importLog ? (
+				<div className={styles.content}>
+					<Text>
+						What Dataverse recorded for import job {importLog.importJobId}: each
+						component it processed, with its result.
+					</Text>
+					{importLog.error !== undefined ? (
+						<MessageBar intent="error" layout="multiline">
+							<MessageBarBody>
+								The import log couldn&apos;t be read: {importLog.error}
+							</MessageBarBody>
+						</MessageBar>
+					) : importLog.xml === undefined ? (
+						<Spinner
+							size="tiny"
+							labelPosition="after"
+							label="Reading the import log…"
+						/>
+					) : importLog.xml === null ? (
+						<MessageBar intent="info" layout="multiline">
+							<MessageBarBody>
+								There&apos;s no import log for this import. Dataverse writes one
+								once it starts importing the solution; a solution file it rejects
+								outright has none.
+							</MessageBarBody>
+						</MessageBar>
+					) : (
+						<div className={styles.options}>
+							<div className={styles.xmlHeader}>
+								<Text weight="semibold">{importLog.scope}</Text>
+								<Button
+									size="small"
+									appearance="subtle"
+									icon={<CopyRegular />}
+									onClick={() => void copyText(importLog.xml ?? "")}
+								>
+									Copy
+								</Button>
+							</div>
+							<div className={styles.xml}>
+								<MonacoEditor language="xml" value={importLog.xml} readOnly />
+							</div>
+						</div>
+					)}
+				</div>
+			) : view === "xml" && editing ? (
 				<div className={styles.content}>
 					<Text>
 						The complete RibbonDiffXml each import writes: your solution&apos;s layer as
@@ -926,6 +1207,22 @@ export const BulkPublishModal: React.FC = () => {
 											findings={checkWarnings}
 											showScope={showFindingScope}
 										/>
+										{schemaFindings.length > 0 && (
+											<>
+												<Text block weight="semibold">
+													Microsoft&apos;s ribbon schema
+												</Text>
+												<Text block>
+													Microsoft&apos;s schema from 2017 doesn&apos;t
+													allow these. Dataverse may still accept them; if
+													it rejects the import, Publish shows its error.
+												</Text>
+												<FindingList
+													findings={schemaFindings}
+													showScope={showFindingScope}
+												/>
+											</>
+										)}
 									</AccordionPanel>
 								</AccordionItem>
 							)}
@@ -934,12 +1231,13 @@ export const BulkPublishModal: React.FC = () => {
 									Good to know ·{" "}
 									{warnings.length +
 										1 +
-										(appRibbonPending && scopes.length > 0 ? 1 : 0)}
+										(appRibbonPending && scopes.length > 0 ? 1 : 0) +
+										(schemaNote ? 1 : 0)}
 								</AccordionHeader>
 								<AccordionPanel>
 									<ul className={styles.list}>
 										<li>
-											Publishing writes this table&apos;s complete ribbon
+											Publishing writes this entity&apos;s complete ribbon
 											customization: what is already published, plus your
 											changes. Ribbon changes imported elsewhere but not
 											published are published first, so they are kept. Each
@@ -959,6 +1257,7 @@ export const BulkPublishModal: React.FC = () => {
 										{warnings.map((w) => (
 											<li key={w}>{w}</li>
 										))}
+										{schemaNote && <li>{schemaNote}</li>}
 									</ul>
 								</AccordionPanel>
 							</AccordionItem>
@@ -996,7 +1295,7 @@ export const BulkPublishModal: React.FC = () => {
 													This publishes <strong>every</strong>{" "}
 													unpublished customization in{" "}
 													<strong>{connectionName}</strong>, not only
-													these ribbons: forms, views, tables and other
+													these ribbons: forms, views, entities and other
 													people&apos;s work in progress included.
 												</Text>
 												<Checkbox
@@ -1049,22 +1348,28 @@ export const BulkPublishModal: React.FC = () => {
 						</Caption1>
 					)}
 
-					{errorMessages.length > 0 && (
+					{cancelledScopes.length > 0 && (
+						<MessageBar intent="warning" layout="multiline">
+							<MessageBarBody>
+								<MessageBarTitle>Publish cancelled</MessageBarTitle>
+								{cancelledScopes.some((e) => e.mayStillFinish)
+									? "An import that was already running may still finish in Dataverse. Check Solutions › History before you publish again."
+									: "What didn't publish stays to publish."}
+								<ScopeErrorList
+									errors={cancelledScopes}
+									onViewLog={openImportLog}
+								/>
+							</MessageBarBody>
+						</MessageBar>
+					)}
+
+					{failedScopes.length > 0 && (
 						<MessageBar intent="error" layout="multiline">
 							<MessageBarBody>
 								<MessageBarTitle>
-									Publish failed ({plural(errorMessages.length, "error")})
+									Publish failed ({plural(failedScopes.length, "error")})
 								</MessageBarTitle>
-								<ul className={styles.list}>
-									{errorMessages.map((e, i) => (
-										<li
-											key={i}
-											style={{ fontFamily: tokens.fontFamilyMonospace }}
-										>
-											<strong>{e.scope}:</strong> {e.message}
-										</li>
-									))}
-								</ul>
+								<ScopeErrorList errors={failedScopes} onViewLog={openImportLog} />
 								<div style={{ marginTop: tokens.spacingVerticalS }}>
 									Full details are in the <strong>Console</strong> tab of the
 									bottom panel.
@@ -1099,10 +1404,28 @@ export const BulkPublishModal: React.FC = () => {
 							<MessageBarBody>
 								<strong>{v.scope}:</strong> {v.result.message}
 							</MessageBarBody>
+							{v.result.importJobId && (
+								<MessageBarActions>
+									<Button
+										size="small"
+										icon={<DocumentSearchRegular />}
+										onClick={() =>
+											openImportLog({
+												scope: v.scope,
+												message: v.result.message,
+												importJobId: v.result.importJobId,
+											})
+										}
+									>
+										View import log
+									</Button>
+								</MessageBarActions>
+							)}
 						</MessageBar>
 					))}
 
-					{(publishing || done) && (
+					{/* After a failed or cancelled run too, so each scope's outcome stays visible. */}
+					{(publishing || done || errorMessages.length > 0) && runScopes.length > 0 && (
 						<div className={styles.progressList}>
 							{runScopes.map((scope) => {
 								const status = statusMap[scope] ?? "pending";
@@ -1123,7 +1446,7 @@ export const BulkPublishModal: React.FC = () => {
 									</div>
 								);
 							})}
-							{progressMessage && !done && (
+							{progressMessage && publishing && (
 								<Text className={styles.timing}>{progressMessage}</Text>
 							)}
 						</div>

@@ -9,6 +9,214 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-11-28
+
+Editor and publish correctness, and performance. Publishing runs in the background and can be
+cancelled, edits are faster on large entities, and a series of fixes makes what Command Bar Studio
+writes and shows match Dynamics 365. This release is 0.10.0-beta.1 plus the fix below; the beta's
+notes below are the full list. Requires Power Platform ToolBox 1.2.7 or later, as 0.9 does.
+
+### Highlights
+
+- **Publish (#107):** imports run in the background, with **Cancel** and **View import log**, and a
+  failed import says why. The publish dialog also checks the XML against Microsoft's ribbon schema,
+  as warnings only, and never blocks a publish (#126).
+- **Faster editing (#111):** an edit copies only the ribbon it changes, and checking for
+  unpublished changes compares only what was edited; on a large entity an undo is about ten times
+  faster.
+- **Compare with published** shows what Publish will import, moved tabs included (#216).
+- **Translate tab and group titles** (#136).
+- **Fixes:** global command bar locations (#166), sub-grid notes (#167), Microsoft's grid and
+  quick action rules (#162), scaling and template checks (#165), Open a URL with web resources
+  (#160), the context value picker (#161), and raw `$Resources:` keys (#201).
+- **The solution picker** is the scope chip FetchXML Studio and Dataverse Request Studio share
+  (#174, #264), and Command Bar Studio says "entity" throughout.
+
+### ⚠️ Upgrading from 0.9.x
+
+- **Nothing to do:** the PPTB requirement (1.2.7) and the published format are the same.
+- **Changes you'll notice:** **Publish** imports in the background, with **Cancel** while it runs;
+  the solution picker is a chip in the top bar; and the app says "entity" where it said "table".
+- **0.9.x is end of life:** 0.9.0 is deprecated on npm and gets no support window, because 0.10.0
+  needs the same PPTB (see `SECURITY.md`).
+
+### 🐛 Fixed
+
+- **Each version's README shows its own badges (#309).** The README's badges, and the README Power
+  Platform ToolBox's details page shows, were read from `main`, so a beta's npm page showed the
+  stable release's version and PPTB showed the stable README. Badges now read the version's own
+  tag. The details page reads the branch the version is released from: `release/X.Y` for a beta,
+  `support/X.Y` for a support release, `main` for any other stable release.
+  `npm run version-badge` sets both, and the release check fails when they aren't the version's.
+  As FetchXML Studio and Dataverse Request Studio do.
+
+## [0.10.0-beta.1] - 2026-11-14
+
+The first beta of 0.10.0 (npm `beta`): editor and publish correctness, and performance.
+- **Publish:** imports run in the background, with **Cancel** and **View import log**, and a
+  failed import says why (#107). The publish dialog also checks the XML against Microsoft's ribbon
+  schema, as warnings only (#126).
+- **Faster editing:** an edit copies only the ribbon it changes, and checking for unpublished
+  changes no longer writes out the whole workspace (#111).
+- **Compare with published** shows what Publish will import, moved tabs included (#216).
+- **Translate tab and group titles** (#136).
+- **Fixes:** global command bar locations (#166), sub-grid notes (#167), Microsoft's grid and
+  quick action rules (#162), scaling and template checks (#165), Open a URL with web resources
+  (#160), the context value picker (#161), and raw `$Resources:` keys (#201).
+- **The solution picker** is the scope chip FetchXML Studio and Dataverse Request Studio share
+  (#174, #264), and Command Bar Studio says "entity" throughout.
+
+It includes everything in 0.9.0. Requires Power Platform ToolBox 1.2.7 or later, as 0.9 does.
+
+### ⚡ Performance
+
+- **Typing in a field no longer copies every ribbon (#111).** Each edit, keystrokes included,
+  copied all four ribbons (main grid, sub-grid, form and application) before changing one of them.
+  Now it copies only the ribbon it changes; the others are shared with the step before. On a large
+  entity that's about a quarter of the copying per keystroke.
+- **Checking for unpublished changes no longer writes out the whole workspace (#111).** After an
+  undo, a redo, a load or a publish, Command Bar Studio wrote the ribbons, commands, rules and
+  labels and their loaded versions out as text to see whether anything was left to publish. Now it
+  skips everything still as loaded and compares only what was edited. On a large entity an undo is
+  about ten times faster. An edit typed back to what was loaded still counts as no change.
+
+### ✨ Added
+
+- **The publish dialog checks against Microsoft's ribbon schema (#126).** Once the dialog has built
+  the RibbonDiffXml each import would write, it checks it against Microsoft's ribbon schemas
+  (RibbonCore, RibbonTypes and RibbonWSS 9.0.0.2090) and lists what they don't allow under
+  **Warnings**, under its own heading, each with the element and the rule, for example "Element
+  'Button', attribute 'Bogus': The attribute 'Bogus' is not allowed.". **These are only ever
+  warnings, and Publish stays enabled:** the schemas are from 2017, and Dataverse accepts ribbon XML
+  they don't describe. If Dataverse rejects the import, Publish shows its error. A finding in
+  something this publish doesn't write is marked as already published; past 50 findings, the rest
+  are summed up in one line. Publishing anyway logs the findings to the Console log. The check runs
+  after the dialog's own check and never holds Publish back. The validator (xmllint compiled to
+  WebAssembly, about 0.8 MB) loads the first time the dialog runs it, in a Web Worker; where the
+  host doesn't allow workers, **Good to know** says the check couldn't run. The checks that block a
+  publish are unchanged.
+- **Translate tab and group titles (#136).** A tab's or group's menu (in Structure, and a group's
+  ⋮ on the canvas) has **Translate title…**, which opens the title's translations in the editor
+  drawer, like a button's. The base language is the title itself (editing it renames the tab or
+  group); other languages are added, typed and removed as for buttons. Only your own tabs and
+  groups can be translated, as only they can be renamed. A title whose label other tabs, groups or
+  buttons share stays read-only (its translations would change for all of them), and so does a
+  copied or imported title until you change it. A new tab's or group's title is now published with
+  every language it has; before, only the base language was written.
+
+### 🔧 Changed
+
+- **The solution picker is the scope chip FetchXML Studio and Dataverse Request Studio share
+  (#174, #264).** The top bar's solution button now reads **Solution: Sales Core v1.2.0** (three
+  version parts, so a patch reads apart from its parent), with an **Unmanaged** badge and the
+  publisher prefix, which is warning-coloured for the org's default publisher. Its tooltip has the
+  full name, unique name, version and publisher. With nothing chosen it reads **Choose scope**, in
+  outline like the chosen state, so Publish stays the top bar's one primary button. The popover is
+  titled **Solution**, searches name, unique name and version, and ends with "Changes apply right
+  away." and **Done**. On an environment where no solution is chosen yet, a first-run tip points at
+  the chip; **Choose scope** opens it, and **Got it** dismisses the tip for that environment.
+- **"Entity", not "table".** Command Bar Studio now says entity wherever it said table: the top
+  bar's picker (**Choose entity**), the canvas, the Structure pane, dialogs, rule labels
+  (**Entity**, **Entity privilege**, **Entity property**, **Form's entity**), the command palette
+  (`@` for entities only), messages, the Console log and the README. It matches the ribbon's own
+  names (`EntityRule`, `Mscrm.HomepageGrid.<entity>`) and Ribbon Workbench. The maker portal's
+  **Add existing › Table** is still named as the portal names it. Wording only: what publishes is
+  unchanged.
+
+### 🔧 Fixed
+
+- **Buttons for the global command bar go only where it shows them (#166).** Microsoft's docs
+  support one place for your buttons on `Mscrm.GlobalTab`: its New group
+  (`Mscrm.GlobalTab.New.Controls._children`), in Unified Interface. CBS let you add groups to
+  GlobalTab and buttons to its other groups, and published them without a word. Now:
+  - **No new groups on GlobalTab:** Add group, Duplicate group and New group are disabled there and
+    say why.
+  - **New buttons only in the New group:** on GlobalTab's other groups, Add button, Duplicate (and
+    Ctrl+D), a flyout's Add item and Customise button are disabled or refused with the reason. Move
+    to and the Solution tab's Add to don't offer those groups, and dropping a button there is
+    refused. Your buttons already there stay editable.
+  - **The publish dialog warns** about anything already added outside the New group (an import,
+    say).
+  - **The Application ribbon's note** says this, instead of "Buttons on GlobalTab appear in the
+    global command bar".
+- **The sub-grid note matches Unified Interface (#167).** "About this location" and a banner on
+  the Classic canvas said a sub-grid supports only Add, Show List and Delete, with icons that can't
+  change. That's the pre-Unified-Interface page. A live check showed Unified Interface shows the
+  entity's whole sub-grid command bar, and that overriding a built-in sub-grid button's label, icon
+  and command takes effect. The note now says so, and the banner is gone, as the other location
+  banners went in 0.9.0 (#181).
+- **The context value picker explains itself (#161).** Under a parameter's **Value**, the field
+  now says what the chosen value passes, in Microsoft's terms: FirstPrimaryItemId is the record
+  being viewed (empty on a main grid), PrimaryControl the form's context, SelectedControl the grid's.
+  Some old descriptions were wrong (FirstPrimaryItemId said "first selected record").
+  PrimaryEntityTypeCode and SelectedEntityTypeCode read "(deprecated)", and picking one warns to
+  use the …TypeName value instead. A loaded value the list doesn't have, or one a URL can't take,
+  now shows as itself; before, the picker showed PrimaryControl while keeping the real value.
+- **A failed import says why (#107).** When the import itself fails with a fault that doesn't
+  give the reason (a generic server error, a timeout), Publish now reads the import job and adds
+  its own failure, for example "Dataverse couldn't import the solution (0x80048033): …". When an
+  import succeeds but no ribbon was applied, the job's failure is shown, if it has one, instead of
+  "no entityRibbon result". Quotes, apostrophes and ampersands in Dataverse's text are decoded.
+- **Imports run in the background, and you can cancel them (#107).** Publish now imports with
+  `ImportSolutionAsync` and follows the system job it starts, so a long import can't hit a host or
+  HTTP timeout. A failed job shows Dataverse's message with the import job's own failure. While
+  ribbons import, **Cancel** stops the publish: Command Bar Studio stops waiting, asks Dataverse to
+  cancel the import, and says what happened. Dataverse may refuse or finish the import anyway, and
+  the message says so. What didn't finish isn't marked published, so those changes stay to
+  publish. An import that takes more than 10 minutes is stopped the same way. The second import,
+  which only refreshes Unified Interface's command-bar metadata, runs after your changes are
+  published: cancelling it, or it failing, no longer fails the publish. Your changes count as
+  published, with a warning that the app may not show them until the next publish, or for up to
+  about 25 minutes. After a failed or cancelled import, **View import log** shows the import job's
+  log read-only in the publish dialog; when Dataverse rejected the solution file outright, it says
+  there is no log.
+- **Adding a language by typing it no longer adds two (#136).** Typing an LCID such as 1036 in
+  **Add a language** and pressing Enter added French and the first language in the list (German);
+  the list now narrows to what's typed.
+- **Built-in buttons and groups no longer show raw keys (#201).** A button whose label is a
+  one-word resource key showed the key: the account grid's **OpenAllRecordsViewImageButtonText**
+  now reads "Open All Records View". A tab or group without a title showed its whole id
+  (`Mscrm.HomepageGrid.account.MainTab.ModernClient`) wherever it's named: the Structure tree, the
+  group cards, the Classic canvas, the List view, Move to, the Solution tab's Add a copy, the
+  command palette, Properties and the editors. It now reads "Modern Client"; an id ending in a word
+  like Group or Tab is still shown as the id. The List view's search still finds a group by its
+  id. Display only: what publishes is unchanged.
+- **Open a URL accepts web resources and relative addresses (#160).** The address showed a red
+  "must start with https://" for `$webresource:` and relative addresses, which Microsoft documents
+  and recommends. Now only an empty address is an error, and `http://` is a warning (a dialog can't
+  show it). **Browse…** picks a web resource, as it does for a script. For a web resource, the
+  field lists the query string names it reads, and a parameter with another name is flagged: the
+  page's request fails on it, so put your own values in `data`. Every query string parameter now
+  needs a name, not only a context value; changing a parameter's type keeps its name; and a new
+  one is text instead of PrimaryControl, which means nothing in an address. **Open in** reads New
+  window (default), Modal dialog and Modeless dialog, as Microsoft names them, and a new **Window
+  settings** field sets WinParams, such as a dialog's size. The publish check also stops a bare
+  `$webresource:` with no name.
+- **Microsoft's grid and quick action rules can be bound (#162).** Microsoft documents placing a
+  grid command with the enable rules `Mscrm.ShowOnGrid`, `Mscrm.ShowOnQuickAction` and
+  `Mscrm.ShowOnGridAndQuickAction`, but they live in the application ribbon, so an entity's rule
+  list didn't offer them. For a main grid command, the command editor's **Add an existing enable
+  rule** now lists them under Microsoft's grid rules, and so does the Properties pane's **Bind an
+  existing enable rule**. The publish check knows them. A bound rule that isn't in the loaded ribbon
+  no longer opens an editor that closes at once, there or in the bottom panel's Commands list: its
+  tag says why there's nothing to open. A display rule that a sub-grid button uses now warns about a
+  **Column value** step: Microsoft says Unified Interface doesn't check one there, so put it in an
+  enable rule.
+- **Scaling and layout checks (#165).** A new group whose template isn't one CBS lists now gets its
+  MaxSize from the template's largest layout as loaded; when nothing knows the template, the publish
+  dialog warns that the group gets none (every group needs one on the classic ribbon). The publish
+  check also warns when a control's **Template alias** isn't one its group's template has: the
+  classic ribbon doesn't lay it out (Unified Interface ignores templates). An unused helper that had
+  the MaxSize / Scale order backwards is gone. Scaling stays read-only until changes to it can be
+  published.
+- **Compare with published shows what Publish writes (#216).** Compare built both sides from the
+  generator alone, so changes only Publish's merge writes, such as a moved tab, showed +0 / −0.
+  Compare now reads your published customizations for the entity (and the application ribbon, when
+  it's published too) and compares them with the RibbonDiffXml Publish would import. When that can't
+  be built (no connection, a change Publish can't write yet, or no answer within 30 s), it compares
+  the generated XML as before and says why. Application ribbon changes Publish can't import yet (the
+  solution has no Application Ribbons) are left out, and Compare says so.
+
 ## [0.9.0] - 2026-11-14
 
 The UX overhaul in Fluent 2, and Edit mode. Command Bar Studio now shows a Structure tree and

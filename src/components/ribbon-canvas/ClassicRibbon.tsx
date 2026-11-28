@@ -1,13 +1,6 @@
 import React, { useState, useMemo } from "react";
 import { useDisplayText } from "@/hooks/useDisplayText";
-import {
-	tokens,
-	Text,
-	Badge,
-	Tooltip,
-	MessageBar,
-	MessageBarBody,
-} from "@fluentui/react-components";
+import { tokens, Text, Badge, Tooltip } from "@fluentui/react-components";
 import {
 	AddRegular,
 	EyeOffRegular,
@@ -37,6 +30,8 @@ import { GroupContextMenu, type GroupMenuTarget } from "@/components/shared/Grou
 import { RibbonButtonIcon } from "@/components/shared/RibbonButtonIcon";
 import { CONTROL_KIND_LABELS, isReadOnlyControlKind } from "@/utils/controlKinds";
 import type { RibbonButton, RibbonGroup, RibbonTab, RibbonLocation } from "@/types/ribbon";
+import { idCaption } from "@/utils/displayText";
+import { newButtonBlockedReason, newGroupBlockedReason } from "@/utils/globalTab";
 
 // ---------------------------------------------------------------------------
 // Drag ID encoding helpers
@@ -296,7 +291,7 @@ export function ClassicRibbon({ tab, location }: ClassicRibbonProps) {
 	// a group without a title reads as its id.
 	// An imported group keeps its Title token in source (#30): it's the reference to caption.
 	const groupText = (group: RibbonGroup) =>
-		captionOf(group.label, locLabels, lang, group.source?.titleToken) || group.id;
+		idCaption(group.id, captionOf(group.label, locLabels, lang, group.source?.titleToken));
 	const moveButton = useRibbonStore((s) => s.moveButton);
 	const createGroup = useRibbonStore((s) => s.createGroup);
 	const openNewButton = useUIStore((s) => s.openNewButton);
@@ -424,19 +419,9 @@ export function ClassicRibbon({ tab, location }: ClassicRibbonProps) {
 
 	return (
 		<>
-			{/* Location banners */}
-			{location === "SubGrid" && (
-				<MessageBar
-					intent="info"
-					style={{ margin: `${tokens.spacingVerticalS} ${tokens.spacingHorizontalM} 0` }}
-				>
-					<MessageBarBody>
-						Subgrid ribbons support only 3 native controls: <strong>Add</strong>,{" "}
-						<strong>Show List</strong>, and <strong>Delete</strong>. Their icons cannot
-						be changed.
-					</MessageBarBody>
-				</MessageBar>
-			)}
+			{/* No location banners: About this location explains each location (#181). The
+			    sub-grid one said only Add, Show List and Delete exist, which isn't so in
+			    Unified Interface (#167). */}
 			{/* Form-ribbon Unified-Interface note rendered at RibbonCanvas level — not duplicated here. */}
 
 			<DndContext
@@ -524,8 +509,13 @@ export function ClassicRibbon({ tab, location }: ClassicRibbonProps) {
 									type="button"
 									style={useStyles.addButtonGhost}
 									data-add-btn-group-id={group.id}
+									// Not where the button wouldn't show (#166)
+									disabled={!!newButtonBlockedReason(location, tab.id, group.id)}
 									onClick={() => openNewButton(group.id)}
-									title={`Add button to ${groupText(group)}`}
+									title={
+										newButtonBlockedReason(location, tab.id, group.id) ??
+										`Add button to ${groupText(group)}`
+									}
 									aria-label={`Add button to ${groupText(group)}`}
 								>
 									<AddRegular fontSize={16} />
@@ -545,6 +535,7 @@ export function ClassicRibbon({ tab, location }: ClassicRibbonProps) {
 					<button
 						type="button"
 						style={useStyles.addGroupBtn}
+						disabled={!!newGroupBlockedReason(location, tab.id)}
 						onClick={() =>
 							createGroup({
 								tabId: tab.id,
@@ -557,7 +548,7 @@ export function ClassicRibbon({ tab, location }: ClassicRibbonProps) {
 								},
 							})
 						}
-						title="Add group"
+						title={newGroupBlockedReason(location, tab.id) ?? "Add group"}
 						aria-label="Add group"
 					>
 						<AddRegular fontSize={16} />

@@ -100,7 +100,7 @@ const useStyles = makeStyles({
 });
 
 /** While the ribbon loads, the grids don't claim there's nothing (#229). */
-const NOT_LOADED = "Shown once the table's ribbon is loaded.";
+const NOT_LOADED = "Shown once the entity's ribbon is loaded.";
 
 export function BottomPanel() {
 	const styles = useStyles();
@@ -331,6 +331,11 @@ export function BottomPanel() {
 								height={gridHeight}
 								onOpen={openCommandEditor}
 								onOpenRule={openRuleEditor}
+								isRuleLoaded={(id, kind) =>
+									(kind === "enable" ? enableRules : displayRules).some(
+										(r) => r.id === id,
+									)
+								}
 								emptyText={
 									!loaded
 										? NOT_LOADED

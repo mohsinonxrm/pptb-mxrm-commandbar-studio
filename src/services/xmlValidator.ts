@@ -8,6 +8,7 @@ import { parseRibbonDiffParts, type RibbonDiffParts } from "@/services/ribbonDif
 import {
 	DISPLAY_ONLY_RULE_TAGS,
 	ENABLE_ONLY_RULE_KINDS,
+	PLATFORM_ENABLE_RULE_IDS,
 	type RuleContainer,
 	type RuleKind,
 } from "@/constants/ruleKinds";
@@ -371,11 +372,14 @@ export type PublishCheckCode =
 	| "webresource-lookup"
 	| "scaling-collision"
 	| "scaling-size"
+	| "template-alias"
 	| "duplicate-id"
 	| "orphan-location"
 	| "label-id-length"
 	| "open-record-hidden"
-	| "schema";
+	| "schema"
+	/** Microsoft's 2017 ribbon schema (#126): always a warning. */
+	| "xsd";
 
 /** One pre-publish finding. Errors block the publish; warnings don't. */
 export interface PublishFinding {
@@ -440,6 +444,8 @@ export interface PublishValidationContext {
 	groupTemplates?: Record<string, string>;
 	/** Template id → layout titles. */
 	templateLayouts?: Record<string, string[]>;
+	/** Template id → the TemplateAlias values it places controls at (#165). */
+	templateAliases?: Record<string, string[]>;
 	/** Lookup results by lower-case web resource name. Names missing here aren't checked. */
 	webResources?: Record<string, WebResourceStatus>;
 	/**
@@ -783,7 +789,12 @@ export function validatePublishRibbonDiff(
 	}
 	const knownRules: Record<string, Set<string> | null> = {
 		EnableRule: context.known?.enableRuleIds
-			? new Set([...parts.enableRules.keys(), ...context.known.enableRuleIds])
+			? new Set([
+					...parts.enableRules.keys(),
+					...context.known.enableRuleIds,
+					// Documented, in the application ribbon (#162)
+					...PLATFORM_ENABLE_RULE_IDS,
+				])
 			: null,
 		DisplayRule: context.known?.displayRuleIds
 			? new Set([...parts.displayRules.keys(), ...context.known.displayRuleIds])
@@ -965,6 +976,9 @@ export function validatePublishRibbonDiff(
 	const templateLayouts = new Map<string, string[]>(
 		Object.entries(context.templateLayouts ?? {}),
 	);
+	const templateAliases = new Map<string, string[]>(
+		Object.entries(context.templateAliases ?? {}).map(([t, a]) => [qualifiedTemplate(t), a]),
+	);
 	for (const { part, el } of elements) {
 		if (part !== "templates") continue;
 		for (const t of selfAndDescendants(el).filter((n) => n.tagName === "GroupTemplate")) {
@@ -972,6 +986,12 @@ export function validatePublishRibbonDiff(
 				.filter((l) => l.tagName === "Layout")
 				.map((l) => l.getAttribute("Title") ?? "");
 			templateLayouts.set(t.getAttribute("Id") ?? "", titles);
+			const aliases = selfAndDescendants(t)
+				.map((n) => n.getAttribute("TemplateAlias") ?? "")
+				.filter(Boolean);
+			templateAliases.set(qualifiedTemplate(t.getAttribute("Id") ?? ""), [
+				...new Set(aliases),
+			]);
 		}
 	}
 	const layerSteps: ScalingStepRef[] = [];
@@ -1029,7 +1049,7 @@ export function validatePublishRibbonDiff(
 			add(
 				"scaling-collision",
 				keys,
-				`Scaling of tab ${tabId}: ${same.map((s) => `${s.tag} ${s.id}`).join(" and ")} have the same Sequence ${sequence} — Unified Interface then drops every custom control of the table; ${advice}`,
+				`Scaling of tab ${tabId}: ${same.map((s) => `${s.tag} ${s.id}`).join(" and ")} have the same Sequence ${sequence} — Unified Interface then drops every custom control of the entity; ${advice}`,
 				same.find((s) => s.key)?.id,
 			);
 		}
@@ -1045,6 +1065,34 @@ export function validatePublishRibbonDiff(
 			s.id,
 			true,
 		);
+	}
+
+	// A control's TemplateAlias must be one its group's template has (#165): elsewhere the
+	// classic ribbon doesn't lay it out. Unified Interface ignores templates, so a warning.
+	const aliasProblem = (control: Element, groupId: string, key: string) => {
+		const alias = control.getAttribute("TemplateAlias");
+		const template = groupTemplates.get(groupId);
+		const aliases = template ? templateAliases.get(template) : undefined;
+		if (!alias || !aliases?.length || aliases.includes(alias)) return;
+		const id = control.getAttribute("Id") ?? "";
+		add(
+			"template-alias",
+			key,
+			`${control.tagName} ${id} has TemplateAlias "${alias}", which template ${template} of group ${groupId} doesn't have (${aliases.join(", ")}): the classic ribbon won't lay it out`,
+			id,
+			true,
+		);
+	};
+	for (const { key, el } of customActions) {
+		const definition = childElements(el).find((c) => c.tagName === "CommandUIDefinition");
+		if (!definition) continue;
+		const into = /^(.+)\.Controls\._children$/.exec(el.getAttribute("Location") ?? "")?.[1];
+		if (into) for (const control of childElements(definition)) aliasProblem(control, into, key);
+		for (const group of Array.from(definition.getElementsByTagName("Group"))) {
+			const controls = childElements(group).find((c) => c.tagName === "Controls");
+			for (const control of controls ? childElements(controls) : [])
+				aliasProblem(control, group.getAttribute("Id") ?? "", key);
+		}
 	}
 
 	// Duplicate ids: a tab / group / control added (`._children`) by more than
@@ -1116,7 +1164,7 @@ export function validatePublishRibbonDiff(
 					add(
 						"orphan-location",
 						key,
-						`${root.tagName} ${id} is added to ${parent}, on the tab ${tab}: Unified Interface doesn't show that tab and the ribbon doesn't return what is added there, so it won't show anywhere — add it to the table's main tab instead`,
+						`${root.tagName} ${id} is added to ${parent}, on the tab ${tab}: Unified Interface doesn't show that tab and the ribbon doesn't return what is added there, so it won't show anywhere — add it to the entity's main tab instead`,
 						id,
 						true,
 					);
@@ -1133,7 +1181,7 @@ export function validatePublishRibbonDiff(
 			add(
 				"orphan-location",
 				key,
-				`${root.tagName} ${id} is added at ${location}, but this table's ribbon has no ${parent} — it won't show anywhere (check the Location, or move it to an existing group)`,
+				`${root.tagName} ${id} is added at ${location}, but this entity's ribbon has no ${parent} — it won't show anywhere (check the Location, or move it to an existing group)`,
 				id,
 				true,
 			);
