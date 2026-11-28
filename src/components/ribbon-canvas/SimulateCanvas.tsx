@@ -12,7 +12,7 @@ import { entryReason, moveGap, placementGoal } from "@/utils/simulation";
 import { GLOBAL_NEW_GROUP_ID, GLOBAL_TAB_ID } from "@/utils/globalTab";
 import { planPlacement } from "@/services/uciPreview/bar";
 import { isMenuKind } from "@/utils/ribbonMenu";
-import { uciLabel } from "@/services/uciPreview/labels";
+import { modernLabel, uciLabel } from "@/services/uciPreview/labels";
 import { D365Page } from "./simulate/D365Page";
 import { radioGroupKeys, radioTabIndex } from "@/components/shared/radioGroupKeys";
 import type { BarCommandProps } from "./simulate/D365CommandBar";
@@ -133,6 +133,7 @@ export function SimulateCanvas({ location }: { location: RibbonLocation }) {
 	const ribbon = useRibbonStore((s) => s.ribbons[location]);
 	const locLabels = useRibbonStore((s) => s.locLabels);
 	const entityLabel = useSessionStore((s) => s.activeEntity?.displayName) ?? "";
+	const entityPlural = useSessionStore((s) => s.activeEntity?.collectionName);
 	const isActivity = useSessionStore((s) => !!s.activeEntity?.isActivity);
 	const apps = useModernCommandStore((s) => s.apps);
 	const appFilter = useModernCommandStore((s) => s.appFilter);
@@ -171,17 +172,21 @@ export function SimulateCanvas({ location }: { location: RibbonLocation }) {
 		);
 
 	const entityName = entityLabel || ribbon?.entityLogicalName || "";
+	const names = { name: entityName, plural: entityPlural };
+	// A modern command's label with the entity's names in its placeholders, as Unified Interface draws it.
+	const modernText = (c: { label?: string; uniqueName: string }) =>
+		(c.label && modernLabel(c.label, names)) || c.uniqueName;
 	const textOf = (e: SimulatedEntry) =>
 		e.kind === "system"
 			? e.label
 			: e.kind === "modern"
-				? e.command.label || e.command.uniqueName
+				? modernText(e.command)
 				: e.replacedBy
-					? e.replacedBy.label || e.replacedBy.uniqueName
+					? modernText(e.replacedBy)
 					: // Unified Interface's own text for a platform label, where it was recorded and the
 						// label isn't edited.
 						(unchangedLabel(e.button) &&
-							uciLabel(e.button.source?.labelToken, entityName)) ||
+							uciLabel(e.button.source?.labelToken, names)) ||
 						// A label naming the entity ("New ‹entity name›") names this one.
 						captionOf(
 							e.button.label,

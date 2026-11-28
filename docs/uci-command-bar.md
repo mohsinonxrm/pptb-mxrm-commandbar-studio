@@ -289,6 +289,38 @@ fit under a ⋮ button 44 px wide, last ones first.
   that isn't yours with a menu, or one a migrated modern command stands in for, isn't offered to
   move.
 
+- **Side by side with the live pages** (#191 C6, CRM279420, Sales Hub, 2026-11-27). The model
+  matched Dynamics 365's commands and order on every page compared. Where the bar folds into ⋮
+  differs only with the bar's width.
+  - **Main grid (contact):** none, one and two records selected. The two-selected page was
+    recorded in Command Checker (`commandChecker/2026-11-27.json`, with a second test contact,
+    since deleted).
+  - **Form (contact):** new and existing.
+  - **Sub-grid and associated view:** contacts on an account.
+  - **Global command bar:** the header on that account's form.
+  - **A main.aspx page with no `appid`** isn't Sales Hub: it leaves out Show Chart and Visualize
+    this view. Compare in the app that was recorded.
+  - **Migrated commands drop CustomRules:** an `appaction` with origin 1 keeps the classic
+    command's other rules (`appactionrule`) but not its CustomRules, and Unified Interface still
+    runs them. Sales Hub's Email a Link and Share on the contact form keep `Mscrm.FormStateNotNew`,
+    but not `Mscrm.CollabNotEnabled` (False in Command Checker), and the live form hides both. A
+    stand-in that keeps classic rules is now judged by them and by the classic CustomRules it
+    doesn't carry (`standInVerdict`). A rule a maker removed in the command designer stays
+    removed, and a stand-in set to show, or to a Power Fx formula, goes by that alone.
+  - **Placeholder labels:** migrated commands write the entity's names as
+    `{EntityLogicalNameMarker}` and `{EntityLogicalNameCollectionMarker}` ("New
+    {EntityLogicalNameMarker}", "Export {EntityLogicalNameCollectionMarker}"). Unified Interface
+    draws the display name and its plural (DisplayCollectionName): "New Contact", "Export
+    Contacts". A menu item's accessible name is its tooltip ("Add New Contact"), not its text.
+  - **Still "can't tell" here, hidden live:**
+    - Quick Campaign with one contact selected.
+    - Summarize and Open in canvas on the form. Summarize is a modern `msdyn_` item, and only
+      ribbon controls feed the recorded table.
+    - Add Existing (Standard) on a one-to-many sub-grid. Live, the Assoc button shows there
+      instead, and Simulate shows it too.
+  - **Run Flow:** the live text is "Flow" (its accessible name is "Run Flow"); Simulate says "Run
+    Flow".
+
 ## Against the documented behaviour (#191, #192 review comments)
 
 | Documented | Recorded |

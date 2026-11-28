@@ -39,6 +39,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   365 draws them. It was checked against Command Checker's Global bar on a test org. Your global
   buttons can be added and moved there, in the New group where they show; Microsoft's are read-only.
 
+- **Simulate checked side by side with Dynamics 365 (#191).** Each location was compared with the
+  live page in Sales Hub on a test org: contact's main grid with none, one and two records
+  selected, its new and existing form, a sub-grid and an associated view of contacts on an
+  account, and the global command bar. Three things changed from it:
+  - **Migrated commands:** a migrated command that stands in for a classic button now also runs
+    the classic rules its migration dropped, as Dynamics 365 does. Email a Link and Share showed on
+    an existing contact's form; they are now hidden, as on the live form.
+  - **Labels with the entity's name:** Microsoft's migrated commands write the entity's name as
+    `{EntityLogicalNameMarker}`. Simulate and Why it shows here now draw "New Contact", "Add
+    Existing Contact" and "Export Contacts", using the entity's display name and its plural.
+  - **Two records selected:** with two contacts selected, 20 commands were "can't tell". They are
+    now decided by a Command Checker recording of that page.
+
 - **Add and move commands on Simulate's bar (#191).** Hover between two commands and click **+** to
   add a button there. Drag a command to move it, or use its context menu (**Add a button before /
   after**, **Move earlier / later**) or **Alt+←/→**. It goes into the group at that place, with a

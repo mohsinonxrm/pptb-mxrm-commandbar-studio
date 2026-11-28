@@ -6,6 +6,8 @@ export interface EntityMetadata {
 	 * customizations.xml; Dataverse matches it case-insensitively, so logicalName is a safe fallback. */
 	schemaName?: string;
 	displayName: string;
+	/** The plural display name (DisplayCollectionName), as Unified Interface puts it in a label (#191). */
+	collectionName?: string;
 	isCustomEntity: boolean;
 	isIntersect: boolean;
 	/** An activity (email, task, …): Unified Interface shows its main grid with the Activity entity's bar (#191). */

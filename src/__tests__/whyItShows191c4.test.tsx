@@ -447,6 +447,48 @@ describe("#191 C4 Why it shows here", () => {
 		expect(whyText()).toContain("The modern command “New+” takes its place on the bar");
 		expect(whyText()).toContain("Records are selected, and its command doesn't count them");
 	});
+
+	it("judges a stand-in by the CustomRules its migration dropped, from either side (#191 C6)", () => {
+		// A migrated command keeping classic rules but not the classic command's CustomRule.
+		loadModern([
+			modernRow({ appactionid: M1, uniquename: "x.Custom", origin: 1, visibilitytype: 2 }),
+		]);
+		render(
+			<WhyItShows
+				target={{
+					kind: "classic",
+					button: TAB.groups[0].buttons.find((b) => b.id === "x.Custom")!,
+					tabId: MAIN,
+				}}
+			/>,
+		);
+		expect(status()).toBe("Can't tell");
+		// Opened from the modern command itself, it reads the same bar entry.
+		render(<WhyItShows target={{ kind: "modern", command: modernById(M1) }} />);
+		expect(status()).toBe("Can't tell");
+	});
+
+	it("leaves a stand-in a maker set to show alone (#191 C6)", () => {
+		loadModern([
+			modernRow({ appactionid: M1, uniquename: "x.Custom", origin: 1, visibilitytype: 0 }),
+		]);
+		render(<WhyItShows target={{ kind: "modern", command: modernById(M1) }} />);
+		expect(status()).toBe("Shows here");
+	});
+
+	it("names a stand-in with the entity's name in its placeholder (#191 C6)", () => {
+		loadModern([
+			modernRow({
+				appactionid: M1,
+				uniquename: "x.New",
+				buttonlabeltext: "New {EntityLogicalNameMarker}",
+				origin: 1,
+			}),
+		]);
+		select("x.New");
+		render(<PropertiesPane />);
+		expect(whyText()).toContain("The modern command “New Account” takes its place on the bar");
+	});
 });
 
 describe("#191 C4 helpers", () => {
