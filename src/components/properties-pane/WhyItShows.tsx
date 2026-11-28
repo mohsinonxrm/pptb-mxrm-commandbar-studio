@@ -31,6 +31,7 @@ import {
 } from "@/services/uciPreview/rules";
 import { summarizeStep } from "@/utils/ruleEngine";
 import { commandCheckerUrl, describeContext } from "@/utils/simulation";
+import { GLOBAL_TAB_ID } from "@/utils/globalTab";
 import type { RibbonButton, RuleStep } from "@/types/ribbon";
 import type { ModernCommand } from "@/types/modernCommand";
 
@@ -246,6 +247,8 @@ const OFF_BAR: Record<OffBar, string> = {
 	unrendered: "Unified Interface doesn't draw this kind of control.",
 	modernHidden: "It's hidden in the command designer, so it isn't on the bar.",
 	modernDisabled: "It's switched off, so it isn't on the bar.",
+	notGlobalBar:
+		"It isn't on GlobalTab, so it isn't on the global command bar: Unified Interface shows only GlobalTab's buttons there. The application ribbon's other tabs are templates for every entity's command bars, or the classic web client's.",
 };
 
 /** Why the verdict is what it is, before the rules: the cases no single rule explains first. */
@@ -314,7 +317,12 @@ export function WhyItShows({ target }: { target: WhyTarget }) {
 	// with its menu's button.
 	const judged = useMemo(() => {
 		if (!context) return undefined;
+		// The global command bar is GlobalTab's; the application ribbon's other tabs aren't on it.
+		const offGlobal: Judged = {
+			verdict: { outcome: false, rules: [], offBar: "notGlobalBar" },
+		};
 		const classic = (button: RibbonButton, tabId: string): Judged => {
+			if (page === "Global" && tabId !== GLOBAL_TAB_ID) return offGlobal;
 			const entry = entries.find((e) => e.kind === "classic" && e.button.id === button.id);
 			if (entry?.kind === "classic")
 				return { verdict: entry.verdict, standIn: entry.replacedBy };
@@ -323,6 +331,7 @@ export function WhyItShows({ target }: { target: WhyTarget }) {
 			return { verdict: classicEntryVerdict(button, rules, context).verdict };
 		};
 		const modern = (command: ModernCommand): Judged => {
+			if (page === "Global") return offGlobal;
 			const entry = entries.find((e) => e.kind === "modern" && e.command.id === command.id);
 			if (entry) return { verdict: entry.verdict };
 			const off = modernOffBar(command);
@@ -338,7 +347,7 @@ export function WhyItShows({ target }: { target: WhyTarget }) {
 			own: modern(target.command),
 			parent: target.parent && modern(target.parent),
 		};
-	}, [target, entries, rules, context, overrides]);
+	}, [target, entries, rules, context, overrides, page]);
 
 	if (!page || !context || !judged)
 		return (

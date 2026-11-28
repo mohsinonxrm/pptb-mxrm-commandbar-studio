@@ -217,16 +217,24 @@ export function SimulateCanvas({ location }: { location: RibbonLocation }) {
 	// button that isn't yours, the original hidden). Where no Sequence can, it says so.
 	const tabOf = (groupId: string) =>
 		ribbon?.tabs.find((t) => t.groups.some((g) => g.id === groupId))?.id;
+	// The commands either side of where it lands, in words: Unified Interface's own items aren't
+	// ribbon controls (on the global command bar a button goes after Help, whichever of them the
+	// marker was beside), and the moving command isn't its own neighbour.
 	const between = (gap: number, moving?: string) => {
-		const at = (offset: number) => listed[gap + offset];
-		const named = (e: SimulatedEntry | undefined) => (e ? textOf(e) : undefined);
-		return { left: named(at(-1)), right: named(at(0)), moving };
+		const goal = placementGoal(listed, gap, tabOf, moving);
+		const named = (id: string | undefined) => {
+			const e = id ? listed.find((x) => x.id === id) : undefined;
+			return e ? textOf(e) : undefined;
+		};
+		return { left: named(goal.after), right: named(goal.before) };
 	};
+	const place = ({ left, right }: { left?: string; right?: string }) =>
+		right ? `before “${right}”` : left ? `after “${left}”` : "on the bar";
 	const global = location === "Application";
 	const cantPlace = (what: string, gap: number) => {
 		const { left, right } = between(gap);
 		announce(
-			`Can't ${what} ${left && right ? `between ${left} and ${right}` : right ? `before ${right}` : `after ${left}`}: ` +
+			`Can't ${what} ${left && right ? `between ${left} and ${right}` : right ? `before ${right}` : left ? `after ${left}` : "there"}: ` +
 				(global
 					? "the global command bar takes your buttons only in its New group, which comes before Microsoft's Tools buttons."
 					: "no Sequence puts it there, as the group's controls aren't in Sequence order in the ribbon."),
@@ -254,9 +262,8 @@ export function SimulateCanvas({ location }: { location: RibbonLocation }) {
 		);
 		if (!movedId) return;
 		selectButtonInContext(location, plan.tabId, plan.groupId, movedId);
-		const { left, right } = between(gap);
 		announce(
-			`Moved ${textOf(entry)} ${right && listed[gap]?.id !== id ? `before ${right}` : `after ${left}`}${movedId === entry.button.id ? "" : ", as your copy"}.`,
+			`Moved ${textOf(entry)} ${place(between(gap, id)).replace(/[“”]/g, "")}${movedId === entry.button.id ? "" : ", as your copy"}.`,
 		);
 		// Keep the keyboard on it: a copy is a new button on the bar.
 		requestAnimationFrame(() =>
@@ -272,11 +279,7 @@ export function SimulateCanvas({ location }: { location: RibbonLocation }) {
 				cantPlace("add a button", gap);
 				return;
 			}
-			const { left, right } = between(gap);
-			openNewButton(plan.groupId, {
-				sequence: plan.sequence,
-				where: right ? `before “${right}”` : `after “${left}”`,
-			});
+			openNewButton(plan.groupId, { sequence: plan.sequence, where: place(between(gap)) });
 		},
 		moveTo,
 		moveBy(id, direction) {

@@ -219,7 +219,8 @@ function evaluateBare(step: RuleStep, ctx: SimulationContext): Verdict {
 			const count =
 				step.appliesTo !== "PrimaryEntity" || ctx.location === "HomePageGrid"
 					? ctx.selectedCount
-					: ctx.location === "Form" && ctx.formState === "Create"
+					: (ctx.location === "Form" && ctx.formState === "Create") ||
+						  ctx.location === "Global"
 						? 0
 						: 1;
 			return yes(count >= (step.minimum ?? 0) && count <= (step.maximum ?? Infinity));
@@ -234,7 +235,7 @@ function evaluateBare(step: RuleStep, ctx: SimulationContext): Verdict {
 			const formEntity =
 				ctx.location === "Form"
 					? ctx.entity
-					: ctx.location === "HomePageGrid"
+					: ctx.location === "HomePageGrid" || ctx.location === "Global"
 						? undefined
 						: primaryOf(ctx);
 			return yes(formEntity === step.entityName);
@@ -275,7 +276,9 @@ function evaluateBare(step: RuleStep, ctx: SimulationContext): Verdict {
 		case "RelationshipTypeRule": {
 			const type =
 				ctx.relationshipType ??
-				(ctx.location === "HomePageGrid" || ctx.location === "Form"
+				(ctx.location === "HomePageGrid" ||
+				ctx.location === "Form" ||
+				ctx.location === "Global"
 					? "NoRelationship"
 					: undefined);
 			if (!step.relationshipType) return yes(true);
@@ -324,7 +327,7 @@ function evaluateBare(step: RuleStep, ctx: SimulationContext): Verdict {
 			// The Dynamics 365 App for Outlook's own rules ask about the mail open in Outlook: false
 			// in the browser. Command Checker listed every mail app button hidden, on the global
 			// command bar (2026-11-18) and on forms (2026-11-15).
-			if (MAIL_APP_LIBRARY.test(step.library))
+			if (MAIL_APP_LIBRARY.test(step.library) && !step.invertResult)
 				return yes(false, [
 					{
 						basis: "outlook",

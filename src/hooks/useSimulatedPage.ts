@@ -51,7 +51,10 @@ export function useSimulatedPage(location: RibbonLocation): SimulatedPage {
 	const displayRules = useRibbonStore((s) => s.displayRules);
 	const enableRules = useRibbonStore((s) => s.enableRules);
 	const modern = useModernLocation(location);
-	const properties = useEntityProperties(ribbon?.entityLogicalName || undefined);
+	// An entity's properties; the application ribbon has none (its name is {!EntityLogicalName}).
+	const properties = useEntityProperties(
+		location === "Application" ? undefined : ribbon?.entityLogicalName || undefined,
+	);
 	const page = uciLocation(location, simulation);
 
 	const rules = useMemo(

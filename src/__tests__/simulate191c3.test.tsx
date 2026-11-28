@@ -9,6 +9,9 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { FluentProvider, webLightTheme } from "@fluentui/react-components";
 import { SimulateCanvas } from "@/components/ribbon-canvas/SimulateCanvas";
+import { WhyItShows } from "@/components/properties-pane/WhyItShows";
+import { commandCheckerUrl } from "@/utils/simulation";
+import { evaluateStep } from "@/services/uciPreview/rules";
 import { commandCheckerCapture, parseRecordedRibbon } from "@/__fixtures__/uci-preview/load";
 import { ribbonRules, simulateBar } from "@/services/uciPreview/bar";
 import { RECORDED_RULES } from "@/services/uciPreview/recordedRules";
@@ -240,5 +243,67 @@ describe("#191 C3 Simulate's Application location", () => {
 		expect(useUIStore.getState().announcement).toMatch(
 			/the global command bar takes your buttons only in its New group/,
 		);
+	});
+});
+
+describe("#191 C3 review fixes", () => {
+	it("says a control on another application tab isn't on the global command bar", () => {
+		const other = { ...button("tmpl.Grid", 10), id: "tmpl.Grid" };
+		render(
+			<WhyItShows
+				target={{
+					kind: "classic",
+					button: other,
+					tabId: "Mscrm.HomepageGrid.{!EntityLogicalName}.MainTab",
+				}}
+			/>,
+		);
+		expect(container.textContent).toContain("Hidden here");
+		expect(container.textContent).toContain("It isn't on GlobalTab");
+	});
+
+	it("names the command it really goes before, past Unified Interface's own items", () => {
+		render(<SimulateCanvas location="Application" />);
+		// The marker before Assistant: the new button still goes first in New, before yours.
+		act(() => container.querySelector<HTMLElement>('[data-insert-gap="0"]')!.click());
+		expect(useUIStore.getState().newButtonPlace?.where).toBe("before “my.Launcher”");
+	});
+
+	it("opens Command Checker on the app's home page, no entity", () => {
+		expect(
+			commandCheckerUrl(
+				"https://org.crm.dynamics.com",
+				"{!EntityLogicalName}",
+				"Global",
+				DEFAULT_SIMULATION,
+			),
+		).toBe("https://org.crm.dynamics.com/main.aspx?ribbondebug=true");
+	});
+
+	it("doesn't take the header for a sub-grid, nor an inverted Outlook rule as known", () => {
+		const ctx = { location: "Global" as const, entity: "application", selectedCount: 0 };
+		expect(
+			evaluateStep(
+				{ kind: "SelectionCountRule", appliesTo: "PrimaryEntity", minimum: 1 },
+				ctx,
+			).outcome,
+		).toBe(false);
+		expect(
+			evaluateStep(
+				{
+					kind: "RelationshipTypeRule",
+					relationshipType: "NoRelationship",
+					appliesTo: "SelectedEntity",
+				} as never,
+				ctx,
+			).outcome,
+		).toBe(true);
+		const mail = {
+			kind: "CustomRule" as const,
+			library: "$webresource:new_MailAppScriptResource",
+			functionName: "IsFollowed",
+		};
+		expect(evaluateStep(mail, ctx).outcome).toBe(false);
+		expect(evaluateStep({ ...mail, invertResult: true } as never, ctx).outcome).toBe("unknown");
 	});
 });

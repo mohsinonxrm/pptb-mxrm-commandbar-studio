@@ -136,7 +136,9 @@ export type OffBar =
 	/** The modern command is hidden in the command designer. */
 	| "modernHidden"
 	/** The modern command is switched off. */
-	| "modernDisabled";
+	| "modernDisabled"
+	/** On the Application location, it isn't on GlobalTab, the global command bar (#191 C3). */
+	| "notGlobalBar";
 
 /**
  * Why `barOrder` leaves a classic control out, if it does. With every app's commands shown, one

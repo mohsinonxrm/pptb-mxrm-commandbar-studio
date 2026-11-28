@@ -131,8 +131,12 @@ const useStyles = makeStyles({
 		boxShadow: "none",
 		backgroundColor: "transparent",
 		color: D365.headerText,
-		flex: "0 1 auto",
+		// It takes the header's free room, icons to the right: sized to its content, Fluent's
+		// Overflow would measure only the room the icons already take and fold them away (review).
+		flex: "1 1 auto",
+		minWidth: "48px",
 	},
+	headerFill: { justifyContent: "flex-end" },
 	headerCommand: {
 		width: "48px",
 		height: "48px",
@@ -266,7 +270,12 @@ export function D365CommandBar({
 			{/* Remounted when the order changes: Overflow measures items once, so a reordered bar
 			    would keep the old ones under ⋮. */}
 			<Overflow key={commands.map((c) => c.entry.id).join("|")} padding={compact ? 32 : 48}>
-				<div className={styles.fill} role="toolbar" aria-label={label} {...arrowKeys}>
+				<div
+					className={mergeClasses(styles.fill, header && styles.headerFill)}
+					role="toolbar"
+					aria-label={label}
+					{...arrowKeys}
+				>
 					{commands.map((c, i) => (
 						<OverflowItem
 							key={c.entry.id}

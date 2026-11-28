@@ -99,10 +99,12 @@ export function commandCheckerUrl(
 	appId?: string,
 ): string {
 	const newForm = page === "Form" && simulation.formState === "Create";
+	// The global command bar is on every page: the app's home page will do, no entity needed.
 	const params = new URLSearchParams({
 		...(appId ? { appid: appId } : {}),
-		pagetype: newForm ? "entityrecord" : "entitylist",
-		etn: entity,
+		...(page === "Global"
+			? {}
+			: { pagetype: newForm ? "entityrecord" : "entitylist", etn: entity }),
 		ribbondebug: "true",
 	});
 	return `${connectionUrl.replace(/\/$/, "")}/main.aspx?${params}`;
