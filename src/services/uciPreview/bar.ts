@@ -430,6 +430,39 @@ export function modernEntryVerdict(
 }
 
 /**
+ * A classic button's verdict where a migrated modern command stands in for it: the modern
+ * command's rules, and the classic command's rules its migration didn't carry over. A migration
+ * leaves out CustomRules (Sales Hub's Email a Link and Share on the contact form keep
+ * `Mscrm.FormStateNotNew` but not `Mscrm.CollabNotEnabled`), yet Unified Interface still runs
+ * them: Command Checker reports it False and the live form hides both (CRM279420, 2026-11-27).
+ */
+export function standInVerdict(
+	control: RibbonButton,
+	standIn: ModernCommand,
+	rules: RibbonRules,
+	ctx: SimulationContext,
+): EntryVerdict {
+	const modern = modernEntryVerdict(standIn, rules, ctx);
+	const command = rules.commands.get(control.commandId);
+	if (!command || modern.formula || modern.hiddenBySelection) return modern;
+	const carried = new Set(modern.rules.map((r) => r.ruleId));
+	const dropped: CommandDefinition = {
+		...command,
+		enableRules: command.enableRules.filter((id) => !carried.has(id)),
+		displayRules: command.displayRules.filter((id) => !carried.has(id)),
+	};
+	if (dropped.enableRules.length + dropped.displayRules.length === 0) return modern;
+	const classic = evaluateCommand(dropped, rules, ctx);
+	const outcome =
+		modern.outcome === false || classic.outcome === false
+			? false
+			: modern.outcome === "unknown" || classic.outcome === "unknown"
+				? "unknown"
+				: true;
+	return { ...modern, outcome, rules: [...modern.rules, ...classic.rules] };
+}
+
+/**
  * Whether a classic control shows in this page context, and how it's drawn. A menu item is
  * judged the same way: its own command's rules, and the selection when it doesn't count it.
  */
@@ -467,16 +500,15 @@ export function simulateBar(
 			: input;
 	const entries = barOrder(bar).map((entry): SimulatedEntry => {
 		if (entry.kind === "system") return { ...entry, verdict: shown };
-		// A classic button a migrated modern command stands in for shows as that command does.
-		if (entry.kind === "modern" || entry.replacedBy)
+		// A classic button a migrated modern command stands in for shows as that command does,
+		// and as the classic rules its migration dropped do.
+		if (entry.kind === "classic" && entry.replacedBy)
 			return {
 				...entry,
-				verdict: modernEntryVerdict(
-					entry.kind === "modern" ? entry.command : entry.replacedBy!,
-					rules,
-					ctx,
-				),
+				verdict: standInVerdict(entry.button, entry.replacedBy, rules, ctx),
 			};
+		if (entry.kind === "modern")
+			return { ...entry, verdict: modernEntryVerdict(entry.command, rules, ctx) };
 		return { ...entry, ...classicEntryVerdict(entry.button, rules, ctx) };
 	});
 	const sys = (e: BarEntry): SimulatedEntry => ({
