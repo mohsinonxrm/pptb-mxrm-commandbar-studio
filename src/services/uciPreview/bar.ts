@@ -67,6 +67,8 @@ export interface BarInput {
 }
 
 const MODERN_BASE = 1_000_000_000;
+/** The global command bar's tab in the application ribbon. */
+const GLOBAL_TAB = "Mscrm.GlobalTab";
 
 /** The classic slot a modern command's sequence names, or undefined if it doesn't name one. */
 export function decodeModernSequence(
@@ -121,6 +123,49 @@ function controlsInMergedOrder(group: RibbonGroup): RibbonButton[] {
  */
 const CONTEXTUAL_TAB = /\.VisualizationTab$/;
 
+/** Why a control or modern command isn't on the bar at all, before any rule. */
+export type OffBar =
+	/** A HideCustomAction hides it. */
+	| "hidden"
+	/** A migrated modern command hides it in every app. */
+	| "hiddenByModern"
+	/** It's on the chart designer's contextual tab, not the page's bar. */
+	| "contextualTab"
+	/** Unified Interface doesn't draw this kind of control (#37). */
+	| "unrendered"
+	/** The modern command is hidden in the command designer. */
+	| "modernHidden"
+	/** The modern command is switched off. */
+	| "modernDisabled"
+	/** On the Application location, it isn't on GlobalTab, the global command bar (#191 C3). */
+	| "notGlobalBar";
+
+/**
+ * Why `barOrder` leaves a classic control out, if it does. With every app's commands shown, one
+ * app's hide doesn't hide it for all (#194 review); a control Unified Interface doesn't draw
+ * shows as nothing, unless a modern command replaces it (#37).
+ */
+export function classicOffBar(
+	button: RibbonButton,
+	tabId: string,
+	overrides: readonly ClassicModernOverride[] = [],
+): OffBar | undefined {
+	if (CONTEXTUAL_TAB.test(tabId)) return "contextualTab";
+	if (button.hidden) return "hidden";
+	if (overrides.length > 0 && overrides.every((x) => x.effect === "hidden"))
+		return "hiddenByModern";
+	const replaced = overrides.some((x) => x.effect === "replaced");
+	if (isUnrenderedInUci(button.kind) && !replaced) return "unrendered";
+	return undefined;
+}
+
+/** Why `barOrder` leaves a modern command out, if it does. */
+export function modernOffBar(command: ModernCommand): OffBar | undefined {
+	if (command.hidden) return "modernHidden";
+	if (command.disabled) return "modernDisabled";
+	return undefined;
+}
+
 /** Every classic control and modern command of the bar, in order, before any rule. */
 export function barOrder(input: BarInput): BarEntry[] {
 	const tabs = input.tabs
@@ -134,7 +179,7 @@ export function barOrder(input: BarInput): BarEntry[] {
 
 	// Modern commands by the group their sequence names (lowest sequence first).
 	const modern = [...(input.modern ?? [])]
-		.filter((c) => !c.hidden && !c.disabled)
+		.filter((c) => !modernOffBar(c))
 		.sort((a, b) => a.sequence - b.sequence);
 	const groupBySlot = new Map<string, RibbonGroup>();
 	for (const tab of tabs)
@@ -169,14 +214,8 @@ export function barOrder(input: BarInput): BarEntry[] {
 			controls.forEach((button, i) => {
 				for (const c of before.get(i) ?? []) out.push(asModern(c, group.id));
 				const o = input.overrides?.get(button.id) ?? [];
-				// With every app's commands shown, one app's hide doesn't hide it for all (#194 review).
 				const replacedBy = o.find((x) => x.effect === "replaced")?.command;
-				const hidden =
-					button.hidden ||
-					(o.length > 0 && o.every((x) => x.effect === "hidden")) ||
-					// A control Unified Interface doesn't draw shows as nothing, unless a modern command replaces it (#37).
-					(isUnrenderedInUci(button.kind) && !replacedBy);
-				if (!hidden)
+				if (!classicOffBar(button, tab.id, o))
 					out.push({
 						kind: "classic",
 						id: button.id,
@@ -194,25 +233,40 @@ export function barOrder(input: BarInput): BarEntry[] {
 
 export type SystemItemId =
 	| "FocusedView"
+	| "ShowAs"
 	| "ShowChartPane"
 	| "OpenEntityDashboard"
 	| "NavigateToAssociatedGrid"
-	| "CommandChecker";
+	| "CommandChecker"
+	| "Assistant"
+	| "CreateNewRecord"
+	| "Settings"
+	| "Help";
 
 /** Options for the items Unified Interface adds that no ribbon defines. */
 export interface SystemItemOptions {
 	/** The main grid offers the focused view (Sales apps' `changeVisualization-…`). */
 	focusedView?: boolean;
+	/**
+	 * The main grid's view has more than one control (Kanban, a card list…): Unified Interface's
+	 * Show As (`changeVisualization-Parent`) leads the bar, as on opportunities and cases.
+	 */
+	showAs?: boolean;
 	/** The page has `&ribbondebug=true`, which adds Command checker. */
 	ribbonDebug?: boolean;
 }
 
 const SYSTEM_LABELS: Record<SystemItemId, string> = {
 	FocusedView: "Focused view",
+	ShowAs: "Show As",
 	ShowChartPane: "Show Chart",
 	OpenEntityDashboard: "Open Dashboards",
 	NavigateToAssociatedGrid: "See the records associated with this view",
 	CommandChecker: "Command checker",
+	Assistant: "Assistant",
+	CreateNewRecord: "New",
+	Settings: "Settings",
+	Help: "Help",
 };
 
 /** Unified Interface's own items before and after the ribbon's commands (docs, point 4). */
@@ -223,10 +277,17 @@ export function systemItems(
 	const item = (id: SystemItemId): BarEntry => ({ kind: "system", id, label: SYSTEM_LABELS[id] });
 	const lead: SystemItemId[] =
 		location === "HomePageGrid"
-			? [...(options.focusedView ? (["FocusedView"] as const) : []), "ShowChartPane"]
+			? [
+					...(options.focusedView ? (["FocusedView"] as const) : []),
+					...(options.showAs ? (["ShowAs"] as const) : []),
+					"ShowChartPane",
+				]
 			: location === "SubGridAssociated"
 				? ["ShowChartPane"]
-				: [];
+				: // The header's own buttons, as Command Checker's Global bar lists them (#191 C3).
+					location === "Global"
+					? ["Assistant", "CreateNewRecord", "Settings", "Help"]
+					: [];
 	const trail: SystemItemId[] = [
 		...(location === "HomePageGrid" ? (["OpenEntityDashboard"] as const) : []),
 		...(location === "SubGridStandard" ? (["NavigateToAssociatedGrid"] as const) : []),
@@ -244,11 +305,22 @@ export interface EntryVerdict {
 	hiddenBySelection?: boolean;
 	/** The control has no CommandDefinition: Unified Interface doesn't show it. */
 	noCommand?: boolean;
+	/** Unified Interface draws its own item in this control's place (Show As). */
+	replacedByPlatform?: string;
 	/** The modern command's visibility is a Power Fx formula, which CBS can't evaluate. */
 	formula?: boolean;
+	/** It isn't on the bar at all (see `OffBar`). */
+	offBar?: OffBar;
 }
 
-export type SimulatedEntry = BarEntry & { verdict: EntryVerdict };
+/** How the bar draws a control: plain, an action with a menu beside it, or a menu. */
+export type DrawnAs = "plain" | "split" | "flyout";
+
+export type SimulatedEntry = BarEntry & {
+	verdict: EntryVerdict;
+	/** How a classic control is drawn (`drawnAs`). */
+	drawn?: DrawnAs;
+};
 
 export interface RibbonRules extends RuleSet {
 	commands: ReadonlyMap<string, CommandDefinition>;
@@ -272,21 +344,34 @@ function modernVerdict(
 		};
 	if (command.visibility !== "classicRules" || command.classicRules.length === 0)
 		return { verdict: shown, countsSelection: false };
+	const idOf = (r: ModernCommand["classicRules"][number]) =>
+		classicRuleId(
+			r.uniqueName ?? r.name,
+			r.kind === "enable" ? rules.enableRules : rules.displayRules,
+		);
 	const synthetic: CommandDefinition = {
 		id: command.uniqueName,
 		actions: [],
-		enableRules: command.classicRules
-			.filter((r) => r.kind === "enable")
-			.map((r) => r.uniqueName ?? r.name),
-		displayRules: command.classicRules
-			.filter((r) => r.kind === "display")
-			.map((r) => r.uniqueName ?? r.name),
+		enableRules: command.classicRules.filter((r) => r.kind === "enable").map(idOf),
+		displayRules: command.classicRules.filter((r) => r.kind === "display").map(idOf),
 	};
 	const v = evaluateCommand(synthetic, rules, ctx);
 	return {
 		verdict: { outcome: v.outcome, rules: v.rules },
 		countsSelection: countsSelection(synthetic, rules),
 	};
+}
+
+/**
+ * The ribbon rule a migrated modern command's classic rule (`appactionrule`) stands for. Its
+ * unique name carries the solution's prefix and the rule's type:
+ * `msdyn_Mscrm.CheckBulkEditSupportForEntity!0` is `Mscrm.CheckBulkEditSupportForEntity` (seen on
+ * Sales Hub's migrated Edit, 2026-11-15). The name as given when no ribbon rule matches.
+ */
+export function classicRuleId(name: string, defined: ReadonlyMap<string, unknown>): string {
+	const bare = name.replace(/!\d+$/, "");
+	const unprefixed = bare.replace(/^[A-Za-z0-9]+_/, "");
+	return [name, bare, unprefixed].find((id) => defined.has(id)) ?? name;
 }
 
 /**
@@ -305,6 +390,115 @@ export function hiddenBySelection(control: RibbonButton, rules: RibbonRules): bo
 
 const rowsSelected = (ctx: SimulationContext) => ctx.location !== "Form" && ctx.selectedCount > 0;
 
+/**
+ * How Unified Interface draws a control. A flyout (or a button with a menu) is a menu with a
+ * chevron. A split button is drawn split only while its menu has something to offer: plain when
+ * none of its items would show (Delete with no rows: Delete needs a selection, Bulk Delete is
+ * hidden), and plain with rows selected when an item doesn't count them (Email a Link: Of the
+ * Current View). Recorded on contact and account's grids, form and sub-grids, 2026-10-29: all 25
+ * split buttons drawn agree.
+ */
+export function drawnAs(
+	control: RibbonButton,
+	rules: RibbonRules,
+	ctx: SimulationContext,
+): DrawnAs {
+	const items = (control.menu?.sections ?? []).flatMap((s) => s.controls);
+	if (control.kind !== "splitButton" && control.kind !== "mruSplitButton")
+		return control.kind === "flyout" || control.menu ? "flyout" : "plain";
+	if (rowsSelected(ctx) && items.some((item) => hiddenBySelection(item, rules))) return "plain";
+	const offered = items.some((item) => {
+		const command = rules.commands.get(item.commandId);
+		return !!command && evaluateCommand(command, rules, ctx).outcome !== false;
+	});
+	return offered ? "split" : "plain";
+}
+
+/**
+ * Whether a modern command shows in this page context. One without classic rules doesn't count
+ * the selection: rows selected hide it (probe, #192).
+ */
+export function modernEntryVerdict(
+	command: ModernCommand,
+	rules: RibbonRules,
+	ctx: SimulationContext,
+): EntryVerdict {
+	const m = modernVerdict(command, rules, ctx);
+	if (rowsSelected(ctx) && !m.countsSelection)
+		return { ...m.verdict, outcome: false, hiddenBySelection: true };
+	return m.verdict;
+}
+
+/**
+ * A classic button's verdict where a migrated modern command stands in for it: the modern
+ * command's rules, and the classic command's rules its migration didn't carry over. A migration
+ * leaves out CustomRules (Sales Hub's Email a Link and Share on the contact form keep
+ * `Mscrm.FormStateNotNew` but not `Mscrm.CollabNotEnabled`), yet Unified Interface still runs
+ * them: Command Checker reports it False and the live form hides both (CRM279420, 2026-11-27).
+ */
+export function standInVerdict(
+	control: RibbonButton,
+	standIn: ModernCommand,
+	rules: RibbonRules,
+	ctx: SimulationContext,
+): EntryVerdict {
+	const modern = modernEntryVerdict(standIn, rules, ctx);
+	const command = rules.commands.get(control.commandId);
+	// Only a command that still keeps classic rules: one a maker set to show, or to a formula,
+	// shows as it says.
+	if (!command || standIn.visibility !== "classicRules" || modern.hiddenBySelection)
+		return modern;
+	const carried = new Set(modern.rules.map((r) => r.ruleId));
+	// Only the CustomRules a migration drops: a rule a maker removed in the command designer
+	// stays removed.
+	const droppedCustom = (id: string, defined: ReadonlyMap<string, { steps: RuleStep[] }>) =>
+		!carried.has(id) && hasCustomRule(defined.get(id)?.steps ?? []);
+	const dropped: CommandDefinition = {
+		...command,
+		enableRules: command.enableRules.filter((id) => droppedCustom(id, rules.enableRules)),
+		displayRules: command.displayRules.filter((id) => droppedCustom(id, rules.displayRules)),
+	};
+	if (dropped.enableRules.length + dropped.displayRules.length === 0) return modern;
+	const classic = evaluateCommand(dropped, rules, ctx);
+	const outcome =
+		modern.outcome === false || classic.outcome === false
+			? false
+			: modern.outcome === "unknown" || classic.outcome === "unknown"
+				? "unknown"
+				: true;
+	return { ...modern, outcome, rules: [...modern.rules, ...classic.rules] };
+}
+
+/** Whether a rule runs custom JavaScript (a CustomRule, in an OR's groups too). */
+function hasCustomRule(steps: readonly RuleStep[]): boolean {
+	return steps.some((s) =>
+		s.kind === "OrRule" ? s.groups.some(hasCustomRule) : s.kind === "CustomRule",
+	);
+}
+
+/**
+ * Whether a classic control shows in this page context, and how it's drawn. A menu item is
+ * judged the same way: its own command's rules, and the selection when it doesn't count it.
+ */
+export function classicEntryVerdict(
+	control: RibbonButton,
+	rules: RibbonRules,
+	ctx: SimulationContext,
+): { verdict: EntryVerdict; drawn?: DrawnAs } {
+	// The ribbon's Show As: Unified Interface runs it through Mscrm.Disabled and draws its own
+	// Show As, first on the bar, where the view has more than one control (Command Checker,
+	// account, contact and case grids and sub-grids).
+	if (/\.ChangeDataSetControlButton$/.test(control.id))
+		return { verdict: { outcome: false, rules: [], replacedByPlatform: "Show As" } };
+	const command = rules.commands.get(control.commandId);
+	if (!command) return { verdict: { outcome: false, rules: [], noCommand: true } };
+	const v: CommandVerdict = evaluateCommand(command, rules, ctx);
+	const drawn = drawnAs(control, rules, ctx);
+	if (rowsSelected(ctx) && hiddenBySelection(control, rules))
+		return { drawn, verdict: { outcome: false, rules: v.rules, hiddenBySelection: true } };
+	return { drawn, verdict: { outcome: v.outcome, rules: v.rules } };
+}
+
 /** Each bar entry with whether it shows in this page context. Items stay in bar order. */
 export function simulateBar(
 	input: BarInput,
@@ -313,31 +507,29 @@ export function simulateBar(
 	options: SystemItemOptions = {},
 ): SimulatedEntry[] {
 	const system = systemItems(ctx.location, options);
-	const entries = barOrder(input).map((entry): SimulatedEntry => {
+	// The global command bar is the application ribbon's GlobalTab; modern commands can't go there.
+	const bar =
+		ctx.location === "Global"
+			? { ...input, tabs: input.tabs.filter((t) => t.id === GLOBAL_TAB), modern: [] }
+			: input;
+	const entries = barOrder(bar).map((entry): SimulatedEntry => {
 		if (entry.kind === "system") return { ...entry, verdict: shown };
-		// A modern command (or one standing in for a classic button) without classic rules
-		// doesn't count the selection: rows selected hide it (probe, #192).
-		if (entry.kind === "modern" || entry.replacedBy) {
-			const modern = entry.kind === "modern" ? entry.command : entry.replacedBy!;
-			const m = modernVerdict(modern, rules, ctx);
-			if (rowsSelected(ctx) && !m.countsSelection)
-				return {
-					...entry,
-					verdict: { ...m.verdict, outcome: false, hiddenBySelection: true },
-				};
-			return { ...entry, verdict: m.verdict };
-		}
-		const command = rules.commands.get(entry.button.commandId);
-		if (!command) return { ...entry, verdict: { outcome: false, rules: [], noCommand: true } };
-		const v: CommandVerdict = evaluateCommand(command, rules, ctx);
-		if (rowsSelected(ctx) && hiddenBySelection(entry.button, rules))
+		// A classic button a migrated modern command stands in for shows as that command does,
+		// and as the classic rules its migration dropped do.
+		if (entry.kind === "classic" && entry.replacedBy)
 			return {
 				...entry,
-				verdict: { outcome: false, rules: v.rules, hiddenBySelection: true },
+				verdict: standInVerdict(entry.button, entry.replacedBy, rules, ctx),
 			};
-		return { ...entry, verdict: { outcome: v.outcome, rules: v.rules } };
+		if (entry.kind === "modern")
+			return { ...entry, verdict: modernEntryVerdict(entry.command, rules, ctx) };
+		return { ...entry, ...classicEntryVerdict(entry.button, rules, ctx) };
 	});
-	const sys = (e: BarEntry): SimulatedEntry => ({ ...e, verdict: shown });
+	const sys = (e: BarEntry): SimulatedEntry => ({
+		...e,
+		verdict: shown,
+		...(e.id === "ShowAs" ? { drawn: "flyout" as const } : {}),
+	});
 	return [...system.lead.map(sys), ...entries, ...system.trail.map(sys)];
 }
 
@@ -352,4 +544,138 @@ export function ribbonRules(parsed: {
 		displayRules: new Map(parsed.displayRules.map((r) => [r.id, r])),
 		enableRules: new Map(parsed.enableRules.map((r) => [r.id, r])),
 	};
+}
+
+/** A place for a button in the ribbon: its group and the Sequence that puts it there. */
+export interface PlacementPlan {
+	tabId: string;
+	groupId: string;
+	sequence: number;
+}
+
+/** What a button is to be placed between on the bar, and which groups it may go in. */
+export interface PlacementGoal {
+	/** The bar entry (classic id or `modern:<id>`) it must follow; none: first. */
+	after?: string;
+	/** The bar entry it must precede; none: last. */
+	before?: string;
+	/** The entries the bar shows: only their order counts (hidden ones aren't drawn). */
+	shown: ReadonlySet<string>;
+	/** The groups to try, in order. */
+	groups: readonly { tabId: string; groupId: string }[];
+	/** The button moving; none for a new one. */
+	moving?: { tabId: string; groupId: string; buttonId: string };
+}
+
+const PROBE = "__cbs_placement_probe__";
+
+/** Integer Sequences worth trying among `values`, round ones first. */
+function candidateSequences(values: readonly number[]): number[] {
+	const sorted = [...new Set(values)].sort((a, b) => a - b);
+	const out = new Set<number>();
+	const add = (n: number) => {
+		if (Number.isInteger(n) && n > 0) out.add(n);
+	};
+	if (sorted.length === 0) add(10);
+	const first = sorted[0];
+	if (first !== undefined) {
+		add(Math.floor((first - 1) / 10) * 10);
+		add(Math.floor(first / 2));
+		add(first - 1);
+	}
+	for (let i = 0; i + 1 < sorted.length; i++) {
+		const [a, b] = [sorted[i], sorted[i + 1]];
+		add(Math.ceil((a + 1) / 10) * 10);
+		add(Math.ceil((a + 1) / 5) * 5);
+		add(Math.floor((a + b) / 2));
+		add(a + 1);
+		add(b - 1);
+	}
+	for (const v of sorted) {
+		add(v - 1);
+		add(v + 1);
+	}
+	const last = sorted[sorted.length - 1];
+	if (last !== undefined) {
+		add(Math.floor(last / 10) * 10 + 10);
+		add(last + 1);
+	}
+	const roundness = (n: number) => (n % 10 === 0 ? 0 : n % 5 === 0 ? 1 : 2);
+	return [...out].sort((a, b) => roundness(a) - roundness(b));
+}
+
+/**
+ * The group and Sequence that make the platform's merge draw a button between `goal.after` and
+ * `goal.before` (#191 C5). The bar's order isn't Sequence order: controls still where the loaded
+ * ribbon had them keep its XML order, a moved or new one goes before the first sibling with a
+ * greater Sequence, and modern commands go by the slot their sequence names. So each candidate
+ * Sequence is checked with `barOrder` itself. A Sequence another control of the group has isn't
+ * used. Null when no Sequence in any of the groups draws it there (e.g. a group whose XML has
+ * Sequence 30 before 20: nothing new can go between them).
+ */
+export function planPlacement(input: BarInput, goal: PlacementGoal): PlacementPlan | null {
+	const moving = goal.moving;
+	const movingButton = moving
+		? input.tabs
+				.find((t) => t.id === moving.tabId)
+				?.groups.find((g) => g.id === moving.groupId)
+				?.buttons.find((b) => b.id === moving.buttonId)
+		: undefined;
+	if (moving && !movingButton) return null;
+	const probeId = movingButton?.id ?? PROBE;
+	for (const { tabId, groupId } of goal.groups) {
+		const tab = input.tabs.find((t) => t.id === tabId);
+		const group = tab?.groups.find((g) => g.id === groupId);
+		if (!tab || !group) continue;
+		const siblings = group.buttons.filter((b) => b.id !== probeId);
+		const used = new Set(siblings.map((b) => b.sequence));
+		const slots = (input.modern ?? []).flatMap((c) => {
+			const slot = decodeModernSequence(c.sequence);
+			return slot && slot.tab === tab.sequence && slot.group === group.sequence
+				? [slot.control]
+				: [];
+		});
+		for (const sequence of candidateSequences([...used, ...slots])) {
+			if (used.has(sequence)) continue;
+			if (
+				movingButton &&
+				moving!.groupId === groupId &&
+				moving!.tabId === tabId &&
+				movingButton.sequence === sequence
+			)
+				continue;
+			const probe: RibbonButton = movingButton
+				? { ...movingButton, sequence }
+				: {
+						id: PROBE,
+						label: "",
+						kind: "button",
+						sequence,
+						templateAlias: "o1",
+						commandId: "",
+						hidden: false,
+						oob: false,
+						custom: true,
+						managed: false,
+					};
+			const tabs = input.tabs.map((t) => ({
+				...t,
+				groups: t.groups.map((g) => {
+					const buttons = g.buttons.filter((b) => b.id !== probeId);
+					return g.id === groupId && t.id === tabId
+						? { ...g, buttons: [...buttons, probe] }
+						: { ...g, buttons };
+				}),
+			}));
+			const order = barOrder({ ...input, tabs })
+				.map((e) => e.id)
+				.filter((id) => id === probeId || goal.shown.has(id));
+			const at = order.indexOf(probeId);
+			if (at < 0) continue;
+			if ((order[at - 1] ?? undefined) !== goal.after) continue;
+			if ((order[at + 1] ?? undefined) !== goal.before) continue;
+			return { tabId, groupId, sequence };
+		}
+	}
+	return null;
 }

@@ -4,6 +4,44 @@ import type { RibbonLocation } from "@/types/ribbon";
 import { throttledStorage } from "@/utils/throttledStorage";
 
 export type RibbonViewStyle = "groups" | "classic" | "modern" | "list";
+
+/** Edit (the structure and its cards) or Simulate (the command bar as users get it, #191). */
+export type CanvasMode = "edit" | "simulate";
+
+/** The page Simulate shows (#191): shared by both modes, remembered. */
+/** A new button's place on Simulate's bar (#191 C5). */
+export interface NewButtonPlace {
+	sequence: number;
+	/** Where it goes, in words: before “Refresh”. */
+	where: string;
+}
+
+export interface Simulation {
+	/** Rows selected on a grid: none, one, or two or more. */
+	selection: 0 | 1 | 2;
+	/** On a form: a new record, an existing one, or an inactive (read-only) one. */
+	formState: "Create" | "Existing" | "Disabled";
+	/** The Sub-grid location's page: a sub-grid on a form, or the associated view (Related). */
+	subGridPage: "SubGridStandard" | "SubGridAssociated";
+	/** Also list the commands users don't get, dimmed, with why. */
+	showHidden: boolean;
+	/** The page's width: what fits on the bar and what goes under ⋮. */
+	width: "desktop" | "tablet" | "phone";
+	/**
+	 * What leads a main grid's bar, which the app and the view set, not the ribbon: Sales Hub's
+	 * Focused view, Show As where the view has more than one control, or neither.
+	 */
+	viewSwitch: "none" | "focusedView" | "showAs";
+}
+
+export const DEFAULT_SIMULATION: Simulation = {
+	selection: 0,
+	formState: "Existing",
+	subGridPage: "SubGridStandard",
+	showHidden: false,
+	width: "desktop",
+	viewSwitch: "none",
+};
 export type RightPaneMode = "docked" | "floating" | "hidden";
 export type ThemeMode = "light" | "dark";
 
@@ -93,6 +131,8 @@ export interface UIStore {
 
 	// View
 	ribbonViewStyle: RibbonViewStyle;
+	canvasMode: CanvasMode;
+	simulation: Simulation;
 	activeBottomTab: "commands" | "displayRules" | "enableRules" | "history" | "console";
 
 	// Modal / panel open states
@@ -113,6 +153,11 @@ export interface UIStore {
 	localizationEditorButtonId: string | null;
 	newGroupOpen: boolean;
 	newButtonGroupId: string | null;
+	/**
+	 * Where the new button goes, when it was asked for at a place (Simulate's insert marker, #191
+	 * C5): the Sequence that draws it there, and the place in words. Null: after the group's last.
+	 */
+	newButtonPlace: NewButtonPlace | null;
 	importXmlOpen: boolean;
 	/** XML the import dialog opens with (the XML drawer's, or the clipboard's). */
 	importXmlSeed: string;
@@ -146,6 +191,8 @@ export interface UIStore {
 	setRightPaneMode(mode: RightPaneMode): void;
 	setThemeMode(mode: ThemeMode): void;
 	setRibbonViewStyle(style: RibbonViewStyle): void;
+	setCanvasMode(mode: CanvasMode): void;
+	setSimulation(change: Partial<Simulation>): void;
 	setActiveBottomTab(tab: UIStore["activeBottomTab"]): void;
 
 	openCommandEditor(commandId: string | null): void;
@@ -177,7 +224,7 @@ export interface UIStore {
 	closeLocalizationEditor(): void;
 	openNewGroup(): void;
 	closeNewGroup(): void;
-	openNewButton(groupId: string): void;
+	openNewButton(groupId: string, place?: NewButtonPlace): void;
 	closeNewButton(): void;
 	openImportXml(seed?: string, note?: string): void;
 	closeImportXml(): void;
@@ -219,6 +266,8 @@ const uiStoreCreator: StateCreator<UIStore, [], [["zustand/persist", Partial<UIS
 	themeMode: "light",
 	// Edit mode's group cards (#194); a saved choice is kept.
 	ribbonViewStyle: "groups",
+	canvasMode: "edit",
+	simulation: DEFAULT_SIMULATION,
 	activeBottomTab: "commands",
 
 	editorStack: [],
@@ -235,6 +284,7 @@ const uiStoreCreator: StateCreator<UIStore, [], [["zustand/persist", Partial<UIS
 	localizationEditorButtonId: null,
 	newGroupOpen: false,
 	newButtonGroupId: null,
+	newButtonPlace: null,
 	importXmlOpen: false,
 	importXmlSeed: "",
 	importXmlNote: "",
@@ -260,6 +310,9 @@ const uiStoreCreator: StateCreator<UIStore, [], [["zustand/persist", Partial<UIS
 	setRightPaneMode: (mode) => set({ rightPaneMode: mode }),
 	setThemeMode: (mode) => set({ themeMode: mode }),
 	setRibbonViewStyle: (style) => set({ ribbonViewStyle: style }),
+	setCanvasMode: (mode) => set({ canvasMode: mode }),
+	setSimulation: (change) =>
+		set((s) => ({ simulation: { ...DEFAULT_SIMULATION, ...s.simulation, ...change } })),
 	setActiveBottomTab: (tab) => set({ activeBottomTab: tab }),
 
 	openCommandEditor: (id) =>
@@ -314,8 +367,9 @@ const uiStoreCreator: StateCreator<UIStore, [], [["zustand/persist", Partial<UIS
 		set((s) => editorState(s.editorStack.filter((v) => v.kind !== "translations"))),
 	openNewGroup: () => set({ newGroupOpen: true }),
 	closeNewGroup: () => set({ newGroupOpen: false }),
-	openNewButton: (groupId) => set({ newButtonGroupId: groupId }),
-	closeNewButton: () => set({ newButtonGroupId: null }),
+	openNewButton: (groupId, place) =>
+		set({ newButtonGroupId: groupId, newButtonPlace: place ?? null }),
+	closeNewButton: () => set({ newButtonGroupId: null, newButtonPlace: null }),
 	openImportXml: (seed, note) =>
 		set({
 			importXmlOpen: true,
@@ -364,7 +418,14 @@ export const useUIStore = create<UIStore>()(
 			rightPaneMode: state.rightPaneMode,
 			themeMode: state.themeMode,
 			ribbonViewStyle: state.ribbonViewStyle,
+			simulation: state.simulation,
 			scopeTipDismissed: state.scopeTipDismissed,
+		}),
+		// CBS opens in Edit: a Simulate mode an earlier build saved isn't restored.
+		merge: (persisted, current) => ({
+			...current,
+			...(persisted as Partial<UIStore>),
+			canvasMode: current.canvasMode,
 		}),
 	}),
 );

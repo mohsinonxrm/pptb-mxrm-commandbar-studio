@@ -21,7 +21,12 @@ import type {
  */
 
 /** The page a command bar is on, as Unified Interface's `EntityRule Context` names it. */
-export type UciLocation = "HomePageGrid" | "Form" | "SubGridStandard" | "SubGridAssociated";
+/**
+ * A page Unified Interface draws a command bar on. `Global` is the global command bar in the app
+ * header (the application ribbon's Mscrm.GlobalTab), on every page (#191 C3).
+ */
+export type UciLocation =
+	"HomePageGrid" | "Form" | "SubGridStandard" | "SubGridAssociated" | "Global";
 
 export type FormState = "Create" | "Existing" | "ReadOnly" | "Disabled" | "BulkEdit";
 
@@ -80,8 +85,9 @@ export interface StepNote {
 	 * - `ignored`: a rule no ribbon defines, which Unified Interface ignores;
 	 * - `recorded`: the whole rule's outcome, from Command Checker on a real org;
 	 * - `cannot-simulate`: CBS can't work it out.
+	 * - `outlook`: the Dynamics 365 App for Outlook's own rule, false in the browser.
 	 */
-	basis: "assumed" | "ignored" | "recorded" | "cannot-simulate";
+	basis: "assumed" | "ignored" | "recorded" | "cannot-simulate" | "outlook";
 	/** The step or rule, e.g. `CustomRule XrmCore.Rules.Enabled.enableImportForWeb`. */
 	step: string;
 	/** What CBS would need (e.g. "custom JavaScript"), or where a recording comes from. */
@@ -199,6 +205,9 @@ const STATE_FREE: ReadonlySet<string> = new Set([
 	"OutlookVersionRule",
 ]);
 
+/** The Dynamics 365 App for Outlook's script library. */
+const MAIL_APP_LIBRARY = /^\$webresource:new_MailAppScriptResource$/i;
+
 /** One rule step, before `InvertResult`. */
 function evaluateBare(step: RuleStep, ctx: SimulationContext): Verdict {
 	switch (step.kind) {
@@ -210,7 +219,8 @@ function evaluateBare(step: RuleStep, ctx: SimulationContext): Verdict {
 			const count =
 				step.appliesTo !== "PrimaryEntity" || ctx.location === "HomePageGrid"
 					? ctx.selectedCount
-					: ctx.location === "Form" && ctx.formState === "Create"
+					: (ctx.location === "Form" && ctx.formState === "Create") ||
+						  ctx.location === "Global"
 						? 0
 						: 1;
 			return yes(count >= (step.minimum ?? 0) && count <= (step.maximum ?? Infinity));
@@ -225,7 +235,7 @@ function evaluateBare(step: RuleStep, ctx: SimulationContext): Verdict {
 			const formEntity =
 				ctx.location === "Form"
 					? ctx.entity
-					: ctx.location === "HomePageGrid"
+					: ctx.location === "HomePageGrid" || ctx.location === "Global"
 						? undefined
 						: primaryOf(ctx);
 			return yes(formEntity === step.entityName);
@@ -266,7 +276,9 @@ function evaluateBare(step: RuleStep, ctx: SimulationContext): Verdict {
 		case "RelationshipTypeRule": {
 			const type =
 				ctx.relationshipType ??
-				(ctx.location === "HomePageGrid" || ctx.location === "Form"
+				(ctx.location === "HomePageGrid" ||
+				ctx.location === "Form" ||
+				ctx.location === "Global"
 					? "NoRelationship"
 					: undefined);
 			if (!step.relationshipType) return yes(true);
@@ -298,6 +310,11 @@ function evaluateBare(step: RuleStep, ctx: SimulationContext): Verdict {
 		}
 		case "EntityPropertyRule": {
 			const entity = step.entityName ?? entityFor(ctx, step.appliesTo);
+			// The Activity entity's metadata says it isn't an activity, but Unified Interface treats
+			// it as one: Mscrm.PrimaryIsNotActivity is False on the Activities grid (Command
+			// Checker, 2026-11-16), so Visualize this view isn't there.
+			if (entity === "activitypointer" && step.propertyName === "IsActivity")
+				return yes(step.propertyValue === true);
 			const value = ctx.entityProperties?.[entity]?.[step.propertyName];
 			return value === undefined
 				? cannot(
@@ -307,6 +324,17 @@ function evaluateBare(step: RuleStep, ctx: SimulationContext): Verdict {
 				: yes(value === step.propertyValue);
 		}
 		case "CustomRule":
+			// The Dynamics 365 App for Outlook's own rules ask about the mail open in Outlook: false
+			// in the browser. Command Checker listed every mail app button hidden, on the global
+			// command bar (2026-11-18) and on forms (2026-11-15).
+			if (MAIL_APP_LIBRARY.test(step.library) && !step.invertResult)
+				return yes(false, [
+					{
+						basis: "outlook",
+						step: `CustomRule ${step.functionName}`,
+						reason: "the Dynamics 365 App for Outlook",
+					},
+				]);
 			return cannot(`CustomRule ${step.functionName}`, "custom JavaScript");
 		case "FeatureControlRule":
 			return cannot(

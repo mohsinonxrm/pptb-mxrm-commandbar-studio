@@ -22,6 +22,55 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### ✨ Added
 
+- **Simulate mode (#191).** **Edit ⇄ Simulate** (in the location row, or Ctrl+Shift+M) shows the
+  location's command bar as a System Administrator gets it in Dynamics 365, on a Dynamics 365 page:
+  the white bar card, the commands' own icons and Unified Interface's labels ("Email a Link",
+  "Visualize this view"), chevrons on menus and split buttons, and the commands that don't fit
+  under ⋮ as the page narrows. A strip above it sets the rows selected, the record's state, the
+  sub-grid or associated view, the page's width (desktop, tablet, phone) and the grid's first item
+  (Focused view, Show As or neither, which the app sets). The rules decide what shows; commands CBS
+  can't tell about (custom JavaScript, the organization's features) are dashed, and use the
+  outcomes Command Checker reported on a test org where it has them. **Show hidden commands** lists
+  the rest, struck through, with why. Clicking a command selects it, as in Edit. An activity's list
+  says it shows the Activity entity's bar, as Unified Interface does.
+
+- **Why it shows here (#191, #36).** Properties says whether the selected command shows on the
+  simulated page (Main grid with one record selected, a new record's form…) and why: each display
+  and enable rule passing, failing or "can't tell", the rule that hides it marked, and the steps of
+  any rule that doesn't pass with what CBS couldn't work out (custom JavaScript, the
+  organization's features). It also names the cases no rule explains, such as selected records
+  hiding a command that doesn't count them, or a HideCustomAction keeping it off the bar, and judges
+  a menu item with its menu's button. It agrees with Simulate's bar, leads Properties in
+  Simulate and follows Appearance in Edit, and modern commands get it too. A link opens the page in
+  Dynamics 365 with Command Checker on, to check it live.
+
+- **Simulate the global command bar (#191).** The Application location now shows the Dynamics 365
+  header with its global command bar: the search box, Unified Interface's own Assistant, New,
+  Settings and Help, then the global buttons that pass their rules, as icons, in the order Dynamics
+  365 draws them. It was checked against Command Checker's Global bar on a test org. Your global
+  buttons can be added and moved there, in the New group where they show; Microsoft's are read-only.
+
+- **Simulate checked side by side with Dynamics 365 (#191).** Each location was compared with the
+  live page in Sales Hub on a test org: contact's main grid with none, one and two records
+  selected, its new and existing form, a sub-grid and an associated view of contacts on an
+  account, and the global command bar. Three things changed from it:
+  - **Migrated commands:** a migrated command that stands in for a classic button now also runs
+    the classic rules its migration dropped, as Dynamics 365 does. Email a Link and Share showed on
+    an existing contact's form; they are now hidden, as on the live form.
+  - **Labels with the entity's name:** Microsoft's migrated commands write the entity's name as
+    `{EntityLogicalNameMarker}`. Simulate and Why it shows here now draw "New Contact", "Add
+    Existing Contact" and "Export Contacts", using the entity's display name and its plural.
+  - **Two records selected:** with two contacts selected, 20 commands were "can't tell". They are
+    now decided by a Command Checker recording of that page.
+
+- **Add and move commands on Simulate's bar (#191).** Hover between two commands and click **+** to
+  add a button there. Drag a command to move it, or use its context menu (**Add a button before /
+  after**, **Move earlier / later**) or **Alt+←/→**. It goes into the group at that place, with a
+  Sequence that Dynamics 365's merge draws exactly there, checked against the bar itself; where no
+  Sequence can (a group whose controls aren't in Sequence order), it says so and changes nothing. A
+  button that isn't yours moves as your copy, the original hidden, as in Edit; Microsoft's menus
+  don't move. Each add or move is one undo step.
+
 - **Several values for a web resource's data parameter (#275).** An HTML web resource reads only a
   few query string names, so values of your own go in `data`. For an Open a URL action on a
   `$webresource:` address, **Values for data** takes name / value rows and packs them into one
@@ -32,6 +81,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   go in `data`, and leaves alone a `data` parameter it didn't write.
 
 ### 🔧 Changed
+
+- **Labels that take the entity's name show as text (#191).** Customer Service writes some labels
+  as `$LocLabels(EntityDisplayName):…` ("New {0}" for New Case); CBS showed the reference itself.
+  It now shows "New ‹entity name›" in Edit, and the entity's name in Simulate.
 
 - **"How users see it" lists commands in Unified Interface's order (#191).** It used to sort each
   group's buttons by Sequence. Unified Interface keeps the order of the merged ribbon instead: a

@@ -161,25 +161,39 @@ will draw it; "How users see it" already uses its order.
   `Mscrm.IsFolderNotSelected` isn't defined. False wins an AND, true wins an OR, and an unknown
   stays unknown when inverted.
 - **Recorded outcomes (`recordedRules.json`):** where CBS can't evaluate a rule, or assumed a
-  privilege, Command Checker's outcome for it on CRM279420 (2026-11-15, a System Administrator,
-  Sales Hub) stands in for that page and selection or form state, for any entity (a value that
-  differed between contact and account is kept per entity). A rule none of whose steps depends on
+  privilege, Command Checker's outcome for it on CRM279420 (a System Administrator, Sales Hub)
+  stands in for that page and selection or form state, for any entity (a value that differed
+  between entities is kept per entity). Recorded on 2026-11-15 for contact and account, and on
+  2026-11-16 for case, opportunity, lead, quote, order, invoice, product, the Activities grid and
+  the new forms of those and of email, task, phone call and appointment. A rule none of whose steps depends on
   the page, selection or form state (features, settings, client type) uses a recording from any
   page; one with entity or miscellaneous privileges too, from any state of the same page. It's generated from
-  `src/__fixtures__/uci-preview/commandChecker/2026-11-15.json`, which holds each command's rules as Command
+  `src/__fixtures__/uci-preview/commandChecker/*.json` (one file per day), which hold each command's rules as Command
   Checker listed them. Only a group's own controls count: the items of a menu nobody opened list
   values for another state (with a row selected, the Delete item under Delete lists
   `Mscrm.SelectionCountAtLeastOne` as False). A rule two commands list differently in one context
   is left out: Save, now a modern command, lists `Mscrm.CanSavePrimaryEntityType` as True and Save
   as Complete lists it as False. Command Checker evaluates a command's rules until one is False
   and lists the rest as "Skipped", so a hidden command's later rules are never recorded.
-- **Agreement:** on all ten captured pages, every rule CBS works out without a recording agrees
+- **Two of Unified Interface's own readings:** it treats the Activity entity (`activitypointer`)
+  as an activity, though its metadata says it isn't (`Mscrm.PrimaryIsNotActivity` is False on the
+  Activities grid), and the model does too. On a new email form it lists `Mscrm.PrimaryIsActive`
+  (`FormStateRule Existing`) as True beside `Mscrm.FormStateNotNew` as False; the model keeps the
+  rule's definition, and the recorded table has email's value (`RULE_EXCEPTIONS` in the tests).
+- **What the second capture changed** (2026-11-16, commands CBS can't tell about, before → after):
+  Case's new form 19 → 2, Email's 18 → 3, Order's 4 → 2, opportunity's existing form 10 → 2,
+  the Activities grid 8 → 0, opportunity's grid with a row selected 3 → 0. The rest are mostly the
+  Outlook mail app's buttons, whose later rules Command Checker skipped.
+- **Agreement:** on all 31 captured pages, every rule CBS works out without a recording agrees
   with Command Checker, command by command. The one that didn't,
   `Mscrm.ShowOnInteractionCentricHideOnModern` (True only through `DeviceTypeRule
   InteractionCentric`), made that device type "can't simulate".
 - **Another command:** Unified Interface runs a few controls through a command other than the
-  ribbon's: Show As (`ChangeDataSetControlButton`) through `Mscrm.Disabled`. CBS can't know that.
-- **Known gaps** (`KNOWN_GAPS` in the tests): on the recorded bars, the model can't decide Show As,
+  ribbon's: Show As (`ChangeDataSetControlButton`) through `Mscrm.Disabled`, on every grid and
+  sub-grid captured, so it never shows. The model hides it. On a main grid whose view has more
+  than one control, Unified Interface's own Show As leads the bar instead (Simulate's **First
+  item**, below); a sub-grid's Show As wasn't recorded.
+- **Known gaps** (`KNOWN_GAPS` in the tests): on the recorded bars, the model can't decide
   Quick Campaign with a row selected, and the Outlook mail app's form buttons, because no outcome
   was recorded for a rule they need there. Apart from those, each bar comes out as recorded.
 - **Privileges aren't simply held by an administrator:** on the account grid, a System
@@ -189,12 +203,123 @@ will draw it; "How users see it" already uses its order.
   recording corrects it: the model shows Relationship there (`KNOWN_WRONG` in the tests).
 - **Selection (`hiddenBySelection`):** point 7.
 - **Not recorded:** two rows selected and the inactive form (only one contact and one account
-  existed on 2026-11-15), so a custom rule there can't be simulated.
+  existed on 2026-11-15, one opportunity on 2026-11-16), nor other entities' existing forms and
+  selected rows, so a custom rule there can't be simulated.
 - **Metadata cache:** on 2026-11-15, hours after the probe was removed (the server's ribbon had
   none of it), Command Checker on the contact grid still listed the probe's buttons, and still
   did after Regenerate ribbon metadata and publishing contact. Unified Interface's cached
   command-bar metadata in that browser hadn't caught up; the tests skip ids the saved ribbon
   doesn't have.
+
+## Simulate mode (#191, phase C)
+
+**Edit ⇄ Simulate** (the switch in the location row, Ctrl+Shift+M) swaps the canvas for a
+Dynamics 365 page with the location's command bar as a System Administrator gets it in Unified
+Interface on the web, from the model above. The page around the bar is illustrative; the bar is
+drawn to Unified Interface's measurements (CRM279420, 2026-11-15): a white card 44 px high with
+8 px corners, 32 px commands with 16 px icons and 14 px Segoe UI, and the commands that don't
+fit under a ⋮ button 44 px wide, last ones first.
+
+- **The simulation strip** sets what the rules see: the rows selected (main grid, sub-grid), the
+  record's state (form), sub-grid or associated view, the page's width, and whether hidden
+  commands are listed (struck through, with why). Commands CBS can't tell about are dashed and
+  say what they depend on; your own carry a dot.
+- **First item** (main grid): Unified Interface leads the bar with Focused view (Sales Hub, on
+  account, contact, quote, order, invoice and product; lead opens in it), with Show As where the
+  view has more than one control (opportunity, case), or with neither. The app and the view set
+  it, not the ribbon, so it's a choice in the strip.
+- **Split buttons** are drawn split only while the menu offers something: Delete is plain with no
+  rows selected (its Delete item needs a selection, Bulk Delete is hidden), and Email a Link is
+  plain with rows selected (its Of Current View item doesn't count them). All 25 split buttons on
+  the recorded bars agree (`drawnAs`).
+- **Labels:** Unified Interface's text for platform labels where it was recorded
+  (`resourceLabels.json`), managed solutions' LocLabels as CBS reads them (#6), and labels that
+  take the entity's name (`$LocLabels(EntityDisplayName):`, Customer Service's "New {0}") with it
+  filled in.
+- **The entity's properties** (`EntityPropertyRule`: has activities, notes, connections, a
+  statecode…) are read once per entity, so those rules are evaluated, not "can't tell".
+- **Activities:** every activity's list (email, task, phone call, appointment) is the Activities
+  grid, with the Activity entity's (`activitypointer`) bar, not the activity's own. Simulate says
+  so on an activity's main grid; open the Activity entity to simulate it. An activity's form and
+  sub-grids are its own.
+- **The app:** a classic ribbon is the same in every app; a button that differs by app does so
+  through custom JavaScript, whose outcome was recorded in Sales Hub. Modern commands follow the
+  app chosen in the Modern commands view.
+- **Why it shows here** (Properties, #191 C4 and #36): for the selected command, whether it shows
+  on the page the strip sets, and why. Each display and enable rule is listed passing, failing or
+  "can't tell", the first failing one marked as the one that hides it, with the steps of any rule
+  that doesn't pass, an OR's groups included, each with its own outcome and what CBS couldn't work
+  out (custom JavaScript, the organization's features, the record's data). Rules whose outcome comes
+  from Command Checker say so (for this page, or recorded elsewhere when the rule doesn't depend on
+  the page), and when a recording overrides what the steps give. The cases no rule explains come
+  first: records selected and the command doesn't count them, no command, Show As drawn by Unified
+  Interface, a Power Fx formula, a modern command standing in for the button, and what keeps it off
+  the bar altogether (a HideCustomAction, a modern command hiding it in every app, the chart
+  designer's tab, a control kind Unified Interface doesn't draw, a modern command hidden or switched
+  off). A menu item is judged with its menu's button. It reads the same simulated bar as Simulate, so the two
+  agree; in Edit it follows Appearance, with a link to change the context in Simulate. A link opens
+  the page in Dynamics 365 with `ribbondebug=true` (a new form for a new record, the list
+  otherwise, in the app chosen) to check it live in Command Checker.
+- **The Application location is the global command bar** (#191 C3): Unified Interface draws the
+  application ribbon's GlobalTab in the app header, on every page, not on any page's command bar.
+  Recorded on CRM279420 (Sales Hub, 2026-11-18), the header has Dataverse search's box, then
+  Unified Interface's own Assistant, New, Settings and Help (Command Checker's Global bar lists them
+  as "(system)"), then GlobalTab's controls that pass their rules, New group before Tools, then
+  Copilot and the account. Each is a 48 px icon, its label only its name and tooltip. Of
+  GlobalTab's 32 controls only Connect and share (Sales Hub's) showed; the rest run custom
+  JavaScript or feature flags that were False, or have `Mscrm.HideOnModern` and aren't listed at
+  all (New Activity, New Record, Help, Import Data, Advanced Find). Command Checker's Global bar was
+  recorded rule by rule (`commandChecker/2026-11-18.json`) with the application ribbon
+  (`ribbon/application.All.xml.gz`), and Simulate shows what the header showed. Controls of one
+  group with the same Sequence are ordered Unified Interface's own way (the Outlook mail app's eight
+  at Sequence 5), all hidden there. Adding and moving keep your buttons in GlobalTab's New group,
+  the only place they show (#166), and Microsoft's global buttons are read-only. The Dynamics 365 App for Outlook's buttons (Track, Untrack, Follow, Insert…) run its own rules (`$webresource:new_MailAppScriptResource`), which ask about the mail open in Outlook: CBS takes them as false in the browser, as Command Checker listed every one hidden here and on forms; that also settles the mail app's form buttons C1 couldn't. A new button's
+  command reaches the header 20 to 40 minutes after publishing (#306). Quick actions are #308.
+- **Adding and moving on the bar** (#191 C5): a "+" between two commands (shown on hover) adds a
+  button there, through New button; dragging a classic command to another place moves it, and so
+  do its context menu (Add a button before / after, Move earlier / later) and Alt+←/→ on the
+  keyboard. A gap asks for a place between the entries either side (`placementGoal`; Unified
+  Interface's own items are stepped over), in one of their groups, a moved button's own first.
+  The bar's order isn't Sequence order (controls still where the loaded ribbon had them keep its
+  XML order, and modern commands go by the slot their sequence names), so `planPlacement` tries
+  Sequences no other control of the group has and keeps the first that `barOrder` itself draws
+  in that place. Where none does (a group whose XML has Sequence 30 before 20: nothing new or
+  moved can go between them), CBS says so and changes nothing. The store puts the button there
+  (`placeButton`): a button that isn't yours moves as your copy, the original hidden (#26); one
+  that isn't yours with a menu, or one a migrated modern command stands in for, isn't offered to
+  move.
+
+- **Side by side with the live pages** (#191 C6, CRM279420, Sales Hub, 2026-11-27). The model
+  matched Dynamics 365's commands and order on every page compared. Where the bar folds into ⋮
+  differs only with the bar's width.
+  - **Main grid (contact):** none, one and two records selected. The two-selected page was
+    recorded in Command Checker (`commandChecker/2026-11-27.json`, with a second test contact,
+    since deleted).
+  - **Form (contact):** new and existing.
+  - **Sub-grid and associated view:** contacts on an account.
+  - **Global command bar:** the header on that account's form.
+  - **A main.aspx page with no `appid`** isn't Sales Hub: it leaves out Show Chart and Visualize
+    this view. Compare in the app that was recorded.
+  - **Migrated commands drop CustomRules:** an `appaction` with origin 1 keeps the classic
+    command's other rules (`appactionrule`) but not its CustomRules, and Unified Interface still
+    runs them. Sales Hub's Email a Link and Share on the contact form keep `Mscrm.FormStateNotNew`,
+    but not `Mscrm.CollabNotEnabled` (False in Command Checker), and the live form hides both. A
+    stand-in that keeps classic rules is now judged by them and by the classic CustomRules it
+    doesn't carry (`standInVerdict`). A rule a maker removed in the command designer stays
+    removed, and a stand-in set to show, or to a Power Fx formula, goes by that alone.
+  - **Placeholder labels:** migrated commands write the entity's names as
+    `{EntityLogicalNameMarker}` and `{EntityLogicalNameCollectionMarker}` ("New
+    {EntityLogicalNameMarker}", "Export {EntityLogicalNameCollectionMarker}"). Unified Interface
+    draws the display name and its plural (DisplayCollectionName): "New Contact", "Export
+    Contacts". A menu item's accessible name is its tooltip ("Add New Contact"), not its text.
+  - **Still "can't tell" here, hidden live:**
+    - Quick Campaign with one contact selected.
+    - Summarize and Open in canvas on the form. Summarize is a modern `msdyn_` item, and only
+      ribbon controls feed the recorded table.
+    - Add Existing (Standard) on a one-to-many sub-grid. Live, the Assoc button shows there
+      instead, and Simulate shows it too.
+  - **Run Flow:** the live text is "Flow" (its accessible name is "Run Flow"); Simulate says "Run
+    Flow".
 
 ## Against the documented behaviour (#191, #192 review comments)
 
