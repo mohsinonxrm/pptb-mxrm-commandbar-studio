@@ -14,6 +14,7 @@ import { canonicalXml, parseXmlElement } from "@/services/ribbonXmlCanonical";
 import {
 	partsFromRibbonTables,
 	ownControlIds,
+	overriddenControlIds,
 	mergeScopeChanges,
 	parseRibbonDiffParts,
 	type RibbonDiffParts,
@@ -547,6 +548,97 @@ describe("#112 editing an out-of-the-box flyout or split button itself", () => {
 			baselineCommands: [command],
 		});
 		expect(plan.warnings).toEqual([expect.stringMatching(/has Mscrm\.HideOnModern/)]);
+	});
+});
+
+describe("#112 a menu your layer already overrides", () => {
+	// Live, 2026-11-28: once an override of a control exists, Unified Interface ignores items added
+	// to its menu with `_children` (they aren't in the merged ribbon either).
+	const overrideOf = (xml: string, id: string) =>
+		customActions(xml).find((c) => c.getAttribute("Location") === id);
+	const itemIds = (el: Element | undefined) =>
+		Array.from(el?.querySelectorAll("Menu Controls > *") ?? [], (c) => c.getAttribute("Id"));
+	const mine = (
+		id: string,
+		sequence: number,
+		over: Partial<RibbonButton> = {},
+	): RibbonButton => ({
+		...item(id, sequence, { label: id.split(".").at(-2) }),
+		kind: "button",
+		templateAlias: "",
+		hidden: false,
+		oob: false,
+		custom: true,
+		managed: false,
+		origin: "unmanaged",
+		...over,
+	});
+
+	it("writes a new item inside the override, not with _children", () => {
+		const base = parseOob().ribbon;
+		ctl(base, SEND).overridden = true;
+		const cur = clone(base);
+		ctl(cur, SEND).menu!.sections[0].controls.push(mine("cbs.contact.Probe.Button", 30));
+		const xml = generate(cur, base);
+		const plan = planOf(cur, base);
+		expect(plan.unsupported).toEqual([]);
+		expect(customActions(xml).map((c) => c.getAttribute("Location"))).toEqual([SEND]);
+		expect(itemIds(overrideOf(xml, SEND))).toContain("cbs.contact.Probe.Button");
+		expect(plan.warnings).toEqual([expect.stringMatching(/whole menu, as your copy/)]);
+	});
+
+	it("moves your earlier _children items inside the override, defined once", () => {
+		// The loaded menu holds an item your layer added with `_children` in an earlier session.
+		const base = parseOob().ribbon;
+		const section = ctl(base, SEND).menu!.sections[0];
+		section.controls.push(mine("cbs.contact.Mine.Button", 40));
+		const cur = clone(base);
+		ctl(cur, SEND).label = "Share";
+		const xml = generate(cur, base);
+		const plan = planOf(cur, base);
+		expect(plan.unsupported).toEqual([]);
+		expect(plan.deletedButtonIds).toEqual(["cbs.contact.Mine.Button"]);
+		// The layer as it was: the item's own CustomAction.
+		const layerXml = `<RibbonDiffXml><CustomActions><CustomAction Id="cbs.contact.Mine.Button.CustomAction" Location="${section.controlsId}._children" Sequence="40"><CommandUIDefinition><Button Id="cbs.contact.Mine.Button" Command="cbs.contact.Mine.Button.Command" Sequence="40" LabelText="Mine" /></CommandUIDefinition></CustomAction></CustomActions></RibbonDiffXml>`;
+		const merged = mergeScopeChanges(
+			parseRibbonDiffParts(layerXml),
+			parseRibbonDiffParts(xml),
+			{
+				deletedControlIds: plan.deletedButtonIds,
+			},
+		);
+		const all = [...merged.customActions.values()].join("\n");
+		expect(all.match(/Id="cbs\.contact\.Mine\.Button"/g)).toHaveLength(1);
+		expect(all).not.toContain(`Location="${section.controlsId}._children"`);
+		const override = parseXmlElement(
+			[...merged.customActions.values()].find((x) => x.includes(`Location="${SEND}"`))!,
+		);
+		expect(itemIds(override)).toContain("cbs.contact.Mine.Button");
+	});
+
+	it("keeps working on a second publish in the same session", () => {
+		// After a publish the baseline is the current state: the split button is marked yours.
+		const base = parseOob().ribbon;
+		Object.assign(ctl(base, SEND), { origin: "unmanaged", overridden: true });
+		const cur = clone(base);
+		const controls = ctl(cur, SEND).menu!.sections[0].controls;
+		const view = controls.find((c) => c.id === `${SEND}.View`)!;
+		view.sequence = 1;
+		controls.splice(controls.indexOf(view), 1);
+		controls.unshift(view);
+		const plan = planOf(cur, base);
+		expect(plan.unsupported).toEqual([]);
+		expect(itemIds(overrideOf(generate(cur, base), SEND))[0]).toBe(`${SEND}.View`);
+	});
+
+	it("marks the controls a layer overrides at load", () => {
+		const parts = parseRibbonDiffParts(
+			`<RibbonDiffXml><CustomActions><CustomAction Id="o" Location="${SEND}"><CommandUIDefinition><SplitButton Id="${SEND}" Command="x" LabelText="Share" /></CommandUIDefinition></CustomAction><CustomAction Id="c" Location="${SEND}.Controls._children"><CommandUIDefinition><Button Id="cbs.Child" Command="x" /></CommandUIDefinition></CustomAction></CustomActions></RibbonDiffXml>`,
+		);
+		expect([...overriddenControlIds(parts)]).toEqual([SEND]);
+		const def = parseOob().ribbon;
+		applyLayerOwnership(def, ownControlIds(parts), overriddenControlIds(parts));
+		expect(ctl(def, SEND)).toMatchObject({ overridden: true, origin: "oob" });
 	});
 });
 

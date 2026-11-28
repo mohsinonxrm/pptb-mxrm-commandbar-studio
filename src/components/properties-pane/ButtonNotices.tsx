@@ -123,14 +123,23 @@ export function ButtonNotices({
 	}
 
 	// An override of a flyout or split button that isn't yours carries its whole menu (#112).
-	if (!inMenu && loaded && overrideCarriesMenu(loaded) && button.origin === "unmanaged") {
-		messages.push({
-			id: "menu-override",
-			intent: "info",
-			title: "Your override includes the menu",
-			body: "Publishing writes this control with its whole menu, your edits included. The menu then stays as you publish it: later changes Microsoft or another solution makes to it won't show.",
-			dismissible: false,
-		});
+	if (!inMenu && loaded && overrideCarriesMenu(loaded)) {
+		if (loaded.overridden && button.origin !== "unmanaged")
+			messages.push({
+				id: "menu-override",
+				intent: "info",
+				title: "Your customizations override this control",
+				body: "Dynamics 365 shows your override in its place, menu included. Adding, editing or moving an item in its menu rewrites that override with the whole menu.",
+				dismissible: false,
+			});
+		else if (button.origin === "unmanaged")
+			messages.push({
+				id: "menu-override",
+				intent: "info",
+				title: "Your override includes the menu",
+				body: "Publishing writes this control with its whole menu, your edits included. The menu then stays as you publish it: later changes Microsoft or another solution makes to it won't show.",
+				dismissible: false,
+			});
 	}
 
 	// Microsoft's controls whose command has Mscrm.HideOnModern (Detect and Copy on grids) never

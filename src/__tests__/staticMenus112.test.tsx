@@ -132,6 +132,23 @@ describe("#112 Properties notices", () => {
 		expect(bars().some((t) => t?.includes("Your override includes the menu"))).toBe(false);
 	});
 
+	it("says your customizations already override a split button, loaded that way", () => {
+		useRibbonStore.setState((st) => {
+			const base = structuredClone(st.baseline);
+			base.HomepageGrid.tabs[0].groups[0].buttons[0].overridden = true;
+			return { baseline: base };
+		});
+		render(notices(control({ overridden: true })));
+		// One notice at a time: the out-of-the-box one leads (it has Create override), this one follows.
+		const more = [...document.body.querySelectorAll("button")].find((b) =>
+			/^\+\d+ more$/.test(b.textContent?.trim() ?? ""),
+		);
+		act(() => more?.click());
+		expect(bars().some((t) => t?.includes("Your customizations override this control"))).toBe(
+			true,
+		);
+	});
+
 	it("warns that Unified Interface doesn't draw a Microsoft control with Mscrm.HideOnModern", () => {
 		render(notices(detect()));
 		expect(bars().some((t) => t?.includes("Not shown in Unified Interface"))).toBe(true);
