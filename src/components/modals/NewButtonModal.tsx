@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
 	Button,
 	Checkbox,
@@ -53,8 +53,19 @@ export const NewButtonModal: React.FC = () => {
 	const [template, setTemplate] = useState<ButtonTemplate>("none");
 	const [target, setTarget] = useState("");
 	const [passRecord, setPassRecord] = useState(true);
+	// Each opening starts afresh: a cancelled dialog's choices don't carry over (#38 review).
+	useEffect(() => {
+		if (!isOpen) return;
+		setLabel("New Button");
+		setKind("button");
+		setTemplate("none");
+		setTarget("");
+		setPassRecord(true);
+	}, [isOpen]);
+	// A flyout's click opens its menu, so its command never runs an action: no template there.
+	const templated = kind !== "flyout";
 	const templateInput = {
-		template,
+		template: templated ? template : ("none" as const),
 		target,
 		passRecord: passRecord && activeLocation !== "Application",
 		location: activeLocation ?? "HomepageGrid",
@@ -143,10 +154,6 @@ export const NewButtonModal: React.FC = () => {
 		// canvas / properties pane and the user can confirm it landed.
 		selectButtonInContext(activeLocation, targetTabId, newButtonGroupId, id);
 
-		setLabel("New Button");
-		setKind("button");
-		setTemplate("none");
-		setTarget("");
 		closeNewButton();
 	};
 
@@ -206,23 +213,25 @@ export const NewButtonModal: React.FC = () => {
 					<option value="splitButton">Split button</option>
 				</Select>
 			</Field>
-			<Field
-				label="Action"
-				hint="What the button does. You can change it, or add more, in the command editor."
-			>
-				<Select
-					value={template}
-					onChange={(_, d) => {
-						setTemplate(d.value as ButtonTemplate);
-						setTarget("");
-					}}
+			{templated && (
+				<Field
+					label="Action"
+					hint="What the button does. You can change it, or add more, in the command editor."
 				>
-					<option value="none">None yet</option>
-					<option value="url">Open a URL</option>
-					<option value="webResource">Open a web resource</option>
-				</Select>
-			</Field>
-			{template === "url" && (
+					<Select
+						value={template}
+						onChange={(_, d) => {
+							setTemplate(d.value as ButtonTemplate);
+							setTarget("");
+						}}
+					>
+						<option value="none">None yet</option>
+						<option value="url">Open a URL</option>
+						<option value="webResource">Open a web resource</option>
+					</Select>
+				</Field>
+			)}
+			{templated && template === "url" && (
 				<Field
 					label="Address"
 					required
@@ -236,7 +245,7 @@ export const NewButtonModal: React.FC = () => {
 					/>
 				</Field>
 			)}
-			{template === "webResource" && (
+			{templated && template === "webResource" && (
 				<Field label="Web resource" required>
 					<div className={styles.row}>
 						<Input
@@ -256,7 +265,7 @@ export const NewButtonModal: React.FC = () => {
 					</div>
 				</Field>
 			)}
-			{template !== "none" && activeLocation !== "Application" && (
+			{templated && template !== "none" && activeLocation !== "Application" && (
 				<Checkbox
 					label={
 						activeLocation === "Form"

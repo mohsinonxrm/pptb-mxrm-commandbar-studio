@@ -23,7 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### ✨ Added
 
 - **Smart-button templates: open a URL or a web resource (#38).** **New button** has an **Action**
-  choice. **Open a URL** takes an https:// or relative address. **Open a web resource** takes a web
+  choice, for a button or split button (a flyout's click only opens its menu). **Open a URL** takes an https:// or relative address. **Open a web resource** takes a web
   resource's name, with **Browse…**. Both can pass the record as `id` and `typename`: a form its
   own record, a grid its selected one. On a grid the button then gets Microsoft's
   `Mscrm.SelectionCountExactlyOne` rule, so it shows with exactly one record selected. The command

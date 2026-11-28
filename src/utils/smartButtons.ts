@@ -46,7 +46,9 @@ export function templateProblem(input: TemplateInput): string | undefined {
 	const target = input.target.trim();
 	if (input.template === "url") {
 		if (!target || /^https?:\/\/$/i.test(target)) return "Enter the address to open.";
-		if (!/^https:\/\//i.test(target) && !target.startsWith("/"))
+		if (/\s/.test(target)) return "An address can't contain spaces: encode them as %20.";
+		// "//host/x" is another host, not a relative address
+		if (!/^https:\/\/[^/]/i.test(target) && !/^\/(?!\/)/.test(target))
 			return "Use an https:// address, or a relative one that starts with /.";
 	}
 	if (input.template === "webResource" && !target.replace(/^\$webresource:/i, "").trim())

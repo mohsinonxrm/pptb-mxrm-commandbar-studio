@@ -82,6 +82,9 @@ describe("#38 templates", () => {
 		expect(templateProblem(input({ target: "https://" }))).toMatch(/address/);
 		expect(templateProblem(input({ target: "http://example.com" }))).toMatch(/https/);
 		expect(templateProblem(input({ target: "/relative/page" }))).toBeUndefined();
+		// "//host" is another host, and spaces must be encoded.
+		expect(templateProblem(input({ target: "//other.example.com/x" }))).toMatch(/https/);
+		expect(templateProblem(input({ target: "https://a b.example.com" }))).toMatch(/spaces/);
 		expect(templateProblem(input({ template: "webResource", target: "" }))).toMatch(
 			/web resource/,
 		);
@@ -263,5 +266,30 @@ describe("#38 the New button dialog", () => {
 	it("still creates an empty command with None", () => {
 		act(() => dialogButton("Create button").click());
 		expect(useRibbonStore.getState().commands.at(-1)!.actions).toEqual([]);
+	});
+
+	it("offers no template for a flyout, whose click only opens its menu", () => {
+		setValue(selectByLabel("Action"), "url");
+		setValue(selectByLabel("Kind"), "flyout");
+		expect(selectByLabel("Action")).toBeUndefined();
+		act(() => dialogButton("Create button").click());
+		expect(useRibbonStore.getState().commands.at(-1)!.actions).toEqual([]);
+	});
+
+	it("starts afresh each time it opens", () => {
+		setValue(selectByLabel("Action"), "url");
+		const box = document.querySelector<HTMLInputElement>(
+			'[role="dialog"] input[type=checkbox]',
+		)!;
+		act(() => box.click());
+		// Cancelled, then opened again.
+		act(() => useUIStore.setState({ newButtonGroupId: null } as never));
+		act(() => useUIStore.setState({ newButtonGroupId: "G" } as never));
+		expect(selectByLabel("Action").value).toBe("none");
+		setValue(selectByLabel("Action"), "url");
+		expect(
+			document.querySelector<HTMLInputElement>('[role="dialog"] input[type=checkbox]')!
+				.checked,
+		).toBe(true);
 	});
 });
