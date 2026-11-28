@@ -22,6 +22,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### ✨ Added
 
+- **Smart-button templates: open a URL or a web resource (#38).** **New button** has an **Action**
+  choice. **Open a URL** takes an https:// or relative address. **Open a web resource** takes a web
+  resource's name, with **Browse…**. Both can pass the record as `id` and `typename`: a form its
+  own record, a grid its selected one. On a grid the button then gets Microsoft's
+  `Mscrm.SelectionCountExactlyOne` rule, so it shows with exactly one record selected. The command
+  is created with that `Url` action, ready to publish, and can still be changed in the command
+  editor. **None yet** creates the empty command as before. Templates that run JavaScript (a
+  report, a Custom API, a dialog) come later.
+
 - **Simulate mode (#191).** **Edit ⇄ Simulate** (in the location row, or Ctrl+Shift+M) shows the
   location's command bar as a System Administrator gets it in Dynamics 365, on a Dynamics 365 page:
   the white bar card, the commands' own icons and Unified Interface's labels ("Email a Link",

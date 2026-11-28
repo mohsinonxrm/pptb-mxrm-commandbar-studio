@@ -1,12 +1,15 @@
 import React, { useState } from "react";
 import {
 	Button,
+	Checkbox,
 	Field,
 	Input,
 	MessageBar,
 	MessageBarBody,
 	Select,
 	Text,
+	makeStyles,
+	tokens,
 } from "@fluentui/react-components";
 import { AppDialog } from "@/components/shared/AppDialog";
 import { useUIStore } from "@/store/uiStore";
@@ -18,6 +21,13 @@ import type { RibbonButton } from "@/types/ribbon";
 import { groupControls } from "@/utils/ribbonMenu";
 import { newButtonIds } from "@/utils/idGenerator";
 import { newButtonBlockedReason } from "@/utils/globalTab";
+import { templateCommand, templateProblem, type ButtonTemplate } from "@/utils/smartButtons";
+import { webResourceBrowserCallbackRegistry } from "@/utils/webResourceBrowserCallback";
+
+const useStyles = makeStyles({
+	row: { display: "flex", gap: tokens.spacingHorizontalS },
+	grow: { flexGrow: 1 },
+});
 
 export const NewButtonModal: React.FC = () => {
 	const newButtonGroupId = useUIStore((s) => s.newButtonGroupId);
@@ -35,8 +45,21 @@ export const NewButtonModal: React.FC = () => {
 
 	const isOpen = newButtonGroupId !== null;
 
+	const styles = useStyles();
+	const openWebResourceBrowser = useUIStore((s) => s.openWebResourceBrowser);
 	const [label, setLabel] = useState("New Button");
 	const [kind, setKind] = useState<RibbonButton["kind"]>("button");
+	// Smart-button templates (#38): the command's first action.
+	const [template, setTemplate] = useState<ButtonTemplate>("none");
+	const [target, setTarget] = useState("");
+	const [passRecord, setPassRecord] = useState(true);
+	const templateInput = {
+		template,
+		target,
+		passRecord: passRecord && activeLocation !== "Application",
+		location: activeLocation ?? "HomepageGrid",
+	};
+	const problem = templateProblem(templateInput);
 
 	const handleCreate = () => {
 		if (!newButtonGroupId || !activeLocation) return;
@@ -112,12 +135,8 @@ export const NewButtonModal: React.FC = () => {
 			// doesn't appear in CRM" bug). The command starts empty; the user
 			// fills in actions / enable / display rules via the Command Editor
 			// or the properties pane.
-			upsertCommand({
-				id: commandId,
-				enableRules: [],
-				displayRules: [],
-				actions: [],
-			});
+			// A template gives it its first action (#38); otherwise it starts empty.
+			upsertCommand(templateCommand(commandId, templateInput));
 		});
 
 		// Select the newly-created button so it's immediately visible in the
@@ -126,6 +145,8 @@ export const NewButtonModal: React.FC = () => {
 
 		setLabel("New Button");
 		setKind("button");
+		setTemplate("none");
+		setTarget("");
 		closeNewButton();
 	};
 
@@ -158,7 +179,7 @@ export const NewButtonModal: React.FC = () => {
 					<Button
 						appearance="primary"
 						onClick={handleCreate}
-						disabled={!label.trim() || !!blocked}
+						disabled={!label.trim() || !!blocked || !!problem}
 					>
 						Create button
 					</Button>
@@ -185,6 +206,67 @@ export const NewButtonModal: React.FC = () => {
 					<option value="splitButton">Split button</option>
 				</Select>
 			</Field>
+			<Field
+				label="Action"
+				hint="What the button does. You can change it, or add more, in the command editor."
+			>
+				<Select
+					value={template}
+					onChange={(_, d) => {
+						setTemplate(d.value as ButtonTemplate);
+						setTarget("");
+					}}
+				>
+					<option value="none">None yet</option>
+					<option value="url">Open a URL</option>
+					<option value="webResource">Open a web resource</option>
+				</Select>
+			</Field>
+			{template === "url" && (
+				<Field
+					label="Address"
+					required
+					validationState={target && problem ? "error" : "none"}
+					validationMessage={target ? problem : undefined}
+				>
+					<Input
+						value={target}
+						onChange={(_, d) => setTarget(d.value)}
+						placeholder="https://"
+					/>
+				</Field>
+			)}
+			{template === "webResource" && (
+				<Field label="Web resource" required>
+					<div className={styles.row}>
+						<Input
+							className={styles.grow}
+							value={target}
+							onChange={(_, d) => setTarget(d.value)}
+							placeholder="prefix_/page.html"
+						/>
+						<Button
+							onClick={() => {
+								webResourceBrowserCallbackRegistry.set((wr) => setTarget(wr.name));
+								openWebResourceBrowser();
+							}}
+						>
+							Browse…
+						</Button>
+					</div>
+				</Field>
+			)}
+			{template !== "none" && activeLocation !== "Application" && (
+				<Checkbox
+					label={
+						activeLocation === "Form"
+							? "Pass this record (id and typename)"
+							: "Pass the selected record (id and typename); the button needs one selected"
+					}
+					checked={passRecord}
+					onChange={(_, d) => setPassRecord(d.checked === true)}
+				/>
+			)}
 		</AppDialog>
 	);
 };
