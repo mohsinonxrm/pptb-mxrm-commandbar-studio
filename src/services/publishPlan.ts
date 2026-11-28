@@ -1,5 +1,6 @@
 import {
 	effectiveModernImage,
+	frozenMenuKeys,
 	hasOobOverrideChanges,
 	indexButtons,
 	planNewGroupScaling,
@@ -355,6 +356,8 @@ export function planScope(input: PlanInput): ScopePlan {
 		// Keyed by occurrence: the application ribbon repeats control ids.
 		const cur = indexButtons(current);
 		const base = indexButtons(baseline);
+		// Flyouts / split buttons that aren't yours, written whole with their menu (#112).
+		const frozen = frozenMenuKeys(base, cur);
 		// Every command a control uses: a verbatim control's QueryCommand, … too (#42).
 		for (const { button } of cur.values())
 			for (const id of controlCommandIds(button)) referencedCommandIds.add(id);
@@ -429,19 +432,37 @@ export function planScope(input: PlanInput): ScopePlan {
 					`Editing the <${CONTROL_TAG_BY_KIND[c.button.kind]}> "${c.button.label}" (${id}) — CBS shows it read-only; it can be hidden, or moved and deleted when it's your own`,
 				);
 			}
-			// Any control with a <Menu>: an override would drop it. A read-only kind
-			// (a ComboBox since #37) is already reported above and written verbatim.
-			if (
+			// A flyout / split button that isn't yours: its override carries the whole
+			// menu (#112), which then stays a frozen copy. A dynamic menu has no items
+			// to carry, and a read-only kind (a ComboBox since #37) is already reported
+			// above and written verbatim.
+			if (frozen.has(key)) {
+				warnings.push(
+					`"${c.button.label}" (${id}) is written with its whole menu, as your copy: later changes Microsoft or another solution makes to that menu won't show (#112)`,
+				);
+			} else if (
 				edited &&
 				!isReadOnlyControlKind(c.button.kind) &&
 				(isMenuKind(c.button.kind) || !!c.button.menu) &&
 				b.button.origin !== "unmanaged"
 			) {
-				// An override replaces the whole control, menu included, and the
-				// loaded menu also holds what other solutions add to it (#27).
-				unsupported.push(
-					`Editing the flyout / split button "${c.button.label}" (${id}) itself — only your own can be edited; its menu items can be edited, hidden or added to`,
+				const dynamic = isDynamicMenuValue(
+					c.button.source?.attributes["PopulateDynamically"],
 				);
+				unsupported.push(
+					dynamic
+						? `Editing the dynamic menu "${c.button.label}" (${id}) itself — its items come from its command when it opens, so an override can't carry them; hide it and add a button beside it instead`
+						: `Editing the flyout / split button "${c.button.label}" (${id}) itself — its menu isn't loaded, so an override would drop it; its menu items can be edited, hidden or added to`,
+				);
+			}
+			// Unified Interface never draws a control whose command has Mscrm.HideOnModern
+			// (Detect and Copy on grids): an edit to it shows nowhere (#112).
+			if (edited || frozen.has(key)) {
+				const command = input.commands.find((x) => x.id === c.button.commandId);
+				if (command?.displayRules.includes("Mscrm.HideOnModern"))
+					warnings.push(
+						`"${c.button.label}" (${id}): its command ${command.id} has Mscrm.HideOnModern, so Unified Interface doesn't show it, and this change won't be seen there`,
+					);
 			}
 			if (!same(sectionShape(b.button), sectionShape(c.button))) {
 				unsupported.push(
@@ -469,7 +490,14 @@ export function planScope(input: PlanInput): ScopePlan {
 				// #26), so what reaches here is a flyout / split button, a hidden or
 				// read-only button, or a menu item. A menu item moves within its menu
 				// section's Controls (#27).
-				if (b.button.origin === "unmanaged") {
+				// A Microsoft item moved within its menu: written inside the menu's override (#112).
+				const withinFrozenMenu =
+					!!c.menu &&
+					c.menu.parentKey === b.menu?.parentKey &&
+					frozen.has(c.menu.parentKey);
+				if (withinFrozenMenu) {
+					// nothing more to publish for it
+				} else if (b.button.origin === "unmanaged") {
 					moved.push({
 						id,
 						groupId: c.groupId,

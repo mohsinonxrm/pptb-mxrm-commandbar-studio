@@ -22,6 +22,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### ✨ Added
 
+- **Edit Microsoft's flyouts and split buttons (#112).** An out-of-the-box flyout or split button
+  with a static menu, such as Email a Link or Import from Excel, can now be overridden: change its
+  label, icon or command, and reorder its items. The override is written with the whole menu as
+  loaded, your edits and new items included, because Dynamics 365 replaces the control with the
+  override's. That makes it your copy: later changes Microsoft or another solution makes to that
+  menu won't show, and Properties and the publish dialog say so. A dynamic menu (Run Report, Word
+  Templates, Flow) still can't be overridden, and your own flyouts are written as before. Adding an
+  item to a Microsoft menu still needs no override (#27). Properties and the publish dialog also
+  warn when a Microsoft control's command has `Mscrm.HideOnModern` (Detect and Copy on grids):
+  Unified Interface doesn't draw it, so an edit to it won't be seen there.
+
 - **Simulate mode (#191).** **Edit ⇄ Simulate** (in the location row, or Ctrl+Shift+M) shows the
   location's command bar as a System Administrator gets it in Dynamics 365, on a Dynamics 365 page:
   the white bar card, the commands' own icons and Unified Interface's labels ("Email a Link",

@@ -12,6 +12,8 @@ import {
 	UNRENDERED_IN_UCI_NOTE,
 } from "@/utils/controlKinds";
 import type { ClassicModernOverride } from "@/types/modernCommand";
+import { overrideCarriesMenu } from "@/services/xmlGenerator";
+import { groupControls } from "@/utils/ribbonMenu";
 import type { ConflictEntry, RibbonButton, RibbonLocation } from "@/types/ribbon";
 
 /**
@@ -47,6 +49,18 @@ export function ButtonNotices({
 	const customizeOobButton = useRibbonStore((s) => s.customizeOobButton);
 	const customiseButton = useRibbonStore((s) => s.customiseButton);
 	const conflicts = useRibbonStore((s) => s.conflicts);
+	const hiddenOnModern = useRibbonStore(
+		(s) =>
+			!!s.commands
+				.find((c) => c.id === button.commandId)
+				?.displayRules.includes("Mscrm.HideOnModern"),
+	);
+	// The control as loaded: an override made this session changes the current one's origin.
+	const loaded = useRibbonStore((s) =>
+		s.baseline[location]?.tabs
+			.flatMap((t) => t.groups.flatMap(groupControls))
+			.find((b) => b.id === button.id),
+	);
 	const activeSolution = useSessionStore((s) => s.activeSolution);
 	const sessionPrefix = useSessionStore((s) => s.publisherPrefix);
 	const selectButtonInContext = useSelectionStore((s) => s.selectButtonInContext);
@@ -105,6 +119,30 @@ export function ButtonNotices({
 			body,
 			dismissible: false,
 			actions,
+		});
+	}
+
+	// An override of a flyout or split button that isn't yours carries its whole menu (#112).
+	if (!inMenu && loaded && overrideCarriesMenu(loaded) && button.origin === "unmanaged") {
+		messages.push({
+			id: "menu-override",
+			intent: "info",
+			title: "Your override includes the menu",
+			body: "Publishing writes this control with its whole menu, your edits included. The menu then stays as you publish it: later changes Microsoft or another solution makes to it won't show.",
+			dismissible: false,
+		});
+	}
+
+	// Microsoft's controls whose command has Mscrm.HideOnModern (Detect and Copy on grids) never
+	// show in Unified Interface, so an override of one changes nothing there (#112). Your own
+	// "classic only" buttons (#152) are left alone.
+	if (hiddenOnModern && loaded && loaded.origin !== "unmanaged") {
+		messages.push({
+			id: "hide-on-modern",
+			intent: "warning",
+			title: "Not shown in Unified Interface",
+			body: "Its command has Mscrm.HideOnModern, so Dynamics 365 doesn't draw it in Unified Interface. An override or edit won't be seen there.",
+			dismissible: false,
 		});
 	}
 
