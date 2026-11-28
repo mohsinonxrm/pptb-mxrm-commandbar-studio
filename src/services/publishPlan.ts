@@ -358,6 +358,19 @@ export function planScope(input: PlanInput): ScopePlan {
 		const base = indexButtons(baseline);
 		// Flyouts / split buttons that aren't yours, written whole with their menu (#112).
 		const frozen = frozenMenuKeys(base, cur);
+		// Items your layer added to such a menu with `_children` are written inside the override
+		// now; Unified Interface ignores `_children` once an override exists, so their own
+		// CustomActions go (#112).
+		for (const [key, c] of cur) {
+			const b = base.get(key)?.button;
+			if (!b || b.origin !== "unmanaged" || b.overridden || deleted.includes(c.button.id))
+				continue;
+			for (let p = c.menu?.parentKey; p; p = cur.get(p)?.menu?.parentKey)
+				if (frozen.has(p)) {
+					deleted.push(c.button.id);
+					break;
+				}
+		}
 		// Every command a control uses: a verbatim control's QueryCommand, … too (#42).
 		for (const { button } of cur.values())
 			for (const id of controlCommandIds(button)) referencedCommandIds.add(id);

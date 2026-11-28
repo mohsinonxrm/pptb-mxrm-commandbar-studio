@@ -56,13 +56,20 @@ export function heuristicOrigin(id: string, inCustomAction: boolean): RibbonOrig
  * merged ribbon contains no CustomActions), so first-party / ISV controls with
  * their own prefixes were treated as yours and could be "deleted" (#11 review N4).
  */
-export function applyLayerOwnership(def: RibbonDefinition, ownIds: Set<string>): void {
+export function applyLayerOwnership(
+	def: RibbonDefinition,
+	ownIds: Set<string>,
+	/** Controls your layer overrides (#112, `overriddenControlIds`). */
+	overriddenIds: Set<string> = new Set(),
+): void {
 	for (const tab of def.tabs)
 		for (const group of tab.groups)
 			for (const button of groupControls(group)) {
 				if (ownIds.has(button.id)) applyButtonOrigin(button, { origin: "unmanaged" });
 				else if (button.origin === "unmanaged")
 					applyButtonOrigin(button, { origin: "managed" });
+				if (overriddenIds.has(button.id) && !ownIds.has(button.id))
+					button.overridden = true;
 			}
 }
 

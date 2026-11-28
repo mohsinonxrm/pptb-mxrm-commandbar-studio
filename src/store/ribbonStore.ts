@@ -2366,6 +2366,7 @@ export const useRibbonStore = create<RibbonStore>()(
 							btn.custom = true;
 							btn.managed = false;
 							btn.origin = "unmanaged";
+							btn.overridden = true;
 						}
 					},
 					{

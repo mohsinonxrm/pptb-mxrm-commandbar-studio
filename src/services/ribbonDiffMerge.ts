@@ -510,6 +510,23 @@ function innerControls(root: Element): Element[] {
  * or group such a CustomAction adds, and the menu items written inline in
  * such a control (#27).
  */
+/**
+ * Controls your layer overrides (#112): a CustomAction whose Location is the control's own id,
+ * not a `…._children` collection. Unified Interface draws the override's control in its place,
+ * menu included, so items added to its menu with `_children` don't show (CRM279420, 2026-11-28).
+ */
+export function overriddenControlIds(parts: RibbonDiffParts): Set<string> {
+	const out = new Set<string>();
+	for (const xml of parts.customActions.values()) {
+		const ca = elementOf(xml);
+		const location = ca.getAttribute("Location");
+		if (ca.tagName !== "CustomAction" || !location || isChildrenLocation(location)) continue;
+		const ctrl = firstChild(ca, "CommandUIDefinition")?.firstElementChild;
+		if (ctrl?.getAttribute("Id") === location) out.add(location);
+	}
+	return out;
+}
+
 export function ownControlIds(parts: RibbonDiffParts): Set<string> {
 	const out = new Set<string>();
 	for (const xml of parts.customActions.values()) {

@@ -193,14 +193,15 @@ export function classifyButtons(
 
 /**
  * Whether an override of this control writes its whole `<Menu>` (#112): a flyout or split button
- * that isn't yours, with a static menu. Unified Interface replaces the control with the override's,
- * menu included (CRM279420, 2026-10-28), so the override must carry the loaded menu with your
- * edits; it then stays a frozen copy, and later changes Microsoft or another solution makes to the
- * menu don't show. Your own flyouts keep their menu without it (the layer merges), and a dynamic
- * menu (`PopulateDynamically`) has no items to write.
+ * with a static menu that isn't yours, or that your layer already overrides. Unified Interface
+ * draws the override's control in its place, menu included (CRM279420, 2026-10-28), and ignores
+ * items added to that menu with `_children` once an override exists (2026-11-28). So the override
+ * carries the menu with your edits and new items; it then stays a frozen copy, and later changes
+ * Microsoft or another solution makes to the menu don't show. Your own flyouts keep their menu
+ * without it (the layer merges), and a dynamic menu (`PopulateDynamically`) has no items to write.
  */
 export function overrideCarriesMenu(button: RibbonButton): boolean {
-	return button.origin !== "unmanaged" && hasStaticMenu(button);
+	return (button.overridden === true || button.origin !== "unmanaged") && hasStaticMenu(button);
 }
 
 /** A flyout or split button with a loaded, static menu. */
@@ -214,9 +215,12 @@ function hasStaticMenu(button: RibbonButton): boolean {
 }
 
 /**
- * The menu controls this session writes whole, by `indexButtons` key (#112): those edited
- * themselves (label, icon, command…), and those with one of their own items moved within the menu,
- * which only an override of the menu can publish. Their items are written inside it.
+ * The menu controls this session writes whole, by `indexButtons` key (#112). Their items are
+ * written inside the override:
+ * - a control that isn't yours, edited itself (label, icon, command…);
+ * - one with a Microsoft item moved within its menu, which only an override can publish;
+ * - one your layer already overrides, with anything in its menu changed (an item added, edited,
+ *   moved, hidden or removed): that override is what Unified Interface draws, so it's rewritten.
  */
 export function frozenMenuKeys(
 	base: Map<string, IndexedButton>,
@@ -229,6 +233,8 @@ export function frozenMenuKeys(
 		const c = cur.get(key)?.button;
 		return !!b && !!c && !c.hidden && overrideCarriesMenu(b) && hasStaticMenu(c);
 	};
+	const overriddenInLayer = (key: string) =>
+		base.get(key)?.button.overridden === true && writable(key);
 	for (const [key, entry] of cur) {
 		const b = base.get(key)?.button;
 		if (b && writable(key) && hasOobOverrideChanges(b, entry.button)) out.add(key);
@@ -242,6 +248,25 @@ export function frozenMenuKeys(
 			entry.button.sequence !== b.button.sequence;
 		if (moved && writable(entry.menu.parentKey)) out.add(entry.menu.parentKey);
 	}
+	// Any change inside a menu the layer already overrides: every overridden menu around it.
+	const freezeAround = (menu: MenuPlacement | undefined, index: Map<string, IndexedButton>) => {
+		for (let p = menu?.parentKey; p; p = index.get(p)?.menu?.parentKey)
+			if (overriddenInLayer(p)) out.add(p);
+	};
+	for (const [key, entry] of cur) {
+		if (!entry.menu) continue;
+		const b = base.get(key);
+		const changed =
+			!b ||
+			hasOobOverrideChanges(b.button, entry.button) ||
+			b.button.hidden !== entry.button.hidden ||
+			b.menu?.parentKey !== entry.menu.parentKey ||
+			b.menu?.controlsId !== entry.menu.controlsId ||
+			b.button.sequence !== entry.button.sequence;
+		if (changed) freezeAround(entry.menu, cur);
+	}
+	for (const [key, entry] of base)
+		if (entry.menu && !cur.has(key)) freezeAround(entry.menu, base);
 	return out;
 }
 
