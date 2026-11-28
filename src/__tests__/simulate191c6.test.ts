@@ -6,7 +6,7 @@ import { describe, it, expect } from "vitest";
 import { parseRecordedRibbon } from "@/__fixtures__/uci-preview/load";
 import { ribbonRules, simulateBar, standInVerdict } from "@/services/uciPreview/bar";
 import { RECORDED_RULES } from "@/services/uciPreview/recordedRules";
-import { fillEntityNames } from "@/services/uciPreview/labels";
+import { fillEntityNames, modernLabel } from "@/services/uciPreview/labels";
 import { mapAppActionRow, CLASSIC_RULES_NAV } from "@/services/modernCommands";
 import { groupControls } from "@/utils/ribbonMenu";
 import type { RibbonButton } from "@/types/ribbon";
@@ -105,5 +105,32 @@ describe("#191 C6 the entity's names in a migrated command's label", () => {
 		expect(
 			fillEntityNames("Assign {EntityLogicalNameCollectionMarker}", { name: "Contact" }),
 		).toBeUndefined();
+	});
+});
+
+describe("#191 C6 review fixes", () => {
+	it("adds back only the CustomRules a migration dropped, not a rule a maker removed", () => {
+		// Its classic rules without FormStateNotNew (as if a maker removed it): only the dropped
+		// CustomRule Mscrm.CollabNotEnabled comes back.
+		const trimmed = { ...emailALink, classicRules: emailALink.classicRules.slice(0, 1) };
+		const v = standInVerdict(control("Mscrm.Form.contact.SendSelected"), trimmed, rules, form);
+		const ids = v.rules.map((r) => r.ruleId);
+		expect(ids).toContain("Mscrm.CollabNotEnabled");
+		expect(ids).not.toContain("Mscrm.FormStateNotNew");
+		expect(v.outcome).toBe(false);
+	});
+
+	it("leaves a stand-in a maker set to show as it says", () => {
+		const shown = { ...emailALink, visibility: "none" as const, classicRules: [] };
+		expect(
+			standInVerdict(control("Mscrm.Form.contact.SendSelected"), shown, rules, form).outcome,
+		).toBe(true);
+	});
+
+	it("puts a name in as written, and the name where the plural isn't known", () => {
+		expect(fillEntityNames("New {EntityLogicalNameMarker}", { name: "A$&B" })).toBe("New A$&B");
+		expect(modernLabel("Export {EntityLogicalNameCollectionMarker}", { name: "Contact" })).toBe(
+			"Export Contact",
+		);
 	});
 });

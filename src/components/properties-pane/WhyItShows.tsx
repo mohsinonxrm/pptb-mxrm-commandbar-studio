@@ -32,7 +32,7 @@ import {
 import { summarizeStep } from "@/utils/ruleEngine";
 import { commandCheckerUrl, describeContext } from "@/utils/simulation";
 import { GLOBAL_TAB_ID } from "@/utils/globalTab";
-import { fillEntityNames, type EntityNames } from "@/services/uciPreview/labels";
+import { modernLabel, type EntityNames } from "@/services/uciPreview/labels";
 import type { RibbonButton, RuleStep } from "@/types/ribbon";
 import type { ModernCommand } from "@/types/modernCommand";
 
@@ -257,7 +257,7 @@ function headline(verdict: EntryVerdict, standIn?: ModernCommand, names?: Entity
 	const out: string[] = [];
 	if (standIn) {
 		const label =
-			(standIn.label && names && fillEntityNames(standIn.label, names)) || standIn.label;
+			(standIn.label && names && modernLabel(standIn.label, names)) || standIn.label;
 		out.push(
 			`The modern command “${label || standIn.uniqueName}” takes its place on the bar, so its rules decide.`,
 		);
@@ -339,6 +339,11 @@ export function WhyItShows({ target }: { target: WhyTarget }) {
 			if (page === "Global") return offGlobal;
 			const entry = entries.find((e) => e.kind === "modern" && e.command.id === command.id);
 			if (entry) return { verdict: entry.verdict };
+			// A migrated command standing in for a classic button is that button's entry on the bar.
+			const standing = entries.find(
+				(e) => e.kind === "classic" && e.replacedBy?.id === command.id,
+			);
+			if (standing) return { verdict: standing.verdict };
 			const off = modernOffBar(command);
 			if (off) return { verdict: { outcome: false, rules: [], offBar: off } };
 			return { verdict: modernEntryVerdict(command, rules, context) };

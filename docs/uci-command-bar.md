@@ -304,8 +304,9 @@ fit under a ⋮ button 44 px wide, last ones first.
     command's other rules (`appactionrule`) but not its CustomRules, and Unified Interface still
     runs them. Sales Hub's Email a Link and Share on the contact form keep `Mscrm.FormStateNotNew`,
     but not `Mscrm.CollabNotEnabled` (False in Command Checker), and the live form hides both. A
-    stand-in is now judged by its own rules and by the classic rules it doesn't carry
-    (`standInVerdict`).
+    stand-in that keeps classic rules is now judged by them and by the classic CustomRules it
+    doesn't carry (`standInVerdict`). A rule a maker removed in the command designer stays
+    removed, and a stand-in set to show, or to a Power Fx formula, goes by that alone.
   - **Placeholder labels:** migrated commands write the entity's names as
     `{EntityLogicalNameMarker}` and `{EntityLogicalNameCollectionMarker}` ("New
     {EntityLogicalNameMarker}", "Export {EntityLogicalNameCollectionMarker}"). Unified Interface

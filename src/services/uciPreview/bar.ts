@@ -444,12 +444,19 @@ export function standInVerdict(
 ): EntryVerdict {
 	const modern = modernEntryVerdict(standIn, rules, ctx);
 	const command = rules.commands.get(control.commandId);
-	if (!command || modern.formula || modern.hiddenBySelection) return modern;
+	// Only a command that still keeps classic rules: one a maker set to show, or to a formula,
+	// shows as it says.
+	if (!command || standIn.visibility !== "classicRules" || modern.hiddenBySelection)
+		return modern;
 	const carried = new Set(modern.rules.map((r) => r.ruleId));
+	// Only the CustomRules a migration drops: a rule a maker removed in the command designer
+	// stays removed.
+	const droppedCustom = (id: string, defined: ReadonlyMap<string, { steps: RuleStep[] }>) =>
+		!carried.has(id) && hasCustomRule(defined.get(id)?.steps ?? []);
 	const dropped: CommandDefinition = {
 		...command,
-		enableRules: command.enableRules.filter((id) => !carried.has(id)),
-		displayRules: command.displayRules.filter((id) => !carried.has(id)),
+		enableRules: command.enableRules.filter((id) => droppedCustom(id, rules.enableRules)),
+		displayRules: command.displayRules.filter((id) => droppedCustom(id, rules.displayRules)),
 	};
 	if (dropped.enableRules.length + dropped.displayRules.length === 0) return modern;
 	const classic = evaluateCommand(dropped, rules, ctx);
@@ -460,6 +467,13 @@ export function standInVerdict(
 				? "unknown"
 				: true;
 	return { ...modern, outcome, rules: [...modern.rules, ...classic.rules] };
+}
+
+/** Whether a rule runs custom JavaScript (a CustomRule, in an OR's groups too). */
+function hasCustomRule(steps: readonly RuleStep[]): boolean {
+	return steps.some((s) =>
+		s.kind === "OrRule" ? s.groups.some(hasCustomRule) : s.kind === "CustomRule",
+	);
 }
 
 /**

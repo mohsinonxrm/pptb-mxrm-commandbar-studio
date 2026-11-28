@@ -12,7 +12,7 @@ import { entryReason, moveGap, placementGoal } from "@/utils/simulation";
 import { GLOBAL_NEW_GROUP_ID, GLOBAL_TAB_ID } from "@/utils/globalTab";
 import { planPlacement } from "@/services/uciPreview/bar";
 import { isMenuKind } from "@/utils/ribbonMenu";
-import { fillEntityNames, uciLabel } from "@/services/uciPreview/labels";
+import { modernLabel, uciLabel } from "@/services/uciPreview/labels";
 import { D365Page } from "./simulate/D365Page";
 import { radioGroupKeys, radioTabIndex } from "@/components/shared/radioGroupKeys";
 import type { BarCommandProps } from "./simulate/D365CommandBar";
@@ -175,7 +175,7 @@ export function SimulateCanvas({ location }: { location: RibbonLocation }) {
 	const names = { name: entityName, plural: entityPlural };
 	// A modern command's label with the entity's names in its placeholders, as Unified Interface draws it.
 	const modernText = (c: { label?: string; uniqueName: string }) =>
-		(c.label && (fillEntityNames(c.label, names) ?? c.label)) || c.uniqueName;
+		(c.label && modernLabel(c.label, names)) || c.uniqueName;
 	const textOf = (e: SimulatedEntry) =>
 		e.kind === "system"
 			? e.label

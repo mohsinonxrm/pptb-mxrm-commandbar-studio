@@ -20,6 +20,8 @@ import {
 } from "@fluentui/react-components";
 import { ChevronDownRegular, MoreVerticalRegular } from "@fluentui/react-icons";
 import { useRibbonStore } from "@/store/ribbonStore";
+import { useSessionStore } from "@/store/sessionStore";
+import { modernLabel } from "@/services/uciPreview/labels";
 import { useSelectionStore } from "@/store/selectionStore";
 import { useModernCommandStore } from "@/store/modernCommandStore";
 import { useModernCanvas } from "@/hooks/useModernCommands";
@@ -85,6 +87,7 @@ export function UsersBar({ tab, location }: { tab: RibbonTab; location: RibbonLo
 	const captionOf = useDisplayText();
 	const locLabels = useRibbonStore((s) => s.locLabels);
 	const lang = useRibbonStore((s) => s.baseLanguageCode);
+	const entity = useSessionStore((s) => s.activeEntity);
 	const selectedButtonId = useSelectionStore((s) => s.selectedButtonId);
 	const selectButtonInContext = useSelectionStore((s) => s.selectButtonInContext);
 	const selectedModernId = useModernCommandStore((s) => s.selectedCommandId);
@@ -98,11 +101,18 @@ export function UsersBar({ tab, location }: { tab: RibbonTab; location: RibbonLo
 		tab.id,
 		captionOf(tab.label, locLabels, lang, tab.source?.titleToken),
 	);
+	// A modern command's label with the entity's names in Microsoft's placeholders (#191 C6).
+	const names = {
+		name: entity?.displayName || entity?.logicalName || "",
+		plural: entity?.collectionName,
+	};
+	const modernText = (c: { label?: string; uniqueName: string }) =>
+		(c.label && modernLabel(c.label, names)) || c.uniqueName;
 	const textOf = (item: UsersBarItem) =>
 		item.kind === "modern"
-			? item.command.label || item.command.uniqueName
+			? modernText(item.command)
 			: item.replacedBy
-				? item.replacedBy.label || item.replacedBy.uniqueName
+				? modernText(item.replacedBy)
 				: captionOf(
 						item.button.label,
 						locLabels,

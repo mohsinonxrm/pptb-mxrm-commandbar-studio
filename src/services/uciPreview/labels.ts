@@ -27,9 +27,18 @@ export interface EntityNames {
 export function fillEntityNames(text: string, names: EntityNames): string | undefined {
 	const plural = /\{(EntityLogicalNameCollectionMarker|EntityPluralDisplayName)\}/;
 	if (plural.test(text) && !names.plural) return undefined;
+	// Functions, so a name with "$&" or "$1" in it goes in as written.
 	return text
-		.replace(/\{(EntityLogicalNameMarker|EntityDisplayName)\}/g, names.name)
-		.replace(new RegExp(plural.source, "g"), names.plural ?? "");
+		.replace(/\{(EntityLogicalNameMarker|EntityDisplayName)\}/g, () => names.name)
+		.replace(new RegExp(plural.source, "g"), () => names.plural ?? "");
+}
+
+/**
+ * A modern command's label as Unified Interface draws it, its placeholders filled; the display
+ * name stands in for a plural that isn't known, rather than showing the placeholder.
+ */
+export function modernLabel(label: string, names: EntityNames): string {
+	return fillEntityNames(label, { name: names.name, plural: names.plural ?? names.name })!;
 }
 
 /** The text Unified Interface shows for a `$Resources:` label, if it was recorded. */
