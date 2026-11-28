@@ -191,6 +191,8 @@ Before promoting a beta to `latest`:
   no `support/0.7` line, since 0.8.0 needs the same PPTB (1.2.7).
 - **0.8.x is end of life at 0.9.0** (decided 2026-11-14): 0.8.0 is deprecated on npm and gets
   no `support/0.8` line, since 0.9.0 needs the same PPTB (1.2.7).
+- **0.9.x is end of life at 0.10.0** (2026-11-28, by the rule above): 0.9.0 is deprecated on npm
+  and gets no `support/0.9` line, since 0.10.0 needs the same PPTB (1.2.7).
 - Older versions aren't supported. `SECURITY.md` lists the supported versions.
 
 ## Milestones and tracking
