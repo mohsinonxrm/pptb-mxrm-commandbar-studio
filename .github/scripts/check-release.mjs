@@ -1,15 +1,17 @@
 #!/usr/bin/env node
 // Fails when the release metadata doesn't match package.json's version (RELEASING.md): the
-// version's shape, package-lock.json, the CHANGELOG section, the version badge and, with --dist,
-// the bundled icon. With --notes, writes the GitHub Release notes built from the CHANGELOG (#246).
+// version's shape, package-lock.json, the CHANGELOG section, the version badge, the README's badge
+// lines (at the version's tag), configurations.readmeUrl and, with --dist, the bundled icon. With --notes, writes the GitHub Release notes built from the CHANGELOG (#246).
 //
 // Usage:
 //   node .github/scripts/check-release.mjs                       # before the build
 //   node .github/scripts/check-release.mjs --dist                # after the build
+//   node .github/scripts/check-release.mjs --branch support/0.10 # as released from that branch
 //   node .github/scripts/check-release.mjs --dist --notes notes.md --dist-tag beta --repository owner/repo
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import {
 	BADGE_PATH,
+	checkedBranch,
 	checkReleaseFiles,
 	expectedIconSource,
 	releaseNotes,
@@ -23,11 +25,16 @@ const option = (name) => {
 const read = (path) => readFileSync(path, "utf8");
 
 const pkg = JSON.parse(read("package.json"));
+// main from CI (a PR into it, a push to it), or --branch: the branch whose readmeUrl rule applies
+// (#309; release.yml names support/X.Y for a support release)
+const branch = checkedBranch({ branch: option("--branch"), env: process.env });
 const problems = checkReleaseFiles({
 	pkg,
 	lock: JSON.parse(read("package-lock.json")),
 	changelog: read("CHANGELOG.md"),
 	badge: existsSync(BADGE_PATH) ? read(BADGE_PATH) : undefined,
+	readme: read("README.md"),
+	branch,
 });
 
 if (args.includes("--dist")) {
