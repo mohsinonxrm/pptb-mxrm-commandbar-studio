@@ -269,6 +269,12 @@ describe("#191 C3 review fixes", () => {
 		expect(useUIStore.getState().newButtonPlace?.where).toBe("before “my.Launcher”");
 	});
 
+	it("draws a Fluent icon in the header's colour, not the theme's dark foreground", () => {
+		render(<SimulateCanvas location="Application" />);
+		const svg = cmd("my.Launcher")!.querySelector("svg")!;
+		expect(svg.style.color).toBe("inherit");
+	});
+
 	it("opens Command Checker on the app's home page, no entity", () => {
 		expect(
 			commandCheckerUrl(

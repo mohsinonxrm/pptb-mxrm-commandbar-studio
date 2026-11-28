@@ -128,5 +128,12 @@ export function RibbonButtonIcon({
 			/>
 		);
 	}
-	return <FluentIcon name={button.icon || "apps_add_in"} size={size} style={style} />;
+	// On the header a Fluent glyph takes the header's colour, not the theme's dark foreground.
+	return (
+		<FluentIcon
+			name={button.icon || "apps_add_in"}
+			size={size}
+			style={onDark ? { color: "inherit", ...style } : style}
+		/>
+	);
 }
