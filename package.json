@@ -44,7 +44,7 @@
 	"configurations": {
 		"repository": "https://github.com/mohsinonxrm/pptb-mxrm-commandbar-studio",
 		"website": "https://github.com/mohsinonxrm/pptb-mxrm-commandbar-studio",
-		"readmeUrl": "https://raw.githubusercontent.com/mohsinonxrm/pptb-mxrm-commandbar-studio/refs/heads/main/README.md"
+		"readmeUrl": "https://raw.githubusercontent.com/mohsinonxrm/pptb-mxrm-commandbar-studio/refs/heads/release/0.10/README.md"
 	},
 	"files": [
 		"dist",

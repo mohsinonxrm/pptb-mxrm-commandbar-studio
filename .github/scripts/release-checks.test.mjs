@@ -1,9 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
+	badgeLines,
 	changelogSections,
 	checkReleaseFiles,
 	expectedIconSource,
+	readmeRef,
+	readmeUrlFor,
 	releaseNotes,
+	rewriteBadgeLines,
+	rewriteReadmeUrl,
 	versionBadgeSvg,
 } from "./release-checks.mjs";
 
@@ -12,6 +17,10 @@ const pkg = {
 	displayName: "Tool Studio",
 	version: "1.5.0-beta.18",
 	features: { minAPI: "1.2.7" },
+	repository: { type: "git", url: "git+https://github.com/owner/tool.git" },
+	configurations: {
+		readmeUrl: "https://raw.githubusercontent.com/owner/tool/refs/heads/release/1.5/README.md",
+	},
 };
 const lock = { version: "1.5.0-beta.18", packages: { "": { version: "1.5.0-beta.18" } } };
 const changelog = `# Changelog
@@ -31,7 +40,18 @@ const changelog = `# Changelog
 - Older.
 `;
 const badge = versionBadgeSvg("1.5.0-beta.18");
-const files = { pkg, lock, changelog, badge };
+const raw = "https://raw.githubusercontent.com/owner/tool";
+const badgeLine = (ref, file, alt = "Version") => `![${alt}](${raw}/${ref}/assets/badges/${file})`;
+const screenshot = `![Screenshot](${raw}/refs/heads/main/assets/screenshot.png)`;
+const readme = [
+	"# Tool Studio",
+	"",
+	badgeLine("refs/tags/v1.5.0-beta.18", "version.svg"),
+	badgeLine("refs/tags/v1.5.0-beta.18", "react.svg", "React 18"),
+	"",
+	screenshot,
+].join("\n");
+const files = { pkg, lock, changelog, badge, readme };
 
 describe("checkReleaseFiles", () => {
 	it("passes when everything matches the version", () => {
@@ -99,6 +119,90 @@ describe("checkReleaseFiles", () => {
 		);
 		expect(checkReleaseFiles({ ...files, badge: undefined })).toEqual(stale);
 		expect(checkReleaseFiles({ ...files, badge: badge.replace(/\n/g, "\r\n") })).toEqual([]);
+	});
+
+	it("flags README badges not read from the version's tag, and a missing version badge (#309)", () => {
+		const onMain = readme.replaceAll("refs/tags/v1.5.0-beta.18", "refs/heads/main");
+		expect(checkReleaseFiles({ ...files, readme: onMain }).join(" ")).toMatch(
+			/badges aren't read from refs\/tags\/v1\.5\.0-beta\.18 \(version\.svg, react\.svg\)/,
+		);
+		const noVersion = readme.replace(/^!\[Version\].*$/m, "");
+		expect(checkReleaseFiles({ ...files, readme: noVersion }).join(" ")).toMatch(
+			/no version badge line/,
+		);
+	});
+
+	it("wants readmeUrl on the branch the version is released from (#309)", () => {
+		const url = (ref) => `${raw}/${ref}/README.md`;
+		const check = (version, readmeUrl, branch) => {
+			const p = { ...pkg, version, configurations: readmeUrl ? { readmeUrl } : {} };
+			return checkReleaseFiles({
+				pkg: p,
+				lock: { version, packages: { "": { version } } },
+				changelog: changelog.replaceAll("1.5.0-beta.18", version),
+				badge: versionBadgeSvg(version),
+				readme: rewriteBadgeLines(readme, p),
+				branch,
+			});
+		};
+		// A beta reads its release branch, wherever it's checked.
+		expect(check("1.5.0-beta.18", url("refs/heads/release/1.5"))).toEqual([]);
+		expect(check("1.5.0-beta.18", url("refs/heads/main"), "dev")).toHaveLength(1);
+		// A stable release: main on main, support/X.Y on it, either elsewhere.
+		expect(check("1.5.0", url("refs/heads/main"), "main")).toEqual([]);
+		expect(check("1.5.0", url("refs/heads/support/1.5"), "main")).toHaveLength(1);
+		expect(check("1.5.0", url("refs/heads/support/1.5"), "support/1.5")).toEqual([]);
+		expect(check("1.5.0", url("refs/heads/main"), "support/1.5")).toHaveLength(1);
+		expect(check("1.5.0", url("refs/heads/support/1.5"), "dev")).toEqual([]);
+		expect(check("1.5.0", url("refs/heads/main"))).toEqual([]);
+		// Missing, it's named.
+		expect(check("1.5.0", undefined, "main").join(" ")).toMatch(
+			/has no configurations\.readmeUrl/,
+		);
+	});
+});
+
+describe("README badges and readmeUrl follow the version (#309)", () => {
+	it("chooses the ref the version is released from", () => {
+		const at = (version, options) => readmeRef({ ...pkg, version }, options);
+		expect(at("1.5.0-beta.18")).toBe("refs/heads/release/1.5");
+		expect(at("1.10.0-rc.1")).toBe("refs/heads/release/1.10");
+		expect(at("1.10.2")).toBe("refs/heads/main");
+		expect(at("1.10.2", { support: true })).toBe("refs/heads/support/1.10");
+		expect(readmeUrlFor(pkg)).toBe(`${raw}/refs/heads/release/1.5/README.md`);
+	});
+
+	it("rewrites every badge line from any ref, and nothing else", () => {
+		const other = `![Other](https://raw.githubusercontent.com/other/repo/refs/heads/main/assets/badges/version.svg)`;
+		const old = [
+			"Intro",
+			`  ${badgeLine("refs/heads/main", "version.svg")}  `,
+			badgeLine("refs/tags/v1.4.0", "react.svg", "React 18"),
+			badgeLine("refs/heads/main", "version.svg"),
+			screenshot,
+			other,
+		].join("\r\n");
+		const next = rewriteBadgeLines(old, pkg);
+		expect(next.split("\r\n")).toEqual([
+			"Intro",
+			badgeLine("refs/tags/v1.5.0-beta.18", "version.svg"),
+			badgeLine("refs/tags/v1.5.0-beta.18", "react.svg", "React 18"),
+			badgeLine("refs/tags/v1.5.0-beta.18", "version.svg"),
+			screenshot,
+			other,
+		]);
+		expect(badgeLines(next, pkg).map((l) => l.file)).toEqual([
+			"version.svg",
+			"react.svg",
+			"version.svg",
+		]);
+		expect(rewriteBadgeLines(next, pkg)).toBe(next);
+	});
+
+	it("rewrites only configurations.readmeUrl, keeping the file's formatting", () => {
+		const text = `{\n\t"readmeUrl": "top",\n\t"configurations": {\n\t\t"website": "w",\n\t\t"readmeUrl": "old"\n\t}\n}\n`;
+		expect(rewriteReadmeUrl(text, "new")).toBe(text.replace('"old"', '"new"'));
+		expect(rewriteReadmeUrl('{ "name": "x" }', "new")).toBe('{ "name": "x" }');
 	});
 });
 
