@@ -1,6 +1,7 @@
 // What every release must update, checked against package.json's version (RELEASING.md): the
-// version's shape, package-lock.json, the CHANGELOG section, the version badge and the bundled
-// icon. Also builds the version badge and the GitHub Release notes from the CHANGELOG section.
+// version's shape, package-lock.json, the CHANGELOG section, the version badge, the README's badge
+// lines (at the version's tag), configurations.readmeUrl and the bundled icon. Also builds the
+// version badge and the GitHub Release notes from the CHANGELOG section.
 // Used by check-release.mjs and version-badge.mjs; pure functions, so they're unit tested
 // (release-checks.test.mjs). Ported from FetchXML Studio (#246).
 
@@ -12,6 +13,109 @@ export const isPrerelease = (version) => version.includes("-");
 
 /** Where the README's version badge lives: repo-hosted, since PPTB's README viewer doesn't allow img.shields.io */
 export const BADGE_PATH = "assets/badges/version.svg";
+
+/** owner/name, from package.json's repository */
+export function repositoryOf(pkg) {
+	const url = typeof pkg.repository === "string" ? pkg.repository : pkg.repository?.url;
+	const match = /github\.com[/:]([^/]+\/[^/]+?)(\.git)?$/.exec(url ?? "");
+	if (!match) throw new Error(`package.json repository "${url}" isn't a GitHub repository.`);
+	return match[1];
+}
+
+/**
+ * The git ref a version's README badges are read from: its release tag (#309). npm keeps each
+ * version's README, so its badges must be that version's, not main's (0.10.0-beta.1's npm page
+ * showed 0.9.0's). The tag is immutable, and it exists once the release is tagged, before npm and
+ * ToolBox show the package.
+ */
+export const versionRef = (pkg) => `refs/tags/v${pkg.version}`;
+
+/** "0.10.3" → "0.10" */
+const lineOf = (pkg) => String(pkg.version).split(".").slice(0, 2).join(".");
+
+/** The release branch of a version's line: release/X.Y */
+export const releaseBranchOf = (pkg) => `release/${lineOf(pkg)}`;
+
+/** The support branch of a version's line: support/X.Y */
+export const supportBranchOf = (pkg) => `support/${lineOf(pkg)}`;
+
+/**
+ * The git ref of the README Power Platform ToolBox's details page shows
+ * (`configurations.readmeUrl`, #309). `pptb-validate` fetches it in CI and in the release build,
+ * before the version's tag exists, so it can't be the tag. It's the branch the version is released
+ * from, which holds its line's README, not main's:
+ * - a prerelease: its release branch, release/X.Y (kept, frozen at X.Y.0 once the line ships);
+ * - a support release (`support: true`, released from support/X.Y): that branch;
+ * - any other stable release: main, which moves on with the next minor.
+ * As FetchXML Studio does (#379 there).
+ * @param {{ support?: boolean }} [options]
+ */
+export const readmeRef = (pkg, { support = false } = {}) => {
+	if (isPrerelease(String(pkg.version))) return `refs/heads/${releaseBranchOf(pkg)}`;
+	return support ? `refs/heads/${supportBranchOf(pkg)}` : "refs/heads/main";
+};
+
+/**
+ * package.json `configurations.readmeUrl` for this version
+ * @param {{ support?: boolean }} [options]
+ */
+export const readmeUrlFor = (pkg, options) =>
+	`https://raw.githubusercontent.com/${repositoryOf(pkg)}/${readmeRef(pkg, options)}/README.md`;
+
+const escapeRegExp = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** A README line that is only a repo-hosted badge image: its alt text, ref and file */
+const badgeLinePattern = (pkg) =>
+	new RegExp(
+		String.raw`^[ \t]*!\[([^\]\r\n]*)\]\(https://raw\.githubusercontent\.com/${escapeRegExp(repositoryOf(pkg))}/([^)\s]*)/assets/badges/([^)\s/]+)\)[ \t]*$`,
+		"gm",
+	);
+
+/** The README's badge lines: each one's alt text, the ref it's read from and the file */
+export const badgeLines = (readme, pkg) =>
+	[...readme.matchAll(badgeLinePattern(pkg))].map(([, alt, ref, file]) => ({ alt, ref, file }));
+
+/**
+ * The README with every badge line, whatever ref it reads now, read from the version's tag (#309).
+ * Only lines that are one badge image change (every copy; spaces around it are dropped).
+ */
+export const rewriteBadgeLines = (readme, pkg) =>
+	readme.replace(
+		badgeLinePattern(pkg),
+		(_, alt, _ref, file) =>
+			`![${alt}](https://raw.githubusercontent.com/${repositoryOf(pkg)}/${versionRef(pkg)}/assets/badges/${file})`,
+	);
+
+/**
+ * package.json's text with only `configurations.readmeUrl`'s value changed, so the file keeps its
+ * formatting. Unchanged when there's no such key. The key is found by its current value after
+ * `"configurations"`, so nested objects before it and a top-level `readmeUrl` don't matter.
+ */
+export function rewriteReadmeUrl(pkgText, readmeUrl) {
+	const current = JSON.parse(pkgText).configurations?.readmeUrl;
+	if (typeof current !== "string") return pkgText;
+	const start = pkgText.search(/"configurations"\s*:/);
+	const key = new RegExp(
+		String.raw`("readmeUrl"\s*:\s*)${escapeRegExp(JSON.stringify(current))}`,
+	);
+	return (
+		pkgText.slice(0, start) +
+		pkgText.slice(start).replace(key, (_, prefix) => `${prefix}${JSON.stringify(readmeUrl)}`)
+	);
+}
+
+/**
+ * The branch whose `readmeUrl` rule applies (#309): `--branch`, or main when CI checks a PR into
+ * main or a push to it. A support branch only counts when named with `--branch` (the release
+ * build does, for a support release): CI on support/X.Y also runs on the branch's first push,
+ * which still carries the stable release's `readmeUrl`, and on fixes that aren't releases yet.
+ * @param {{ branch?: string, env?: Record<string, string | undefined> }} input
+ */
+export function checkedBranch({ branch, env = {} }) {
+	if (branch) return branch;
+	const ci = env.GITHUB_BASE_REF || (env.GITHUB_REF_TYPE === "branch" ? env.GITHUB_REF_NAME : "");
+	return ci === "main" ? "main" : undefined;
+}
 
 /**
  * The version badge for a version, as `npm run version-badge` writes it: shields.io's look,
@@ -72,9 +176,11 @@ const isIsoDate = (date) =>
 
 /**
  * Problems with the release metadata, or [] when it's consistent.
- * @param {{ pkg: any, lock: any, changelog: string, badge: string | undefined }} files
+ * @param {{ pkg: any, lock: any, changelog: string, badge: string | undefined, readme: string, branch?: string }} files
+ *   branch: the branch being checked or merged into, when known (it decides a stable release's
+ *   readmeUrl)
  */
-export function checkReleaseFiles({ pkg, lock, changelog, badge }) {
+export function checkReleaseFiles({ pkg, lock, changelog, badge, readme, branch }) {
 	const problems = [];
 	const version = pkg.version;
 	if (!VERSION_PATTERN.test(version ?? "")) {
@@ -108,6 +214,33 @@ export function checkReleaseFiles({ pkg, lock, changelog, badge }) {
 	if (badge?.replace(/\r\n/g, "\n") !== versionBadgeSvg(version)) {
 		problems.push(`${BADGE_PATH} isn't the ${version} badge. Run \`npm run version-badge\`.`);
 	}
+	// Each version's README reads its badges at its own tag (#309)
+	const lines = badgeLines(readme ?? "", pkg);
+	if (!lines.some((l) => l.file === "version.svg"))
+		problems.push("README.md has no version badge line (assets/badges/version.svg).");
+	const stale = [...new Set(lines.filter((l) => l.ref !== versionRef(pkg)).map((l) => l.file))];
+	if (stale.length > 0)
+		problems.push(
+			`README.md's badges aren't read from ${versionRef(pkg)} (${stale.join(", ")}): run \`npm run version-badge\`.`,
+		);
+	// PPTB's details page reads configurations.readmeUrl: this version's README (#309). A stable
+	// release reads main, or support/X.Y for a support release; on those branches only their own
+	// is right, elsewhere (a feature branch, a tag build) either is.
+	const onMain = readmeUrlFor(pkg);
+	const onSupport = readmeUrlFor(pkg, { support: true });
+	const accepted = isPrerelease(version ?? "")
+		? [onMain]
+		: branch === supportBranchOf(pkg)
+			? [onSupport]
+			: branch === "main"
+				? [onMain]
+				: [onMain, onSupport];
+	if (!pkg.configurations?.readmeUrl)
+		problems.push(`package.json has no configurations.readmeUrl: add it as ${accepted[0]}.`);
+	else if (!accepted.includes(pkg.configurations.readmeUrl))
+		problems.push(
+			`package.json configurations.readmeUrl isn't ${accepted.join(" or ")}: run \`npm run version-badge\` (with \`-- --support\` for a support release).`,
+		);
 	return problems;
 }
 

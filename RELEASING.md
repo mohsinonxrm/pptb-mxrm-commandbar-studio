@@ -45,8 +45,9 @@ When a forward merge conflicts badly because the code has moved on, re-apply the
 the newer branch in a small companion PR instead.
 
 **Resolving forward-merge conflicts** in `CHANGELOG.md`, `package.json`, `package-lock.json`
-and `assets/badges/version.svg`: keep the **higher** of the two versions (semver), with its lock
-fields and badge, and the target branch's own `[Unreleased]` entries on top (drop any that the
+`README.md` and `assets/badges/version.svg`: keep the **higher** of the two versions (semver), with
+its lock fields and badge, then run `npm run version-badge` so the README's badge lines and
+`readmeUrl` follow it, and the target branch's own `[Unreleased]` entries on top (drop any that the
 incoming dated section already lists); add the incoming dated sections in version order, highest
 first. So the newest dated section is always the branch's version, which `check-release.mjs`
 checks. For example, a `0.9.1` hotfix merged into `dev` at `0.9.0` makes `dev` `0.9.1`; merged
@@ -61,7 +62,7 @@ else needs a manual edit:
 |---|---|---|
 | **Version** (semver: `X.Y.Z`, `X.Y.Z-beta.N` or `X.Y.Z-rc.N`) in `package.json` and `package-lock.json` | `npm version X.Y.Z[-beta.N] --no-git-tag-version` updates both | `check-release.mjs` (CI and `release.yml`); the tag must match too |
 | **CHANGELOG** | Rename `## [Unreleased]` to `## [X.Y.Z] - YYYY-MM-DD` and add an empty `## [Unreleased]` above it | `check-release.mjs`: the newest section is the version, dated, with entries |
-| **Version badge** (`assets/badges/version.svg`) | `npm run version-badge` | `check-release.mjs`: the file is what the script writes for the version |
+| **Version badge** (`assets/badges/version.svg`), the **README's badge lines** and **`readmeUrl`** | `npm run version-badge` (`-- --support` for a support release) | `check-release.mjs`: the file is what the script writes for the version, every badge line reads the version's tag, and `configurations.readmeUrl` reads the branch it's released from (*Tool icon and README images*) |
 | **Icon** | Nothing to do: the build bundles the gold Insider icon for `-beta.N` / `-rc.N` and the release icon for `X.Y.Z` | `check-release.mjs --dist` compares `dist/icons/icon.svg` with the right source |
 | **npm package** | Published by `release.yml` on the tag, with provenance, to `beta`, `latest` or `support-X.Y` | `release.yml` |
 | **GitHub Release** | Created by `release.yml` on the tag: pre-release for betas, latest for stable on `main`. Its notes are the channel, the PPTB requirement and the CHANGELOG section, then GitHub's PR list | `release.yml` |
@@ -123,7 +124,8 @@ git switch dev && git pull && git switch -c release/0.6 && git push -u origin re
    - `npm version 0.6.0-beta.2 --no-git-tag-version`
    - in `CHANGELOG.md`, rename `## [Unreleased]` to `## [0.6.0-beta.2] - YYYY-MM-DD` and
      add a new empty `## [Unreleased]` above it
-   - `npm run version-badge` (rewrites `assets/badges/version.svg` from `package.json`)
+   - `npm run version-badge` (rewrites `assets/badges/version.svg` from `package.json`, points
+     the README's badge lines at `v0.6.0-beta.2` and `readmeUrl` at `release/0.6`)
 
    and PR it into `release/0.6` (see *Every release: what changes*).
 2. Check the release build in PPTB (*Before every tag*), then tag the PR's merge commit on
@@ -155,8 +157,9 @@ Before promoting a beta to `latest`:
 2. PR `release/0.6` → `main`, merged with a merge commit.
 3. Check the release build in PPTB (*Before every tag*), then tag the merge commit on `main`:
    `git switch main && git pull && git tag v0.6.0 && git push origin v0.6.0`.
-4. Run *After every release*, then merge `main` into `dev` (merge commit) and delete
-   `release/0.6`.
+4. Run *After every release*, then merge `main` into `dev` (merge commit). **Keep
+   `release/0.6`**, frozen: its betas' `readmeUrl` reads it, so they show their line's README
+   rather than the next minor's (#309).
 
 ## Hotfixes (to the current stable release)
 
@@ -175,7 +178,9 @@ Before promoting a beta to `latest`:
   2026-10-27). Otherwise users can always update, and the previous minor is deprecated when
   the next one ships. When such a fix is needed, create `support/X.Y` from its last tag
   (e.g. `git switch -c support/X.Y vX.Y.Z && git push -u origin support/X.Y`),
-  PR the fix into it, bump the patch version, and tag `vX.Y.Z` there. It publishes to the npm
+  PR the fix into it, bump the patch version, run `npm run version-badge` (it sets `readmeUrl`
+  to `support/X.Y` on that branch, or pass `-- --support`), and tag `vX.Y.Z` there. Keep the
+  branch after the window ends: that release's `readmeUrl` reads it. It publishes to the npm
   `support-X.Y` tag, never `latest`, and isn't marked as the latest GitHub Release.
 - **0.5.x is end of life** (decided 2026-10-22): every version before 0.6.2 is deprecated on
   npm, since they bundle DOMPurify 3.2.7 (critical advisories), and 0.5.x gets no `support/0.5`
@@ -186,6 +191,8 @@ Before promoting a beta to `latest`:
   no `support/0.7` line, since 0.8.0 needs the same PPTB (1.2.7).
 - **0.8.x is end of life at 0.9.0** (decided 2026-11-14): 0.8.0 is deprecated on npm and gets
   no `support/0.8` line, since 0.9.0 needs the same PPTB (1.2.7).
+- **0.9.x is end of life at 0.10.0** (2026-11-28, by the rule above): 0.9.0 is deprecated on npm
+  and gets no `support/0.9` line, since 0.10.0 needs the same PPTB (1.2.7).
 - Older versions aren't supported. `SECURITY.md` lists the supported versions.
 
 ## Milestones and tracking
@@ -265,10 +272,25 @@ even on a tag.
 - PPTB shows the README in its main window, whose CSP only allows images from GitHub
   and `*.githubusercontent.com`, and escapes raw HTML. Keep README images as files in
   the repo (badges live in `assets/badges/`) referenced by absolute
-  `raw.githubusercontent.com/.../refs/heads/main/...` URLs, and don't use
-  `img.shields.io` or HTML tags. The version badge is generated
-  (`npm run version-badge`); update the other badge SVGs by hand when the versions they
-  show change.
+  `raw.githubusercontent.com/...` URLs, and don't use `img.shields.io` or HTML tags. The
+  version badge is generated (`npm run version-badge`); update the other badge SVGs by hand
+  when the versions they show change.
+- **Each version's README follows its own line (#309).** npm keeps each version's README for
+  good, and PPTB's details page reads `configurations.readmeUrl`:
+  - **Badge lines** read the version's tag, `refs/tags/vX.Y.Z[-beta.N]/assets/badges/…`. The tag
+    is immutable and exists before npm and PPTB show the package; until it's pushed, the
+    release-prep PR's preview shows broken badges.
+  - **`readmeUrl`** can't be the tag, because `pptb-validate` fetches it in CI and in the
+    release build before the tag exists. It reads the branch the version is released from: a
+    beta or rc `release/X.Y` (so a beta shows its line's README, frozen at `X.Y.0` once that
+    ships, not the next minor's), a support release `support/X.Y`, any other stable release
+    `main` (which moves on with the next minor). So release and support branches are kept,
+    frozen, after their line moves on.
+  - `npm run version-badge` sets both; `check-release.mjs` fails when either isn't the
+    version's. On `main` (a PR into it, a push to it) and in the release build of a stable or
+    support release, only that branch's `readmeUrl` passes. CI on `support/X.Y` itself accepts
+    either, since the branch's first push still carries the stable release's `readmeUrl`.
+  - Screenshots still read `main`.
 
 ## One-time setup
 
