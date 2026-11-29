@@ -1282,9 +1282,9 @@ export const BulkPublishModal: React.FC = () => {
 						<div className={styles.options}>
 							<Text weight="semibold">Other entities with unpublished changes</Text>
 							<Text>
-								Drafts you kept in this solution. Ticked ones are published after{" "}
-								{publishesTable ? "this entity" : "the rest"}, one at a time, as if
-								you opened each one and published it.
+								Drafts you kept in this solution. Ticked ones are published one at a
+								time{publishesTable ? ", after this entity" : ""}, as if you opened
+								each one and published it.
 							</Text>
 							<div role="group" aria-label="Other entities with unpublished changes">
 								{drafts.map((d) => {
