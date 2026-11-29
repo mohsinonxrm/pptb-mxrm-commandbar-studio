@@ -17,7 +17,12 @@ import {
 	type DraftKey,
 } from "@/services/ribbonDraft";
 import { ENTITY_LOCATIONS, entityCommandIds, planForScope } from "@/hooks/usePublishPlan";
-import { loadedState, restoredChange, type RibbonStoreState } from "@/store/ribbonStore";
+import {
+	hasPendingChanges,
+	loadedState,
+	restoredChange,
+	type RibbonStoreState,
+} from "@/store/ribbonStore";
 import type { EntityMetadata } from "@/types/entity";
 import { applyProvenanceToRibbons, type ButtonProvenance } from "@/utils/ribbonProvenance";
 import { recentPublishOf } from "@/utils/recentPublish";
@@ -62,7 +67,7 @@ export class DraftNotPublishableError extends Error {
 export interface PreparedDraft {
 	/** The entity's workspace with the draft on top: what its publish reads. */
 	state: RibbonStoreState;
-	/** The entity's three locations. `hasChanges` false: the server already has it all. */
+	/** The entity's three locations. `hasChanges` false: the server already has it all (the draft is as loaded). */
 	plan: ScopePlan;
 }
 
@@ -130,7 +135,8 @@ export async function prepareDraftPublish(
 		"application",
 		entityCommandIds(state.ribbons),
 	);
-	if (appPlan.hasChanges)
+	// Also an application-ribbon change that can't be published yet: the draft keeps it (#115 review).
+	if (appPlan.hasChanges || appPlan.unsupported.length > 0)
 		throw new DraftNotPublishableError(
 			"Its draft also changes the application ribbon. Open the entity to publish it.",
 		);
@@ -138,6 +144,12 @@ export async function prepareDraftPublish(
 	if (plan.unsupported.length > 0)
 		throw new DraftNotPublishableError(
 			`It has ${plan.unsupported.length === 1 ? "a change" : `${plan.unsupported.length} changes`} that can't be published yet: ${plan.unsupported[0].replace(/\.?$/, ".")} Open the entity to undo ${plan.unsupported.length === 1 ? "it" : "them"}.`,
+		);
+	// Nothing to import, yet the workspace differs from the load: something the plan doesn't
+	// write. The entity's own autosave keeps such a draft, so it is kept here too.
+	if (!plan.hasChanges && hasPendingChanges(state))
+		throw new DraftNotPublishableError(
+			"Its draft has changes CBS can't publish from here. Open the entity to see them.",
 		);
 	return { state, plan };
 }

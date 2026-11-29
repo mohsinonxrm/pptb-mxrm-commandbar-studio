@@ -822,17 +822,28 @@ export const BulkPublishModal: React.FC = () => {
 							progress,
 						);
 						rememberPublish(connectionUrl, scope, result.changedKeys);
-						if (result.verification)
-							verified.push({ scope, result: result.verification });
+						const v = result.verification;
+						if (v) verified.push({ scope, result: v });
+						// The layer lacks or differs from what was imported: the draft is the only
+						// copy of these edits (the entity isn't on the canvas), so it stays (#115 review).
+						if (v && (v.missing.length > 0 || v.differing.length > 0)) {
+							logs.logWarn(
+								"publish",
+								`${scope}: the published layer doesn't match what was imported, so its draft is kept. Open the entity to check it.`,
+							);
+						} else {
+							// The draft key holds its org: the right draft also after a switch mid-import.
+							deleteDraft(draft.key);
+						}
+						draftsPublished++;
 					} else {
+						// The draft is as loaded (prepareDraftPublish refuses one that still differs).
 						logs.logInfo(
 							"publish",
 							`${scope}: its draft holds nothing the server doesn't have; the draft is removed.`,
 						);
+						deleteDraft(draft.key);
 					}
-					// The draft key holds its org: the right draft also after a switch mid-import.
-					deleteDraft(draft.key);
-					draftsPublished++;
 					setStatusMap((prev) => ({ ...prev, [scope]: "success" }));
 				} catch (err) {
 					failScope(scope, err, `Ribbon publish (${scope})`);
@@ -1073,6 +1084,9 @@ export const BulkPublishModal: React.FC = () => {
 			return `Published ${plural(runCount, "change")}${to}, and ${others}`;
 		if (runDraftCount > 0)
 			return `Published ${plural(runDraftCount, "entity's draft", "entities' drafts")}`;
+		// Only drafts that matched the server: nothing was imported (their drafts are removed).
+		if (runCount === 0 && runScopes.length > 0 && !runScopes.includes(APPLICATION_SCOPE))
+			return "Nothing left to publish: the server already has these drafts";
 		return `Published ${plural(runCount, "change")}${to}`;
 	})();
 	const editing = !publishing && !done;
@@ -1418,7 +1432,10 @@ export const BulkPublishModal: React.FC = () => {
 									Good to know ·{" "}
 									{warnings.length +
 										1 +
-										(appRibbonPending && scopes.length > 0 ? 1 : 0) +
+										(appRibbonPending &&
+										(scopes.length > 0 || selectedDrafts.length > 0)
+											? 1
+											: 0) +
 										(schemaNote ? 1 : 0)}
 								</AccordionHeader>
 								<AccordionPanel>
@@ -1431,16 +1448,19 @@ export const BulkPublishModal: React.FC = () => {
 											ribbon is imported twice so Unified Interface picks up
 											the change.
 										</li>
-										{appRibbonPending && scopes.length > 0 && (
-											<li>
-												Your application ribbon changes stay pending: this
-												solution doesn&apos;t include the Application
-												Ribbons component. In make.powerapps.com open the
-												solution, choose{" "}
-												<strong>Add existing → Application Ribbons</strong>,
-												then reload here.
-											</li>
-										)}
+										{appRibbonPending &&
+											(scopes.length > 0 || selectedDrafts.length > 0) && (
+												<li>
+													Your application ribbon changes stay pending:
+													this solution doesn&apos;t include the
+													Application Ribbons component. In
+													make.powerapps.com open the solution, choose{" "}
+													<strong>
+														Add existing → Application Ribbons
+													</strong>
+													, then reload here.
+												</li>
+											)}
 										{warnings.map((w) => (
 											<li key={w}>{w}</li>
 										))}

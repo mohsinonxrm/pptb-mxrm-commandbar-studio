@@ -45,6 +45,8 @@ const fake = vi.hoisted(() => ({
 	published: [] as unknown[],
 	/** The entity's ribbon as the server returns it now. */
 	workspace: (() => undefined) as (name: string) => unknown,
+	/** What the publish's verification says (none by default). */
+	verification: undefined as unknown,
 }));
 vi.mock("@/services/dataverse/publishService", async (importOriginal) => ({
 	...(await importOriginal<typeof import("@/services/dataverse/publishService")>()),
@@ -57,6 +59,7 @@ vi.mock("@/services/dataverse/publishService", async (importOriginal) => ({
 			importJobId: "job",
 			parts: emptyRibbonDiffParts(),
 			changedKeys: [],
+			verification: fake.verification,
 		};
 	},
 	publishAllAsync: async () => ({ asyncOperationId: "op" }),
@@ -103,7 +106,18 @@ const workspaceOf = (entity: string, editLabel = "Edit") => {
 			HomepageGrid: parsed.ribbon,
 			SubGrid: empty("SubGrid", entity),
 			Form: empty("Form", entity),
-			Application: empty("Application", ""),
+			Application: {
+				...empty("Application", ""),
+				tabs: [
+					{
+						id: "Mscrm.AppTab",
+						label: "Microsoft's",
+						sequence: 10,
+						tabDisplayRules: [],
+						groups: [],
+					},
+				],
+			},
 		},
 		commands: parsed.commands,
 		displayRules: parsed.displayRules,
@@ -126,13 +140,22 @@ const newButton = (id: string): RibbonButton =>
 		managed: false,
 		origin: "unmanaged",
 	}) as RibbonButton;
-/** `entity` as loaded, with a button added to `location`: what its draft holds. */
-function saveDraft(entity: string, location: RibbonLocation = "HomepageGrid") {
+/**
+ * `entity` as loaded, with a button added to `location` (or Microsoft's application tab renamed,
+ * or nothing changed): what its draft holds.
+ */
+function saveDraft(
+	entity: string,
+	location: RibbonLocation | "renameAppTab" | "nothing" = "HomepageGrid",
+) {
 	const ws = workspaceOf(entity);
 	applyProvenanceToRibbons(ws.ribbons, new Map(), new Set());
 	const loaded = loadedState(ws);
 	const ribbons = JSON.parse(JSON.stringify(loaded.ribbons)) as RibbonStoreState["ribbons"];
-	if (location === "Application")
+	if (location === "renameAppTab") ribbons.Application.tabs[0].label = "Renamed";
+	else if (location === "nothing") {
+		// as loaded
+	} else if (location === "Application")
 		ribbons.Application.tabs.push({
 			id: "cbstest.AppTab",
 			label: "App",
@@ -211,6 +234,7 @@ beforeEach(() => {
 	localStorage.clear();
 	fake.published = [];
 	fake.workspace = (name) => workspaceOf(name);
+	fake.verification = undefined;
 	(window as unknown as { toolboxAPI: unknown }).toolboxAPI = {
 		connections: {
 			getConnection: async () => ({
@@ -275,6 +299,20 @@ describe("#115 other entities' drafts", () => {
 		const [appDraft] = otherDrafts(useSessionStore.getState().entities, T, draftKeyFor);
 		await expect(prepareDraftPublish(appDraft, ORG)).rejects.toThrow(DraftNotPublishableError);
 		await expect(prepareDraftPublish(appDraft, ORG)).rejects.toThrow(/application ribbon/);
+	});
+});
+
+describe("#115 review: drafts that must stay", () => {
+	it("refuses an application-ribbon change that can't be published yet, keeping the draft", async () => {
+		saveDraft(A, "renameAppTab");
+		const [draft] = otherDrafts(useSessionStore.getState().entities, T, draftKeyFor);
+		await expect(prepareDraftPublish(draft, ORG)).rejects.toThrow(/application ribbon/);
+	});
+
+	it("plans nothing for a draft that is as loaded", async () => {
+		saveDraft(A, "nothing");
+		const [draft] = otherDrafts(useSessionStore.getState().entities, T, draftKeyFor);
+		expect((await prepareDraftPublish(draft, ORG)).plan.hasChanges).toBe(false);
 	});
 });
 
@@ -346,5 +384,38 @@ describe("#115 the publish dialog", () => {
 		expect((fake.published as FakeInput[]).map((i) => i.entity?.logicalName)).toEqual([T]);
 		expect(dialogText()).toContain("changed on the server since the draft was saved");
 		expect(draftSavedAt(draftKeyFor(A))).not.toBeNull();
+	});
+
+	it("keeps the draft when the published layer doesn't match what was imported", async () => {
+		saveDraft(A);
+		loadActive(false);
+		fake.verification = {
+			ok: false,
+			missing: ["customActions:cbstest.account.Erp.CustomAction"],
+			unexpected: [],
+			differing: [],
+			message: "The published layer is missing 1 element.",
+		};
+		await openPublishDialog();
+		act(() => draftBox(A)!.click());
+		await flush();
+		act(() => buttonNamed("Publish 1 entity's draft")!.click());
+		await flush();
+		expect((fake.published as FakeInput[]).map((i) => i.entity?.logicalName)).toEqual([A]);
+		expect(draftSavedAt(draftKeyFor(A))).not.toBeNull();
+		expect(dialogText()).toContain("The published layer is missing 1 element.");
+	});
+
+	it("removes a draft the server already has, without importing or counting it", async () => {
+		saveDraft(A, "nothing");
+		loadActive(false);
+		await openPublishDialog();
+		act(() => draftBox(A)!.click());
+		await flush();
+		act(() => buttonNamed("Publish 1 entity's draft")!.click());
+		await flush();
+		expect(fake.published).toEqual([]);
+		expect(draftSavedAt(draftKeyFor(A))).toBeNull();
+		expect(dialogText()).toContain("Nothing left to publish");
 	});
 });
