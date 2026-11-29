@@ -343,8 +343,8 @@ function MenuSectionView({
 			)}
 			{(section.rawControls?.length ?? 0) > 0 && (
 				<Caption1 className={styles.empty}>
-					{plural(section.rawControls!.length, "other control")} CBS doesn't edit (kept as
-					they are)
+					{plural(section.rawControls!.length, "other control")} CBS doesn't edit, kept
+					unchanged
 				</Caption1>
 			)}
 			{section.rawContent === undefined && (

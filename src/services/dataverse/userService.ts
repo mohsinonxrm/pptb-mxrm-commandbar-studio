@@ -38,7 +38,7 @@ export async function fetchCurrentUser(): Promise<CurrentUserInfo> {
 	const fullname = (user as SystemUserResult).fullname?.trim();
 	const resolved = {
 		id: userId,
-		name: fullname && fullname.length > 0 ? fullname : "Current User",
+		name: fullname && fullname.length > 0 ? fullname : "Current user",
 	};
 	useRuntimeLogStore.getState().logInfo("dataverse", `Current user resolved: ${resolved.name}.`);
 	return resolved;

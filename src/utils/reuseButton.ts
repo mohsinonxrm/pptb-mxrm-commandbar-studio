@@ -15,7 +15,7 @@ export function reusedButton(
 ): Omit<RibbonButton, "sequence"> & { sequence?: number } {
 	return {
 		...copyControl(source, `${source.id}${stamp}`, loadedLabelIds),
-		label: source.label ?? "New Button",
+		label: source.label ?? "New button",
 		kind: source.kind ?? "button",
 		sequence: undefined,
 		templateAlias: source.templateAlias ?? "o1",

@@ -88,6 +88,16 @@ describe("title-case", () => {
 		).toEqual(["title-case"]);
 	});
 
+	it("checks a label behind a fallback or a choice (#310 review)", () => {
+		expect(rules('export const x = (b?: string) => ({ label: b ?? "New Tab" });')).toEqual([
+			"title-case",
+		]);
+		expect(
+			rules('export const A = (on: boolean) => <B title={on ? "Turn Off" : "turn on"} />;'),
+		).toEqual(["title-case"]);
+		expect(rules('export const x = (b?: string) => ({ label: b ?? "New tab" });')).toEqual([]);
+	});
+
 	it("only checks label props and JSX text, not other strings", () => {
 		expect(
 			rules('export const x = { name: "Less Than" }; export const y = "Less Than";'),

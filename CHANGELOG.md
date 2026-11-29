@@ -117,10 +117,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### 🔧 Changed
 
 - **UI wording follows the style shared with FetchXML Studio and Dataverse Request Studio (#310).**
-  - **Sentence case:** the command editor's CRM parameter names ("Primary control", "Selected item
-    IDs", "Organization name"), the display-rule page types ("Main grid", "Sub-grid (standard)",
-    "Sub-grid (associated)"), the new tab and group defaults ("My tab", "New group"), and "Custom
-    (set by display rules)" under Show on.
+  - **Sentence case:** the display-rule page types ("Main grid", "Sub-grid (standard)", "Sub-grid
+    (associated)"), the defaults for new controls ("New button", "New group", "New tab", "My tab"),
+    "Custom (set by display rules)" under Show on, and the XML view's title, "What publishing
+    imports". The ids of new controls don't change: "New group" still gives `….NewGroup.Group`.
   - **Real plurals:** "3 elements this publish changed have the imported content", not "element(s)",
     in the publish dialog, the Console log and Import RibbonDiffXml.
   - **Ellipsis:** "…" in the Console log. Publishing all customizations reports progress as

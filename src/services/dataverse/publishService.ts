@@ -1889,7 +1889,10 @@ async function publishAllAsyncUnguarded(
 				throw new Error(`Asynchronous publish failed: ${details}`);
 			}
 			onProgress?.("Published all customizations.");
-			logs.logInfo("publish", `PublishAllXmlAsync completed in ${plural(attempt, "check")}.`);
+			logs.logInfo(
+				"publish",
+				`PublishAllXmlAsync completed in ${plural(attempt, "status check")}.`,
+			);
 			return { asyncOperationId, statusCode: job.statuscode };
 		}
 

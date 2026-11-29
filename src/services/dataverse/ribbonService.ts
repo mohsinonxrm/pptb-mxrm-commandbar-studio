@@ -678,7 +678,7 @@ export async function fetchRibbonWorkspace(
 		logs.logWarn(
 			"ribbon",
 			`${plural(orphans.length, "element")} of the entity's unmanaged customizations ${orphans.length === 1 ? "isn't" : "aren't"} on the canvas — the ribbon ` +
-				`doesn't return them (see "Orphaned customizations"): ${orphans.map((o) => `${o.id} at ${o.location}`).join(", ")}.`,
+				`doesn't return ${orphans.length === 1 ? "it" : "them"} (see "Orphaned customizations"): ${orphans.map((o) => `${o.id} at ${o.location}`).join(", ")}.`,
 		);
 	}
 

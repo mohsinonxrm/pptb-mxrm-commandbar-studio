@@ -34,7 +34,7 @@ export const NewTabModal: React.FC = () => {
 	// Actually let's check uiStore... it has no newTabOpen. We'll add it.
 	// For now, export the component and the parent can manage open state via props.
 	// Per architectural pattern, this modal uses its own open prop from parent.
-	const [label, setLabel] = useState("New Tab");
+	const [label, setLabel] = useState("New tab");
 	const [customId, setCustomId] = useState("");
 
 	const location = useSelectionStore((s) => s.location);
@@ -81,7 +81,7 @@ export const NewTabModal: React.FC = () => {
 			tabDisplayRules: [],
 			groups: [],
 		});
-		setLabel("New Tab");
+		setLabel("New tab");
 		setCustomId("");
 		closeNewTab();
 	};

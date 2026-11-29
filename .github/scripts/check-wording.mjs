@@ -134,6 +134,18 @@ function isLogCall(node, sf) {
 
 /** Is this string a short-label value: `label="x"`, `label={"x"}` or `{ label: "x" }`? */
 function isLabelValue(node) {
+	// A fallback or a choice is still the label's value (CBS addition, #310 review):
+	// `label: x ?? "New tab"`, `title={on ? "A b" : "C d"}`, `label={(…)}`.
+	while (
+		node.parent &&
+		(ts.isParenthesizedExpression(node.parent) ||
+			(ts.isConditionalExpression(node.parent) && node.parent.condition !== node) ||
+			(ts.isBinaryExpression(node.parent) &&
+				node.parent.right === node &&
+				(node.parent.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken ||
+					node.parent.operatorToken.kind === ts.SyntaxKind.BarBarToken)))
+	)
+		node = node.parent;
 	let parent = node.parent;
 	if (parent && ts.isJsxExpression(parent)) parent = parent.parent;
 	if (parent && ts.isJsxAttribute(parent)) return LABEL_PROPS.has(parent.name.getText());

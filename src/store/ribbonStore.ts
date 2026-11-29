@@ -1486,7 +1486,7 @@ export const useRibbonStore = create<RibbonStore>()(
 						userName: "You",
 						op: "moved",
 						target: src.buttonId,
-						detail: `to ${dst.groupId}, Sequence ${dst.sequence}`,
+						detail: `to ${dst.groupId}, sequence ${dst.sequence}`,
 						icon: "arrow_move",
 						color: "info",
 					},
@@ -1826,7 +1826,7 @@ export const useRibbonStore = create<RibbonStore>()(
 		createButton({ tabId, groupId, location, button }) {
 			if (
 				refusedOnGlobalTab(
-					`add "${button.label ?? "New Button"}" to ${groupId}`,
+					`add "${button.label ?? "New button"}" to ${groupId}`,
 					newButtonBlockedReason(location, tabId, groupId),
 				)
 			)
@@ -1849,7 +1849,7 @@ export const useRibbonStore = create<RibbonStore>()(
 							const newBtn: RibbonButton = {
 								...button,
 								id: button.id ?? `new_${Date.now()}`,
-								label: button.label ?? "New Button",
+								label: button.label ?? "New button",
 								kind: button.kind ?? "button",
 								sequence,
 								templateAlias: button.templateAlias ?? "o1",
@@ -1870,7 +1870,7 @@ export const useRibbonStore = create<RibbonStore>()(
 						userId: "",
 						userName: "You",
 						op: "added",
-						target: button.label ?? "New Button",
+						target: button.label ?? "New button",
 						detail: groupId,
 						icon: "add",
 						color: "success",
@@ -2132,7 +2132,7 @@ export const useRibbonStore = create<RibbonStore>()(
 							tabDef.id ??
 							generateRibbonId(
 								table,
-								`${location}.${tabDef.label ?? "New Tab"}`,
+								`${location}.${tabDef.label ?? "New tab"}`,
 								"Tab",
 								workspaceIds(state, ribbons),
 							);
@@ -2142,7 +2142,7 @@ export const useRibbonStore = create<RibbonStore>()(
 						const commandId = newTabCommandId({ ...tabDef, id } as RibbonTab);
 						const newTab: RibbonTab = {
 							id,
-							label: tabDef.label ?? "New Tab",
+							label: tabDef.label ?? "New tab",
 							// After the location's last tab, never sharing a sequence (#66 review t4).
 							sequence:
 								tabDef.sequence !== undefined &&
@@ -2166,7 +2166,7 @@ export const useRibbonStore = create<RibbonStore>()(
 						userId: "",
 						userName: "You",
 						op: "added",
-						target: tabDef.label ?? "New Tab",
+						target: tabDef.label ?? "New tab",
 						detail: location,
 						icon: "add",
 						color: "success",

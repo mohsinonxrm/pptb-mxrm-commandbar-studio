@@ -19,7 +19,7 @@ export function useRibbonPersistence() {
 				.getState()
 				.logInfo(
 					"ribbon",
-					`Discarded ${plural(outdated, "unsaved-changes draft")} older than ${DRAFT_MAX_AGE_DAYS} days, or saved by an earlier version of Command Bar Studio (they can't be restored correctly).`,
+					`Discarded ${plural(outdated, "unsaved-changes draft")} older than ${DRAFT_MAX_AGE_DAYS} days, or saved by an earlier version of Command Bar Studio, which can't be restored correctly.`,
 				);
 		}
 		return installDraftAutosave();
