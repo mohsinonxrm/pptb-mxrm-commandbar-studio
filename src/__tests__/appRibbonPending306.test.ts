@@ -128,7 +128,7 @@ describe("#306 the publish result says so", () => {
 		const { warning, note } = await pendingWith(async () => ({
 			CompressedApplicationRibbonXml: zipped(merged({ command: false, rules: true })),
 		}));
-		expect(warning).toMatch(/^Dataverse hasn't added 1 command\(s\) \(p\.Command\)/);
+		expect(warning).toMatch(/^Dataverse hasn't added 1 command \(p\.Command\)/);
 		expect(warning).toContain("a button whose command is missing isn't shown");
 		expect(warning).toContain("You don't need to publish again.");
 		// How long it took, as measured live.

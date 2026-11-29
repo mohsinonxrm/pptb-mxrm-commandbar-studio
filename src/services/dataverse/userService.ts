@@ -19,7 +19,7 @@ export interface CurrentUserInfo {
 
 export async function fetchCurrentUser(): Promise<CurrentUserInfo> {
 	const dataverseAPI = getDataverseAPI();
-	useRuntimeLogStore.getState().logInfo("dataverse", "Resolving current user via WhoAmI...");
+	useRuntimeLogStore.getState().logInfo("dataverse", "Resolving current user via WhoAmI…");
 	const who = (await dataverseAPI.execute({
 		operationName: "WhoAmI",
 		operationType: "function",

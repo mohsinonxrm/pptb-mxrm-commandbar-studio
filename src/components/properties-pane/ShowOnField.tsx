@@ -116,7 +116,7 @@ export function ShowOnField({ button }: { button: RibbonButton }) {
 					label="Classic web client only (not shown in Unified Interface)"
 				/>
 				{current === "custom" && (
-					<Radio value="custom" label="Custom: see Display rules" disabled />
+					<Radio value="custom" label="Custom (set by display rules)" disabled />
 				)}
 			</RadioGroup>
 		</Field>

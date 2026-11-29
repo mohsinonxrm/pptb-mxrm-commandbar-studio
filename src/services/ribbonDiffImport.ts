@@ -18,6 +18,7 @@ import {
 	isReadOnlyControlKind,
 	KIND_BY_CONTROL_TAG,
 } from "@/utils/controlKinds";
+import { plural } from "@/utils/plural";
 
 /**
  * Applies a RibbonDiffXml (e.g. exported by Ribbon Workbench or from a
@@ -563,7 +564,7 @@ export function importRibbonDiffXml(input: RibbonDiffImportInput): RibbonDiffImp
 		noteId(ca.getAttribute("Id"), `${id}.CustomAction`);
 		ribbonChanged = true;
 		applied.push(
-			`Added group ${group.label} (${id}) with ${group.buttons.length} control(s) to ${tabId} on ${target.location}`,
+			`Added group ${group.label} (${id}) with ${plural(group.buttons.length, "control")} to ${tabId} on ${target.location}`,
 		);
 	};
 
@@ -615,7 +616,7 @@ export function importRibbonDiffXml(input: RibbonDiffImportInput): RibbonDiffImp
 		}
 		ribbonChanged = true;
 		applied.push(
-			`Added tab ${tab.label} (${id}) with ${groups.length} group(s) to ${location}`,
+			`Added tab ${tab.label} (${id}) with ${plural(groups.length, "group")} to ${location}`,
 		);
 		if (el.querySelector(":scope > Scaling > Scale")) {
 			notApplied.push(
@@ -778,7 +779,9 @@ export function importRibbonDiffXml(input: RibbonDiffImportInput): RibbonDiffImp
 		);
 	}
 	if (unchanged + upToDate > 0) {
-		applied.push(`${unchanged + upToDate} control(s) / definition(s) were already up to date`);
+		applied.push(
+			`${plural(unchanged + upToDate, "control or definition", "controls and definitions")} ${unchanged + upToDate === 1 ? "was" : "were"} already up to date`,
+		);
 	}
 	const changed =
 		ribbonChanged ||

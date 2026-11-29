@@ -1,0 +1,32 @@
+[
+	{
+		"file": "src/components/ribbon-canvas/SimulateCanvas.tsx",
+		"text": "Show As",
+		"reason": "Unified Interface's own label for its view switch, quoted as the command bar shows it (uciPreview/bar.ts)"
+	},
+	{
+		"file": "src/components/shell/TopBar.tsx",
+		"text": "Ctrl K",
+		"reason": "A key hint: the key's name, not Title Case"
+	},
+	{
+		"file": "src/components/shared/TargetScope.tsx",
+		"text": "Required on a Production environment.",
+		"reason": "Production is the environment type's name in the Power Platform admin center"
+	},
+	{
+		"file": "src/components/properties-pane/WhyItShows.tsx",
+		"text": "Change in Simulate",
+		"reason": "Simulate is the name of CBS's mode (Edit ⇄ Simulate), quoted as the toggle shows it"
+	},
+	{
+		"file": "src/components/ribbon-canvas/RibbonCanvas.tsx",
+		"text": "in the Properties pane to delete",
+		"reason": "Properties is the pane's name, as its header shows it"
+	},
+	{
+		"file": "src/components/properties-pane/AdvancedSection.tsx",
+		"text": "Also using Mscrm.OpenRecordItem here:",
+		"reason": "Mscrm.OpenRecordItem is a command id, not a word"
+	}
+]

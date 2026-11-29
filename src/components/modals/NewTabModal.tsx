@@ -124,7 +124,7 @@ export const NewTabModal: React.FC = () => {
 					<Input
 						value={label}
 						onChange={(_, d) => setLabel(d.value)}
-						placeholder="My Tab"
+						placeholder="My tab"
 						data-autofocus
 					/>
 				</Field>

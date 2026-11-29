@@ -545,7 +545,7 @@ export function ClassicRibbon({ tab, location }: ClassicRibbonProps) {
 								tabId: tab.id,
 								location,
 								group: {
-									label: "New Group",
+									label: "New group",
 									sequence: (tab.groups.length + 1) * 10,
 									template: "Flexible2",
 									buttons: [],

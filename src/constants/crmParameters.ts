@@ -12,26 +12,26 @@ export const CRM_PARAMETER_VALUES: CrmParameterInfo[] = [
 	{
 		value: "PrimaryControl",
 		group: "Context",
-		label: "Primary Control",
+		label: "Primary control",
 		description: "The form's context (formContext) on a form. On a grid, use SelectedControl.",
 	},
 	{
 		value: "PrimaryControlId",
 		group: "Context",
-		label: "Primary Control ID",
+		label: "Primary control ID",
 		description: "The id of the primary control.",
 	},
 	{
 		value: "SelectedControl",
 		group: "Context",
-		label: "Selected Control",
+		label: "Selected control",
 		description:
 			"The grid's context (gridContext): the main grid or the sub-grid the command runs on.",
 	},
 	{
 		value: "CommandProperties",
 		group: "Context",
-		label: "Command Properties",
+		label: "Command properties",
 		description:
 			"Details of the ribbon control that ran the command, for one function serving several buttons.",
 	},
@@ -39,114 +39,114 @@ export const CRM_PARAMETER_VALUES: CrmParameterInfo[] = [
 	{
 		value: "PrimaryEntityTypeCode",
 		group: "Record",
-		label: "Primary Entity Type Code",
+		label: "Primary entity type code",
 		description: "The type code of the record's entity.",
 	},
 	{
 		value: "PrimaryEntityTypeName",
 		group: "Record",
-		label: "Primary Entity Type Name",
+		label: "Primary entity type name",
 		description:
 			"The logical name of the entity of the record being viewed (on a form) or of the main grid.",
 	},
 	{
 		value: "FirstPrimaryItemId",
 		group: "Record",
-		label: "First Primary Item ID",
+		label: "First primary item ID",
 		description:
 			"The id of the record being viewed. Empty on a main grid: use the grid selection values there.",
 	},
 	{
 		value: "PrimaryItemIds",
 		group: "Record",
-		label: "Primary Item IDs",
+		label: "Primary item IDs",
 		description: "On a main grid, the ids of the records it displays.",
 	},
 	// Selection context
 	{
 		value: "SelectedEntityTypeCode",
 		group: "Selection context",
-		label: "Selected Entity Type Code",
+		label: "Selected entity type code",
 		description: "The type code of the grid's entity.",
 	},
 	{
 		value: "SelectedEntityTypeName",
 		group: "Selection context",
-		label: "Selected Entity Type Name",
+		label: "Selected entity type name",
 		description: "The logical name of the grid's entity (main grid or sub-grid).",
 	},
 	{
 		value: "FirstSelectedItemId",
 		group: "Selection context",
-		label: "First Selected Item ID",
+		label: "First selected item ID",
 		description: "The id of the first selected row of the grid.",
 	},
 	// Grid selection
 	{
 		value: "SelectedControlSelectedItemCount",
 		group: "Grid selection",
-		label: "Selected Item Count",
+		label: "Selected item count",
 		description: "How many rows of the grid are selected.",
 	},
 	{
 		value: "SelectedControlSelectedItemIds",
 		group: "Grid selection",
-		label: "Selected Item IDs",
+		label: "Selected item IDs",
 		description: "The ids of the selected rows.",
 	},
 	{
 		value: "SelectedControlSelectedItemReferences",
 		group: "Grid selection",
-		label: "Selected Item References",
+		label: "Selected item references",
 		description: "References (id, entity, name) of the selected rows.",
 	},
 	{
 		value: "SelectedControlAllItemCount",
 		group: "Grid selection",
-		label: "All Item Count",
+		label: "All item count",
 		description: "How many rows the grid shows.",
 	},
 	{
 		value: "SelectedControlAllItemIds",
 		group: "Grid selection",
-		label: "All Item IDs",
+		label: "All item IDs",
 		description: "The ids of every row the grid shows.",
 	},
 	{
 		value: "SelectedControlAllItemReferences",
 		group: "Grid selection",
-		label: "All Item References",
+		label: "All item references",
 		description: "References (id, entity, name) of every row the grid shows.",
 	},
 	{
 		value: "SelectedControlUnselectedItemCount",
 		group: "Grid selection",
-		label: "Unselected Item Count",
+		label: "Unselected item count",
 		description: "How many rows of the grid aren't selected.",
 	},
 	{
 		value: "SelectedControlUnselectedItemIds",
 		group: "Grid selection",
-		label: "Unselected Item IDs",
+		label: "Unselected item IDs",
 		description: "The ids of the rows that aren't selected.",
 	},
 	{
 		value: "SelectedControlUnselectedItemReferences",
 		group: "Grid selection",
-		label: "Unselected Item References",
+		label: "Unselected item references",
 		description: "References (id, entity, name) of the rows that aren't selected.",
 	},
 	// Org / User
 	{
 		value: "OrgName",
 		group: "Org/User",
-		label: "Org Name",
+		label: "Organization name",
 		description: "The organization's unique name.",
 	},
 	{
 		value: "OrgLcid",
 		group: "Org/User",
-		label: "Org LCID",
+		label: "Organization LCID",
 		description: "The organization's base language (LCID).",
 	},
 	{

@@ -30,6 +30,7 @@ import { applyLayerOwnership } from "@/utils/ribbonProvenance";
 import { locLabelId, resolveDisplayLabel } from "@/utils/displayLabel";
 import { groupControls, removeMenuItem } from "@/utils/ribbonMenu";
 import { OPEN_RECORD_ITEM_COMMAND_ID } from "@/utils/openRecordItem";
+import { plural } from "@/utils/plural";
 
 const dataverseAPI = (window as Window & typeof globalThis).dataverseAPI!;
 
@@ -617,7 +618,7 @@ export async function fetchRibbonWorkspace(
 		if (tabs.length > 0)
 			logs.logInfo(
 				"ribbon",
-				`Loaded tab(s) ${tabs.join(", ")} from the entity's unmanaged layer.`,
+				`Loaded ${tabs.length === 1 ? "tab" : "tabs"} ${tabs.join(", ")} from the entity's unmanaged layer.`,
 			);
 		const own = ownControlIds(entityLayer);
 		const overridden = overriddenControlIds(entityLayer);
@@ -676,7 +677,7 @@ export async function fetchRibbonWorkspace(
 	if (orphans.length > 0) {
 		logs.logWarn(
 			"ribbon",
-			`${orphans.length} element(s) of the entity's unmanaged customizations aren't on the canvas — the ribbon ` +
+			`${plural(orphans.length, "element")} of the entity's unmanaged customizations ${orphans.length === 1 ? "isn't" : "aren't"} on the canvas — the ribbon ` +
 				`doesn't return them (see "Orphaned customizations"): ${orphans.map((o) => `${o.id} at ${o.location}`).join(", ")}.`,
 		);
 	}

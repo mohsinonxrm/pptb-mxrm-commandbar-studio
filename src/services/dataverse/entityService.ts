@@ -27,7 +27,7 @@ export async function fetchEntitiesByMetadataIds(metadataIds: string[]): Promise
 	const logs = useRuntimeLogStore.getState();
 	logs.logInfo(
 		"dataverse",
-		`Loading metadata for ${metadataIds.length} solution entit${metadataIds.length === 1 ? "y" : "ies"}...`,
+		`Loading metadata for ${metadataIds.length} solution entit${metadataIds.length === 1 ? "y" : "ies"}…`,
 	);
 
 	const select =

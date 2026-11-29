@@ -215,12 +215,12 @@ export const TabDisplayRulesPanel: React.FC<{ location: RibbonLocation; tabId: s
 										>
 											<option value="">Any</option>
 											<option value="Form">Form</option>
-											<option value="HomePageGrid">Home Page Grid</option>
+											<option value="HomePageGrid">Main grid</option>
 											<option value="SubGridStandard">
-												SubGrid Standard
+												Sub-grid (standard)
 											</option>
 											<option value="SubGridAssociated">
-												SubGrid Associated
+												Sub-grid (associated)
 											</option>
 										</Select>
 									</Field>

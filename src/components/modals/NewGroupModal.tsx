@@ -24,7 +24,7 @@ export const NewGroupModal: React.FC = () => {
 	const activeLocation = useSelectionStore((s) => s.location);
 	const activeTabId = useSelectionStore((s) => s.tabId);
 
-	const [label, setLabel] = useState("New Group");
+	const [label, setLabel] = useState("New group");
 	const [template, setTemplate] = useState(DEFAULT_TEMPLATE);
 
 	const handleCreate = () => {
@@ -42,7 +42,7 @@ export const NewGroupModal: React.FC = () => {
 			},
 		});
 
-		setLabel("New Group");
+		setLabel("New group");
 		setTemplate(DEFAULT_TEMPLATE);
 		closeNewGroup();
 	};

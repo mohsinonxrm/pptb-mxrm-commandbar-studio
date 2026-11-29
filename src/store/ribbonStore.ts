@@ -66,6 +66,7 @@ import {
 	openRecordCarriers,
 	openRecordCommandUsers,
 } from "@/utils/openRecordItem";
+import { plural } from "@/utils/plural";
 
 /** A ribbon scope with its own unmanaged layer: the table, or the application ribbon. */
 export type LayerScope = "entity" | "application";
@@ -1881,7 +1882,7 @@ export const useRibbonStore = create<RibbonStore>()(
 		createGroup({ tabId, location, group }) {
 			if (
 				refusedOnGlobalTab(
-					`add the group "${group.label ?? "New Group"}" to ${tabId}`,
+					`add the group "${group.label ?? "New group"}" to ${tabId}`,
 					newGroupBlockedReason(location, tabId),
 				)
 			)
@@ -1902,11 +1903,11 @@ export const useRibbonStore = create<RibbonStore>()(
 									group.id ??
 									generateRibbonId(
 										table,
-										`${location}.${group.label ?? "New Group"}`,
+										`${location}.${group.label ?? "New group"}`,
 										"Group",
 										workspaceIds(state, ribbons),
 									),
-								label: group.label ?? "New Group",
+								label: group.label ?? "New group",
 								sequence:
 									group.sequence !== undefined &&
 									!tab.groups.some((g) => g.sequence === group.sequence)
@@ -1923,7 +1924,7 @@ export const useRibbonStore = create<RibbonStore>()(
 						userId: "",
 						userName: "You",
 						op: "added",
-						target: group.label ?? "New Group",
+						target: group.label ?? "New group",
 						detail: tabId,
 						icon: "add",
 						color: "success",
@@ -2318,7 +2319,7 @@ export const useRibbonStore = create<RibbonStore>()(
 						userName: "You",
 						op: "edited",
 						target: `${tabId} display rules`,
-						detail: `${rules.length} rule(s)`,
+						detail: plural(rules.length, "rule"),
 						icon: "eye",
 						color: "info",
 					},

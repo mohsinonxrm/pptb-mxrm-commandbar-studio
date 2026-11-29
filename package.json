@@ -66,6 +66,7 @@
 		"typecheck": "tsc --noEmit && tsc -p tsconfig.node.json --noEmit && tsc -p tsconfig.harness.json",
 		"lint": "eslint . --max-warnings 0",
 		"test": "vitest run",
+		"check:wording": "node .github/scripts/check-wording.mjs",
 		"test:watch": "vitest",
 		"test:coverage": "vitest run --coverage",
 		"validate": "pptb-validate",
