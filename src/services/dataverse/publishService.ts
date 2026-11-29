@@ -64,6 +64,7 @@ import type {
 	LocLabel,
 	ScalingDefinition,
 } from "@/types/ribbon";
+import { plural } from "@/utils/plural";
 
 const dataverseAPI = (window as Window & typeof globalThis).dataverseAPI!;
 
@@ -1091,7 +1092,7 @@ export async function checkBeforePublish(
 			lookupFindings.push({
 				severity: "warning",
 				code: "webresource-lookup",
-				message: `Couldn't check the ${names.length} referenced web resource(s): ${err instanceof Error ? err.message : String(err)}`,
+				message: `Couldn't check the ${plural(names.length, "referenced web resource")}: ${err instanceof Error ? err.message : String(err)}`,
 			});
 		}
 	}
@@ -1149,7 +1150,7 @@ export async function verifyPublishedLayer(
 				message:
 					"Verified: the published ribbon layer has every element that was imported" +
 					(changed > 0
-						? `, and the ${changed} element(s) this publish changed have the imported content.`
+						? `, and the ${plural(changed, "element")} this publish changed ${changed === 1 ? "has" : "have"} the imported content.`
 						: "."),
 			};
 		}
@@ -1200,13 +1201,13 @@ export async function applicationRibbonPending(
 			ids.slice(0, 3).join(", ") + (ids.length > 3 ? ", …" : "");
 		const parts = [
 			gaps.commands.length
-				? `${gaps.commands.length} command(s) (${sample(gaps.commands)})`
+				? `${plural(gaps.commands.length, "command")} (${sample(gaps.commands)})`
 				: "",
 			gaps.enableRules.length
-				? `${gaps.enableRules.length} enable rule(s) (${sample(gaps.enableRules)})`
+				? `${plural(gaps.enableRules.length, "enable rule")} (${sample(gaps.enableRules)})`
 				: "",
 			gaps.displayRules.length
-				? `${gaps.displayRules.length} display rule(s) (${sample(gaps.displayRules)})`
+				? `${plural(gaps.displayRules.length, "display rule")} (${sample(gaps.displayRules)})`
 				: "",
 		].filter(Boolean);
 		return {
@@ -1455,8 +1456,8 @@ async function publishRibbonUnguarded(
 		if (log || blocking.length > 0) {
 			logs.logInfo(
 				"publish",
-				`RibbonDiffXml for ${scopeLabel}: ${result.preservedCount} existing element(s) preserved, ` +
-					`${result.changedCount} element(s) from this session, ${result.elementCount} total.`,
+				`RibbonDiffXml for ${scopeLabel}: ${plural(result.preservedCount, "existing element")} preserved, ` +
+					`${plural(result.changedCount, "element")} from this session, ${result.elementCount} total.`,
 			);
 			for (const c of result.scalingChanges)
 				logs.logWarn("publish", describeScalingChange(c));
@@ -1466,7 +1467,7 @@ async function publishRibbonUnguarded(
 		if (blocking.length > 0) {
 			for (const f of blocking) logs.logError("publish", f.message);
 			throw new Error(
-				`The pre-publish check found ${blocking.length} error(s), so nothing was imported: ` +
+				`The pre-publish check found ${plural(blocking.length, "error")}, so nothing was imported: ` +
 					blocking.map((f) => f.message).join("; "),
 			);
 		}
@@ -1839,7 +1840,7 @@ async function publishAllAsyncUnguarded(
 	const pollIntervalMs = options?.pollIntervalMs ?? 2000;
 	const timeoutMs = options?.timeoutMs ?? 10 * 60 * 1000;
 
-	onProgress?.("Starting asynchronous publish (PublishAllXmlAsync)...");
+	onProgress?.("Publishing all customizations…");
 	logs.logInfo("publish", "Calling PublishAllXmlAsync action.");
 
 	await guard("Publishing");
@@ -1854,7 +1855,7 @@ async function publishAllAsyncUnguarded(
 	}
 
 	logs.logInfo("publish", `PublishAllXmlAsync job id: ${asyncOperationId}`);
-	onProgress?.("Async publish job started. Waiting for completion...");
+	onProgress?.("Publishing all customizations: waiting for the system job…");
 
 	const startedAt = Date.now();
 	let attempt = 0;
@@ -1887,12 +1888,15 @@ async function publishAllAsyncUnguarded(
 					job.friendlymessage || job.message || `statuscode=${job.statuscode}`;
 				throw new Error(`Asynchronous publish failed: ${details}`);
 			}
-			onProgress?.("Asynchronous publish completed successfully.");
-			logs.logInfo("publish", `PublishAllXmlAsync completed in ${attempt} poll(s).`);
+			onProgress?.("Published all customizations.");
+			logs.logInfo(
+				"publish",
+				`PublishAllXmlAsync completed in ${plural(attempt, "status check")}.`,
+			);
 			return { asyncOperationId, statusCode: job.statuscode };
 		}
 
-		onProgress?.(`Waiting for async publish job... (poll ${attempt})`);
+		onProgress?.(`Publishing all customizations: check ${attempt}…`);
 		await new Promise((resolve) => setTimeout(resolve, pollIntervalMs));
 	}
 

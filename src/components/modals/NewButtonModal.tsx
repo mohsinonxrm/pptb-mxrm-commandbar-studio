@@ -47,7 +47,7 @@ export const NewButtonModal: React.FC = () => {
 
 	const styles = useStyles();
 	const openWebResourceBrowser = useUIStore((s) => s.openWebResourceBrowser);
-	const [label, setLabel] = useState("New Button");
+	const [label, setLabel] = useState("New button");
 	const [kind, setKind] = useState<RibbonButton["kind"]>("button");
 	// Smart-button templates (#38): the command's first action.
 	const [template, setTemplate] = useState<ButtonTemplate>("none");
@@ -56,7 +56,7 @@ export const NewButtonModal: React.FC = () => {
 	// Each opening starts afresh: a cancelled dialog's choices don't carry over (#38 review).
 	useEffect(() => {
 		if (!isOpen) return;
-		setLabel("New Button");
+		setLabel("New button");
 		setKind("button");
 		setTemplate("none");
 		setTarget("");

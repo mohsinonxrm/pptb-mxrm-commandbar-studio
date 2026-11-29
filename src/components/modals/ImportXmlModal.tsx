@@ -18,6 +18,7 @@ import { validateRibbonDiffXml, type ValidationError } from "@/services/xmlValid
 import { importRibbonDiffXml, type RibbonDiffImportResult } from "@/services/ribbonDiffImport";
 import { AppDialog } from "@/components/shared/AppDialog";
 import MonacoEditor from "@/components/shared/MonacoEditor";
+import { plural } from "@/utils/plural";
 
 /**
  * Runs the import against the current session (#30). Pure: the store only
@@ -40,7 +41,7 @@ function runRibbonDiffImport(xmlText: string, commit: boolean): RibbonDiffImport
 		languageCode: store.baseLanguageCode,
 	});
 	if (commit && result.changed) {
-		store.applyImport(result, `${result.applied.length} change(s)`);
+		store.applyImport(result, plural(result.applied.length, "change"));
 	}
 	return result;
 }
@@ -154,8 +155,6 @@ function problemsOf(
 	for (const text of result?.notApplied ?? []) problems.push({ severity: "warning", text });
 	return problems;
 }
-
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 export const ImportXmlModal: React.FC = () => {
 	const styles = useStyles();

@@ -36,6 +36,7 @@ import { overrideNote } from "@/services/modernCommands";
 import { ClassicModernOverrideBadge } from "./modern/ClassicModernOverrideBadge";
 import type { RibbonButton, RibbonLocation, RibbonMenuSection, RibbonTab } from "@/types/ribbon";
 import { newButtonBlockedReason } from "@/utils/globalTab";
+import { plural } from "@/utils/plural";
 
 const useStyles = makeStyles({
 	root: {
@@ -263,7 +264,7 @@ export function FlyoutMenuPanel({ tab, location }: FlyoutMenuPanelProps) {
 					{root.kind === "splitButton" ? "Split button menu" : "Flyout menu"}
 				</Badge>
 				<span className={styles.spacer} />
-				<Caption1>{menuItemsOf(root).length} item(s)</Caption1>
+				<Caption1>{plural(menuItemsOf(root).length, "item")}</Caption1>
 			</div>
 			<div className={styles.body}>{renderMenu(root)}</div>
 		</section>
@@ -342,8 +343,8 @@ function MenuSectionView({
 			)}
 			{(section.rawControls?.length ?? 0) > 0 && (
 				<Caption1 className={styles.empty}>
-					{section.rawControls!.length} other control(s) CBS doesn't edit (kept as they
-					are)
+					{plural(section.rawControls!.length, "other control")} CBS doesn't edit, kept
+					unchanged
 				</Caption1>
 			)}
 			{section.rawContent === undefined && (

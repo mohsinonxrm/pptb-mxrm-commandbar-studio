@@ -1,5 +1,6 @@
 import type { Solution } from "@/types/solution";
 import { useRuntimeLogStore } from "@/store/runtimeLogStore";
+import { plural } from "@/utils/plural";
 
 function getDataverseAPI() {
 	return (window as Window & typeof globalThis).dataverseAPI!;
@@ -7,7 +8,7 @@ function getDataverseAPI() {
 
 export async function fetchSolutions(): Promise<Solution[]> {
 	const dataverseAPI = getDataverseAPI();
-	useRuntimeLogStore.getState().logInfo("dataverse", "Loading solutions...");
+	useRuntimeLogStore.getState().logInfo("dataverse", "Loading solutions…");
 
 	// Use raw queryData with $expand so we actually get the publisher record's
 	// uniquename / customizationprefix / friendlyname back, not just the GUID.
@@ -63,7 +64,9 @@ export async function fetchSolutions(): Promise<Solution[]> {
 		};
 	});
 
-	useRuntimeLogStore.getState().logInfo("dataverse", `Loaded ${mapped.length} solution(s).`);
+	useRuntimeLogStore
+		.getState()
+		.logInfo("dataverse", `Loaded ${plural(mapped.length, "solution")}.`);
 	// One-shot diagnostic — list the unmanaged solutions and their publisher
 	// prefixes so the user can see exactly which prefix each solution will
 	// import under before they pick one. Caps at 5 entries to avoid log spam
@@ -95,7 +98,7 @@ export async function fetchSolutionEntityIds(solutionId: string): Promise<string
 	const dataverseAPI = getDataverseAPI();
 	useRuntimeLogStore
 		.getState()
-		.logInfo("dataverse", `Loading solution entity components for ${solutionId}...`);
+		.logInfo("dataverse", `Loading solution entity components for ${solutionId}…`);
 	const query =
 		`solutioncomponents?$select=objectid` +
 		`&$filter=_solutionid_value eq ${solutionId} and componenttype eq 1`;
@@ -104,7 +107,7 @@ export async function fetchSolutionEntityIds(solutionId: string): Promise<string
 	const ids = rows.map((r) => r.objectid).filter(Boolean);
 	useRuntimeLogStore
 		.getState()
-		.logInfo("dataverse", `Solution contains ${ids.length} entity component(s).`);
+		.logInfo("dataverse", `Solution contains ${plural(ids.length, "entity component")}.`);
 	return ids;
 }
 
@@ -125,7 +128,7 @@ export async function fetchSolutionRibbonComponentIds(solutionId: string): Promi
 	const dataverseAPI = getDataverseAPI();
 	useRuntimeLogStore
 		.getState()
-		.logInfo("dataverse", `Loading solution ribbon components for ${solutionId}...`);
+		.logInfo("dataverse", `Loading solution ribbon components for ${solutionId}…`);
 	const query =
 		`solutioncomponents?$select=objectid` +
 		`&$filter=_solutionid_value eq ${solutionId} and componenttype eq 50`;
@@ -134,6 +137,9 @@ export async function fetchSolutionRibbonComponentIds(solutionId: string): Promi
 	const ids = rows.map((r) => r.objectid).filter(Boolean);
 	useRuntimeLogStore
 		.getState()
-		.logInfo("dataverse", `Solution contains ${ids.length} ribbon-customization component(s).`);
+		.logInfo(
+			"dataverse",
+			`Solution contains ${plural(ids.length, "ribbon-customization component")}.`,
+		);
 	return ids;
 }

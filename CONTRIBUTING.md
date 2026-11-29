@@ -83,8 +83,39 @@ To try a build inside PPTB, load the repository folder as a local tool after
   building.
 - **Fluent UI v9 only** (`@fluentui/react-components`), following the PPTB theme in light
   and dark. PR screenshots show both themes.
-- **Wording:** sentence case and "…" for ellipses. The same wording is shared with
-  FetchXML Studio and Dataverse Request Studio.
+- **Wording:** follow the UI wording style below. FetchXML Studio and Dataverse Request Studio
+  share it.
+
+### UI wording style
+
+Every string a user sees follows these rules: labels, menu items, tooltips, titles,
+placeholders, `aria-label`s, messages, empty and progress text, and the runtime log in the
+Console panel. They come from the
+[Fluent 2 content design](https://fluent2.microsoft.design/content-design) guidance and the
+[Microsoft Writing Style Guide](https://learn.microsoft.com/style-guide/) it builds on. FetchXML Studio
+adopted them first, and its
+[CONTRIBUTING](https://github.com/mohsinonxrm/pptb-mxrm-fetchxml-studio/blob/dev/CONTRIBUTING.md#ui-wording-style)
+gives the source of each rule.
+
+`npm run check:wording` ([`.github/scripts/check-wording.mjs`](.github/scripts/check-wording.mjs))
+checks the first three rules, and `npm test` runs it, so a finding fails CI (#310).
+
+| Rule | Use | Not |
+|---|---|---|
+| Sentence case | "Add button", "Main grid". Capitals only for the first word, proper nouns (Dynamics 365, Unified Interface, Command Checker, RibbonDiffXml) and quoted control names | "Add Button", "Home Page Grid" |
+| Ellipsis | The single character "…": on a command that asks for more input ("Browse…"), and at the end of progress text ("Loading solutions…") | "..." |
+| Real plurals | "1 element", "3 elements", via `plural()` in `src/utils/plural.ts` | "element(s)" |
+| Progress | `<Verb>ing <object>…`: "Publishing all customizations…" | "Starting publish...", "in progress" |
+| No exclamation points, no "Please" | "Couldn't copy. Select the XML, then press Ctrl+C." | "Please try again!" |
+| "Select", not "Click" | "Select **Publish**" | "Click Publish" |
+| No full stop on labels | "Copy XML" | "Copy XML." (full stops end sentences in messages and tooltips only) |
+| Nouns | **Entity**, not table (#285): a common noun in sentence case, "Entity" only as a first word | table |
+
+The check's proper-noun list is `PROPER_NOUNS` in `check-wording.mjs`. A justified exception
+goes in `.github/scripts/wording-allowlist.json` as `{ file, text, reason }`: for example a label
+quoted from Unified Interface ("Show As") or a key hint ("Ctrl K"). A test fails when an entry
+no longer matches a string. Out of scope: code comments, `console.*` calls, ribbon ids and XML,
+and record data.
 
 ## Dependencies
 

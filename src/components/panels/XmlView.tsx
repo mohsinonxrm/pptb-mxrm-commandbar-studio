@@ -172,7 +172,7 @@ export const XmlView: React.FC<{ location: RibbonLocation }> = ({ location }) =>
 				? { intent: "success", text: "Copied the XML to the clipboard." }
 				: {
 						intent: "error",
-						text: `Couldn't copy (${r.error}). Click in the XML, press Ctrl+A, then Ctrl+C.`,
+						text: `Couldn't copy (${r.error}). Put the cursor in the XML, press Ctrl+A, then Ctrl+C.`,
 					},
 		);
 	};

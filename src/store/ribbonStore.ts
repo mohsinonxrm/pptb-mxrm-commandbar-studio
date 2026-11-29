@@ -66,6 +66,7 @@ import {
 	openRecordCarriers,
 	openRecordCommandUsers,
 } from "@/utils/openRecordItem";
+import { plural } from "@/utils/plural";
 
 /** A ribbon scope with its own unmanaged layer: the table, or the application ribbon. */
 export type LayerScope = "entity" | "application";
@@ -1485,7 +1486,7 @@ export const useRibbonStore = create<RibbonStore>()(
 						userName: "You",
 						op: "moved",
 						target: src.buttonId,
-						detail: `to ${dst.groupId}, Sequence ${dst.sequence}`,
+						detail: `to ${dst.groupId}, sequence ${dst.sequence}`,
 						icon: "arrow_move",
 						color: "info",
 					},
@@ -1825,7 +1826,7 @@ export const useRibbonStore = create<RibbonStore>()(
 		createButton({ tabId, groupId, location, button }) {
 			if (
 				refusedOnGlobalTab(
-					`add "${button.label ?? "New Button"}" to ${groupId}`,
+					`add "${button.label ?? "New button"}" to ${groupId}`,
 					newButtonBlockedReason(location, tabId, groupId),
 				)
 			)
@@ -1848,7 +1849,7 @@ export const useRibbonStore = create<RibbonStore>()(
 							const newBtn: RibbonButton = {
 								...button,
 								id: button.id ?? `new_${Date.now()}`,
-								label: button.label ?? "New Button",
+								label: button.label ?? "New button",
 								kind: button.kind ?? "button",
 								sequence,
 								templateAlias: button.templateAlias ?? "o1",
@@ -1869,7 +1870,7 @@ export const useRibbonStore = create<RibbonStore>()(
 						userId: "",
 						userName: "You",
 						op: "added",
-						target: button.label ?? "New Button",
+						target: button.label ?? "New button",
 						detail: groupId,
 						icon: "add",
 						color: "success",
@@ -1881,7 +1882,7 @@ export const useRibbonStore = create<RibbonStore>()(
 		createGroup({ tabId, location, group }) {
 			if (
 				refusedOnGlobalTab(
-					`add the group "${group.label ?? "New Group"}" to ${tabId}`,
+					`add the group "${group.label ?? "New group"}" to ${tabId}`,
 					newGroupBlockedReason(location, tabId),
 				)
 			)
@@ -1902,11 +1903,11 @@ export const useRibbonStore = create<RibbonStore>()(
 									group.id ??
 									generateRibbonId(
 										table,
-										`${location}.${group.label ?? "New Group"}`,
+										`${location}.${group.label ?? "New group"}`,
 										"Group",
 										workspaceIds(state, ribbons),
 									),
-								label: group.label ?? "New Group",
+								label: group.label ?? "New group",
 								sequence:
 									group.sequence !== undefined &&
 									!tab.groups.some((g) => g.sequence === group.sequence)
@@ -1923,7 +1924,7 @@ export const useRibbonStore = create<RibbonStore>()(
 						userId: "",
 						userName: "You",
 						op: "added",
-						target: group.label ?? "New Group",
+						target: group.label ?? "New group",
 						detail: tabId,
 						icon: "add",
 						color: "success",
@@ -2131,7 +2132,7 @@ export const useRibbonStore = create<RibbonStore>()(
 							tabDef.id ??
 							generateRibbonId(
 								table,
-								`${location}.${tabDef.label ?? "New Tab"}`,
+								`${location}.${tabDef.label ?? "New tab"}`,
 								"Tab",
 								workspaceIds(state, ribbons),
 							);
@@ -2141,7 +2142,7 @@ export const useRibbonStore = create<RibbonStore>()(
 						const commandId = newTabCommandId({ ...tabDef, id } as RibbonTab);
 						const newTab: RibbonTab = {
 							id,
-							label: tabDef.label ?? "New Tab",
+							label: tabDef.label ?? "New tab",
 							// After the location's last tab, never sharing a sequence (#66 review t4).
 							sequence:
 								tabDef.sequence !== undefined &&
@@ -2165,7 +2166,7 @@ export const useRibbonStore = create<RibbonStore>()(
 						userId: "",
 						userName: "You",
 						op: "added",
-						target: tabDef.label ?? "New Tab",
+						target: tabDef.label ?? "New tab",
 						detail: location,
 						icon: "add",
 						color: "success",
@@ -2318,7 +2319,7 @@ export const useRibbonStore = create<RibbonStore>()(
 						userName: "You",
 						op: "edited",
 						target: `${tabId} display rules`,
-						detail: `${rules.length} rule(s)`,
+						detail: plural(rules.length, "rule"),
 						icon: "eye",
 						color: "info",
 					},

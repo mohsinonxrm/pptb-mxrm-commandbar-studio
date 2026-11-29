@@ -116,6 +116,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### 🔧 Changed
 
+- **UI wording follows the style shared with FetchXML Studio and Dataverse Request Studio (#310).**
+  - **Sentence case:** the display-rule page types ("Main grid", "Sub-grid (standard)", "Sub-grid
+    (associated)"), the defaults for new controls ("New button", "New group", "New tab", "My tab"),
+    "Custom (set by display rules)" under Show on, and the XML view's title, "What publishing
+    imports". The ids of new controls don't change: "New group" still gives `….NewGroup.Group`.
+  - **Real plurals:** "3 elements this publish changed have the imported content", not "element(s)",
+    in the publish dialog, the Console log and Import RibbonDiffXml.
+  - **Ellipsis:** "…" in the Console log. Publishing all customizations reports progress as
+    "Publishing all customizations…".
+
 - **Labels that take the entity's name show as text (#191).** Customer Service writes some labels
   as `$LocLabels(EntityDisplayName):…` ("New {0}" for New Case); CBS showed the reference itself.
   It now shows "New ‹entity name›" in Edit, and the entity's name in Simulate.
@@ -148,6 +158,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the next minor ships (SECURITY.md).
 
 ### 🏗️ Technical
+
+- **Wording check (#310).** `npm run check:wording` reads the UI strings through the TypeScript
+  syntax tree and reports "...", Title Case in short labels, and "word(s)" plurals. It is ported
+  from FetchXML Studio, and `npm test` runs it, so CI fails on a finding. Exceptions go in
+  `.github/scripts/wording-allowlist.json` with a reason. The rules are in CONTRIBUTING's "UI
+  wording style".
 
 - **The Unified Interface preview model (#191, phase B).** A rule evaluator and a bar model that
   Simulate mode will use, checked against what Dynamics 365 did:

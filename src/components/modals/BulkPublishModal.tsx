@@ -67,6 +67,7 @@ import type { PublishFinding } from "@/services/xmlValidator";
 import type { RibbonLocation } from "@/types/ribbon";
 import { ENTITY_LOCATIONS, usePublishPlan } from "@/hooks/usePublishPlan";
 import { copyText } from "@/utils/hostIO";
+import { plural } from "@/utils/plural";
 import { otherDrafts, prepareDraftPublish, type OtherDraft } from "@/services/draftPublish";
 import { deleteDraft } from "@/services/ribbonDraft";
 import { draftKeyFor } from "@/store/draftStore";
@@ -216,8 +217,6 @@ const ScopeErrorList: React.FC<{
 		</ul>
 	);
 };
-
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 /** The application ribbon's scope, as usePublishPlan names it. */
 const APPLICATION_SCOPE = "Application ribbon";
@@ -1101,7 +1100,7 @@ export const BulkPublishModal: React.FC = () => {
 			size={view === "summary" ? "medium" : "large"}
 			title={
 				view === "xml"
-					? "What Publish imports"
+					? "What publishing imports"
 					: view === "log" && importLog
 						? `Import log: ${importLog.scope}`
 						: title
