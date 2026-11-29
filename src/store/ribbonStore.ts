@@ -1017,6 +1017,73 @@ function loadedCommands(state: RibbonStoreState, commandId: string): CommandDefi
 	return state.commands.map((c) => (c.id === commandId ? loaded : c));
 }
 
+/**
+ * The state a load gives (#16, #115): the workspace and its baseline share one copy of what was
+ * loaded (#111, see hasPendingChanges), each with its own lists; nothing is pending. Pure, so a
+ * draft can also be rebuilt over another entity's load without touching the store.
+ */
+export function loadedState(seed: RibbonWorkspaceSeed): RibbonStoreState {
+	// One copy of what was loaded, shared by the workspace and its baseline (#111): see
+	// hasPendingChanges. Each gets its own lists.
+	const ribbons = cloneRibbons(seed.ribbons);
+	const commands: CommandDefinition[] = JSON.parse(JSON.stringify(seed.commands));
+	const displayRules: DisplayRule[] = JSON.parse(JSON.stringify(seed.displayRules));
+	const enableRules: EnableRule[] = JSON.parse(JSON.stringify(seed.enableRules));
+	const locLabels: LocLabel[] = JSON.parse(JSON.stringify(seed.locLabels));
+	return {
+		ribbons,
+		baseline: { ...ribbons },
+		commands,
+		displayRules,
+		enableRules,
+		baselineCommands: [...commands],
+		baselineDisplayRules: [...displayRules],
+		baselineEnableRules: [...enableRules],
+		locLabels,
+		baselineLocLabels: [...locLabels],
+		layers: { ...NO_LAYERS, ...(seed.layers ?? {}) },
+		pendingUnhides: { ...NO_UNHIDES },
+		orphans: { entity: [], application: [], ...(seed.orphans ?? {}) },
+		pendingOrphanDeletes: { ...NO_UNHIDES },
+		baseLanguageCode: seed.baseLanguageCode ?? 1033,
+		baseLanguageUnknown: seed.baseLanguageUnknown ?? false,
+		labelsUnknown: seed.labelsUnknown ?? false,
+		customisedCommandIds: [],
+		uncustomisedCommandIds: { entity: [], application: [] },
+		reloadRequiredCommandIds: [],
+		templates: [...(seed.templates ?? [])],
+		conflicts: [...(seed.conflicts ?? [])],
+		mutationsSincePublish: 0,
+		past: [],
+		future: [],
+	};
+}
+
+/**
+ * What putting `workspace` (a saved draft, #16) on top of `state` changes: the workspace, without
+ * un-hides of hides the layer no longer has (they would publish nothing).
+ */
+export function restoredChange(
+	state: RibbonStoreState,
+	workspace: WorkspaceSnapshot,
+): WorkspaceSnapshot {
+	const stillHidden = (scope: LayerScope) => {
+		const snap = state.layers[scope];
+		return snap
+			? workspace.pendingUnhides[scope].filter((id) =>
+					snap.hides.some((h) => h.location === id),
+				)
+			: workspace.pendingUnhides[scope];
+	};
+	return {
+		...workspace,
+		pendingUnhides: {
+			entity: stillHidden("entity"),
+			application: stillHidden("application"),
+		},
+	};
+}
+
 export const useRibbonStore = create<RibbonStore>()(
 	subscribeWithSelector((set, get) => ({
 		ribbons: cloneRibbons(EMPTY_RIBBONS),
@@ -1082,62 +1149,14 @@ export const useRibbonStore = create<RibbonStore>()(
 		},
 
 		loadWorkspace(seed) {
-			// One copy of what was loaded, shared by the workspace and its baseline (#111): see
-			// hasPendingChanges. Each gets its own lists.
-			const ribbons = cloneRibbons(seed.ribbons);
-			const commands: CommandDefinition[] = JSON.parse(JSON.stringify(seed.commands));
-			const displayRules: DisplayRule[] = JSON.parse(JSON.stringify(seed.displayRules));
-			const enableRules: EnableRule[] = JSON.parse(JSON.stringify(seed.enableRules));
-			const locLabels: LocLabel[] = JSON.parse(JSON.stringify(seed.locLabels));
-			set({
-				ribbons,
-				baseline: { ...ribbons },
-				commands,
-				displayRules,
-				enableRules,
-				baselineCommands: [...commands],
-				baselineDisplayRules: [...displayRules],
-				baselineEnableRules: [...enableRules],
-				locLabels,
-				baselineLocLabels: [...locLabels],
-				layers: { ...NO_LAYERS, ...(seed.layers ?? {}) },
-				pendingUnhides: { ...NO_UNHIDES },
-				orphans: { entity: [], application: [], ...(seed.orphans ?? {}) },
-				pendingOrphanDeletes: { ...NO_UNHIDES },
-				baseLanguageCode: seed.baseLanguageCode ?? 1033,
-				baseLanguageUnknown: seed.baseLanguageUnknown ?? false,
-				labelsUnknown: seed.labelsUnknown ?? false,
-				customisedCommandIds: [],
-				uncustomisedCommandIds: { entity: [], application: [] },
-				reloadRequiredCommandIds: [],
-				templates: [...(seed.templates ?? [])],
-				conflicts: [...(seed.conflicts ?? [])],
-				mutationsSincePublish: 0,
-				past: [],
-				future: [],
-			});
+			set(loadedState(seed));
 			if (openBatch) openBatch = { snapshot: workspaceOf(get()), meta: null };
 		},
 
 		restoreWorkspace(workspace, detail) {
 			const copy: WorkspaceSnapshot = JSON.parse(JSON.stringify(workspace));
 			set((state) => {
-				// An un-hide of a hide the layer no longer has would publish nothing.
-				const stillHidden = (scope: LayerScope) => {
-					const snap = state.layers[scope];
-					return snap
-						? copy.pendingUnhides[scope].filter((id) =>
-								snap.hides.some((h) => h.location === id),
-							)
-						: copy.pendingUnhides[scope];
-				};
-				const change = {
-					...copy,
-					pendingUnhides: {
-						entity: stillHidden("entity"),
-						application: stillHidden("application"),
-					},
-				};
+				const change = restoredChange(state, copy);
 				// Nothing to restore (the server has it all): not a change. Key order doesn't
 				// count, as in hasPendingChanges (#111).
 				if (jsonEqual(workspaceOf({ ...state, ...change }), workspaceOf(state)))

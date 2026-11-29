@@ -464,17 +464,27 @@ export function readDraft(key: DraftKey): RibbonDraft | null {
  * the checks readDraft makes, without decoding the changes.
  */
 export function hasDraft(key: DraftKey): boolean {
+	return draftSavedAt(key) !== null;
+}
+
+/**
+ * When the usable draft saved for `key` was saved, or null when there is none (the publish
+ * dialog's list of other entities' drafts, #115): the checks readDraft makes, without decoding.
+ */
+export function draftSavedAt(key: DraftKey): string | null {
 	try {
 		const raw = localStorage.getItem(draftStorageKey(key));
-		if (!raw) return false;
+		if (!raw) return null;
 		const stored = JSON.parse(raw) as Partial<StoredDraft>;
-		return (
-			stored.format === DRAFT_FORMAT &&
+		return stored.format === DRAFT_FORMAT &&
 			sameDraftKey(stored.key, key) &&
 			typeof stored.data === "string"
-		);
+			? typeof stored.savedAt === "string"
+				? stored.savedAt
+				: ""
+			: null;
 	} catch {
-		return false;
+		return null;
 	}
 }
 

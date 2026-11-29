@@ -67,6 +67,9 @@ import type { PublishFinding } from "@/services/xmlValidator";
 import type { RibbonLocation } from "@/types/ribbon";
 import { ENTITY_LOCATIONS, usePublishPlan } from "@/hooks/usePublishPlan";
 import { copyText } from "@/utils/hostIO";
+import { otherDrafts, prepareDraftPublish, type OtherDraft } from "@/services/draftPublish";
+import { deleteDraft } from "@/services/ribbonDraft";
+import { draftKeyFor } from "@/store/draftStore";
 import { TargetScope } from "@/components/shared/TargetScope";
 
 const useStyles = makeStyles({
@@ -216,6 +219,17 @@ const ScopeErrorList: React.FC<{
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
+/** The application ribbon's scope, as usePublishPlan names it. */
+const APPLICATION_SCOPE = "Application ribbon";
+
+/** When a draft was saved, in the user's words ("" when unknown). */
+const savedWhen = (iso: string) => {
+	const date = iso ? new Date(iso) : null;
+	return date && !Number.isNaN(date.getTime())
+		? `saved ${date.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}`
+		: "";
+};
+
 /** How long the pre-publish check may hold Publish back (#35). */
 const PRECHECK_TIMEOUT_MS = 30_000;
 /** How long the schema check (#126) may run. It never holds Publish back. */
@@ -224,11 +238,12 @@ const SCHEMA_CHECK_TIMEOUT_MS = 60_000;
 type CheckedXml = { scope: string; xml: string; entity: boolean; changedKeys: string[] };
 
 /**
- * Publishes the table being edited (all of its ribbon locations in one
- * import) and, when it changed and the solution allows it, the application
- * ribbon. Only the table loaded in CBS can be published: CBS holds no edits
- * for other tables, and publishing them would only publish whatever someone
- * else left unpublished.
+ * Publishes the entity being edited (all of its ribbon locations in one
+ * import), the drafts of other entities ticked under "Other entities with
+ * unpublished changes" (#115, one import each, after it), and, when it changed
+ * and the solution allows it, the application ribbon. An entity without a draft
+ * isn't offered: CBS holds no edits for it, and publishing it would only
+ * publish whatever someone else left unpublished.
  *
  * The dialog (#188) says what will publish first, one row per change; when
  * publishing is blocked, why, above them. Everything else is folded away.
@@ -255,6 +270,23 @@ export const BulkPublishModal: React.FC = () => {
 	const connectionUrl = useSessionStore((s) => s.connectionUrl);
 	const publisherPrefix = useSessionStore((s) => s.publisherPrefix);
 	const solutionRibbonComponentIds = useSessionStore((s) => s.solutionRibbonComponentIds);
+	const entities = useSessionStore((s) => s.entities);
+	// Other entities' drafts in this solution (#115), read when the dialog opens and after a run.
+	const [draftsRead, setDraftsRead] = useState(0);
+	const drafts = React.useMemo(
+		() =>
+			bulkPublishOpen && activeSolution
+				? otherDrafts(entities, activeEntity?.logicalName, draftKeyFor)
+				: [],
+		// draftsRead: a run deletes the drafts it published.
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+		[bulkPublishOpen, activeSolution, entities, activeEntity?.logicalName, draftsRead],
+	);
+	// The ticked ones, by logical name: published after the loaded entity.
+	const [draftNames, setDraftNames] = useState<string[]>([]);
+	const selectedDrafts = drafts.filter((d) => draftNames.includes(d.entity.logicalName));
+	// How many other entities the last run published, for "Published …" afterwards.
+	const [runDraftCount, setRunDraftCount] = useState(0);
 	const {
 		entityPlan,
 		appPlan,
@@ -334,7 +366,11 @@ export const BulkPublishModal: React.FC = () => {
 
 	// Typed on a Production connection (#121): the table's logical name, or "application ribbon".
 	const confirmWord =
-		activeEntity && entityPlan?.hasChanges ? activeEntity.logicalName : "application ribbon";
+		activeEntity && entityPlan?.hasChanges
+			? activeEntity.logicalName
+			: !includeApplicationRibbon && selectedDrafts.length > 0
+				? selectedDrafts[0].entity.logicalName
+				: "application ribbon";
 
 	// Pre-publish check (#35): validates the RibbonDiffXml each scope would
 	// import (existing layer + changes). It runs once the plan has nothing
@@ -561,13 +597,15 @@ export const BulkPublishModal: React.FC = () => {
 			if (
 				!activeSolution ||
 				unsupported.length > 0 ||
-				scopes.length === 0 ||
+				(scopes.length === 0 && selectedDrafts.length === 0) ||
 				checkBlocks ||
 				!targetConfirmed ||
 				baseLanguageUnknown ||
 				publishAllBlocked
 			)
 				return;
+			// The drafts ticked when Publish was clicked.
+			const draftRun: OtherDraft[] = selectedDrafts;
 			setPublishing(true);
 			// One guard for the whole run (#120): every scope writes to the connection
 			// the run started on. After a switch, nothing more is published or stored.
@@ -599,9 +637,17 @@ export const BulkPublishModal: React.FC = () => {
 			setProgressMessage("");
 			setErrorMessages([]);
 			setVerifications([]);
-			setRunScopes(scopes);
+			// The loaded entity, then the other entities' drafts, then the application ribbon:
+			// a draft's check compares the application ribbon as loaded with the one it was saved on.
+			const runList = [
+				...scopes.filter((s) => s !== APPLICATION_SCOPE),
+				...draftRun.map((d) => d.entity.logicalName),
+				...scopes.filter((s) => s === APPLICATION_SCOPE),
+			];
+			setRunScopes(runList);
 			setRunCount(changes.length);
-			setStatusMap(Object.fromEntries(scopes.map((s) => [s, "pending" as PublishStatus])));
+			setRunDraftCount(0);
+			setStatusMap(Object.fromEntries(runList.map((s) => [s, "pending" as PublishStatus])));
 			setImportLog(null);
 			setView("summary");
 			setCancellable(true);
@@ -719,6 +765,96 @@ export const BulkPublishModal: React.FC = () => {
 				published.push(...ENTITY_LOCATIONS); // nothing changed there
 			}
 
+			// Other entities' drafts (#115): each loaded afresh with its draft on top and
+			// published on its own, as if opened, restored and published. A published one's
+			// draft is deleted; one that fails keeps it, to open and publish later.
+			let draftsPublished = 0;
+			const notAfterSwitch = (scope: string) => {
+				hadError = true;
+				errors.push({
+					scope,
+					message: "Not published: the tool's connection changed during the publish.",
+				});
+				setStatusMap((prev) => ({ ...prev, [scope]: "error" }));
+			};
+			for (const draft of draftRun) {
+				const scope = draft.entity.logicalName;
+				if (switched()) {
+					notAfterSwitch(scope);
+					continue;
+				}
+				if (signal.aborted) {
+					skipCancelled(scope);
+					continue;
+				}
+				setStatusMap((prev) => ({ ...prev, [scope]: "publishing" }));
+				try {
+					progress(`Loading ${draft.entity.displayName || scope} and its draft…`);
+					const { state, plan } = await prepareDraftPublish(draft, connectionUrl);
+					if (switched()) {
+						notAfterSwitch(scope);
+						continue;
+					}
+					if (plan.hasChanges) {
+						const result = await publishRibbon(
+							{
+								...common,
+								commands: state.commands,
+								enableRules: state.enableRules,
+								displayRules: state.displayRules,
+								locLabels: state.locLabels,
+								baselineCommands: state.baselineCommands,
+								baselineEnableRules: state.baselineEnableRules,
+								baselineDisplayRules: state.baselineDisplayRules,
+								languageCode: state.baseLanguageCode,
+								guard,
+								entity: {
+									logicalName: scope,
+									schemaName: draft.entity.schemaName,
+									displayName: draft.entity.displayName,
+								},
+								locations: ENTITY_LOCATIONS.map((l) => ({
+									current: state.ribbons[l],
+									baseline: state.baseline[l],
+								})),
+								plan,
+							},
+							progress,
+						);
+						rememberPublish(connectionUrl, scope, result.changedKeys);
+						const v = result.verification;
+						if (v) verified.push({ scope, result: v });
+						// The layer lacks or differs from what was imported: the draft is the only
+						// copy of these edits (the entity isn't on the canvas), so it stays (#115 review).
+						if (v && (v.missing.length > 0 || v.differing.length > 0)) {
+							logs.logWarn(
+								"publish",
+								`${scope}: the published layer doesn't match what was imported, so its draft is kept. Open the entity to check it.`,
+							);
+						} else {
+							// The draft key holds its org: the right draft also after a switch mid-import.
+							deleteDraft(draft.key);
+						}
+						draftsPublished++;
+					} else {
+						// The draft is as loaded (prepareDraftPublish refuses one that still differs).
+						logs.logInfo(
+							"publish",
+							`${scope}: its draft holds nothing the server doesn't have; the draft is removed.`,
+						);
+						deleteDraft(draft.key);
+					}
+					setStatusMap((prev) => ({ ...prev, [scope]: "success" }));
+				} catch (err) {
+					failScope(scope, err, `Ribbon publish (${scope})`);
+				}
+			}
+			setRunDraftCount(draftsPublished);
+			if (draftRun.length > 0) {
+				setDraftNames([]);
+				setDraftsRead((n) => n + 1);
+			}
+
 			if (includeApplicationRibbon && !switched() && signal.aborted) {
 				skipCancelled("Application ribbon");
 			} else if (includeApplicationRibbon && !switched()) {
@@ -820,6 +956,8 @@ export const BulkPublishModal: React.FC = () => {
 		setTarget({ confirmed: false });
 		setPublishStrategy("targeted");
 		setPublishAllConfirmed(false);
+		setDraftNames([]);
+		setRunDraftCount(0);
 		// Logged with the publish it was written for, not again with the next one.
 		setPublishComment("");
 		// A new target block next time: the dialog's content can stay mounted after
@@ -871,7 +1009,7 @@ export const BulkPublishModal: React.FC = () => {
 							title: `The check found ${plural(checkErrors.length, "problem")}`,
 							text: `In what this publish would import. Fix ${checkErrors.length === 1 ? "it" : "them"}, then open Publish again; Problems below lists ${checkErrors.length === 1 ? "it" : "them"}.`,
 						}
-					: scopes.length === 0
+					: scopes.length === 0 && selectedDrafts.length === 0
 						? appRibbonPending
 							? {
 									intent: "warning",
@@ -889,7 +1027,10 @@ export const BulkPublishModal: React.FC = () => {
 							: {
 									intent: "info",
 									title: "Nothing to publish",
-									text: "Every change on this entity is already published.",
+									text:
+										drafts.length > 0
+											? "Every change on this entity is already published. To publish another entity's draft, tick it below."
+											: "Every change on this entity is already published.",
 								}
 						: publishAllBlocked
 							? {
@@ -917,14 +1058,37 @@ export const BulkPublishModal: React.FC = () => {
 			? `Publish ${tableName} and the application ribbon`
 			: !publishesTable && includeApplicationRibbon
 				? "Publish the application ribbon"
-				: tableName
-					? `Publish ${tableName}`
-					: "Publish";
+				: !publishesTable && selectedDrafts.length > 0
+					? "Publish other entities' drafts"
+					: tableName
+						? `Publish ${tableName}`
+						: "Publish";
+	// "Publish 3 changes and 2 entities' drafts": a draft's changes are counted when it is loaded.
+	const draftsLabel = plural(selectedDrafts.length, "entity's draft", "entities' drafts");
 	const publishLabel = publishing
 		? "Publishing…"
-		: changes.length > 0
-			? `Publish ${plural(changes.length, "change")}`
-			: "Publish";
+		: changes.length > 0 && selectedDrafts.length > 0
+			? `Publish ${plural(changes.length, "change")} and ${draftsLabel}`
+			: changes.length > 0
+				? `Publish ${plural(changes.length, "change")}`
+				: selectedDrafts.length > 0
+					? `Publish ${draftsLabel}`
+					: "Publish";
+	const publishedTitle = (() => {
+		const to =
+			tableName && runScopes.includes(activeEntity?.logicalName ?? "")
+				? ` to ${tableName}`
+				: "";
+		const others = plural(runDraftCount, "other entity's draft", "other entities' drafts");
+		if (runCount > 0 && runDraftCount > 0)
+			return `Published ${plural(runCount, "change")}${to}, and ${others}`;
+		if (runDraftCount > 0)
+			return `Published ${plural(runDraftCount, "entity's draft", "entities' drafts")}`;
+		// Only drafts that matched the server: nothing was imported (their drafts are removed).
+		if (runCount === 0 && runScopes.length > 0 && !runScopes.includes(APPLICATION_SCOPE))
+			return "Nothing left to publish: the server already has these drafts";
+		return `Published ${plural(runCount, "change")}${to}`;
+	})();
 	const editing = !publishing && !done;
 	const failedScopes = errorMessages.filter((e) => !e.cancelled);
 	const cancelledScopes = errorMessages.filter((e) => e.cancelled);
@@ -986,7 +1150,7 @@ export const BulkPublishModal: React.FC = () => {
 							disabled={
 								publishing ||
 								!activeSolution ||
-								scopes.length === 0 ||
+								(scopes.length === 0 && selectedDrafts.length === 0) ||
 								unsupported.length > 0 ||
 								checkBlocks ||
 								!targetConfirmed ||
@@ -1128,6 +1292,42 @@ export const BulkPublishModal: React.FC = () => {
 						</div>
 					)}
 
+					{editing && drafts.length > 0 && (
+						<div className={styles.options}>
+							<Text weight="semibold">Other entities with unpublished changes</Text>
+							<Text>
+								Drafts you kept in this solution. Ticked ones are published one at a
+								time{publishesTable ? ", after this entity" : ""}, as if you opened
+								each one and published it.
+							</Text>
+							<div role="group" aria-label="Other entities with unpublished changes">
+								{drafts.map((d) => {
+									const name = d.entity.logicalName;
+									const when = savedWhen(d.savedAt);
+									return (
+										<Checkbox
+											key={name}
+											checked={draftNames.includes(name)}
+											onChange={(_, data) =>
+												setDraftNames((names) =>
+													data.checked
+														? [...names.filter((n) => n !== name), name]
+														: names.filter((n) => n !== name),
+												)
+											}
+											label={
+												<>
+													<strong>{d.entity.displayName || name}</strong>{" "}
+													({name}){when ? `, ${when}` : ""}
+												</>
+											}
+										/>
+									);
+								})}
+							</div>
+						</div>
+					)}
+
 					{editing && canCheck && checkState === "running" && (
 						<Spinner
 							size="tiny"
@@ -1232,7 +1432,10 @@ export const BulkPublishModal: React.FC = () => {
 									Good to know ·{" "}
 									{warnings.length +
 										1 +
-										(appRibbonPending && scopes.length > 0 ? 1 : 0) +
+										(appRibbonPending &&
+										(scopes.length > 0 || selectedDrafts.length > 0)
+											? 1
+											: 0) +
 										(schemaNote ? 1 : 0)}
 								</AccordionHeader>
 								<AccordionPanel>
@@ -1245,16 +1448,19 @@ export const BulkPublishModal: React.FC = () => {
 											ribbon is imported twice so Unified Interface picks up
 											the change.
 										</li>
-										{appRibbonPending && scopes.length > 0 && (
-											<li>
-												Your application ribbon changes stay pending: this
-												solution doesn&apos;t include the Application
-												Ribbons component. In make.powerapps.com open the
-												solution, choose{" "}
-												<strong>Add existing → Application Ribbons</strong>,
-												then reload here.
-											</li>
-										)}
+										{appRibbonPending &&
+											(scopes.length > 0 || selectedDrafts.length > 0) && (
+												<li>
+													Your application ribbon changes stay pending:
+													this solution doesn&apos;t include the
+													Application Ribbons component. In
+													make.powerapps.com open the solution, choose{" "}
+													<strong>
+														Add existing → Application Ribbons
+													</strong>
+													, then reload here.
+												</li>
+											)}
 										{warnings.map((w) => (
 											<li key={w}>{w}</li>
 										))}
@@ -1382,13 +1588,7 @@ export const BulkPublishModal: React.FC = () => {
 					{done && (
 						<MessageBar intent="success" layout="multiline">
 							<MessageBarBody>
-								<MessageBarTitle>
-									Published {plural(runCount, "change")}
-									{tableName &&
-									runScopes.includes(activeEntity?.logicalName ?? "")
-										? ` to ${tableName}`
-										: ""}
-								</MessageBarTitle>
+								<MessageBarTitle>{publishedTitle}</MessageBarTitle>
 								Unified Interface can take up to about 25 minutes to show it. To see
 								it sooner, run <strong>Regenerate ribbon metadata</strong> in
 								Command Checker, or hard-refresh the page (Ctrl+F5).
