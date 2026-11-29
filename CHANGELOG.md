@@ -22,6 +22,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### ✨ Added
 
+- **Publish several entities at once (#115).** The publish dialog lists the other entities of the
+  solution whose changes you kept as a draft. Tick them to publish them with this one, for example
+  the same "Send to ERP" button on account, contact and opportunity. Each ticked entity is loaded
+  afresh with its draft on top and published after this one, one at a time, with the same check,
+  verification and per-entity result as if you opened it and published it; its draft is then
+  deleted. A draft CBS can't publish this way keeps its draft and says why, to open and publish
+  it there: its ribbon changed on the server since it was saved, it changes the application
+  ribbon too, or it has a change that can't be published yet. With nothing to publish on the
+  entity you're editing, **Publish** still opens when another entity has a draft.
+
 - **Edit Microsoft's flyouts and split buttons (#112).** An out-of-the-box flyout or split button
   with a static menu, such as Email a Link or Import from Excel, can now be overridden: change its
   label, icon or command, and reorder its items. The override is written with the whole menu as
