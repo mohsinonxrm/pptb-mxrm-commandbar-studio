@@ -55,6 +55,12 @@ export interface RibbonButton {
 	managed: boolean;
 	/** Provenance from solution layers; undefined until resolved. */
 	origin?: RibbonOrigin;
+	/**
+	 * Your layer overrides this control that isn't yours (a CustomAction at its id), or Create
+	 * override was chosen this session (#112). Its origin stays as loaded, apart from Create
+	 * override, which marks it yours so it can be edited.
+	 */
+	overridden?: boolean;
 	/** Owning solution friendly name (for managed/unmanaged buttons). */
 	solutionName?: string;
 	/** Owning publisher name (for managed buttons — e.g. "Microsoft Dynamics 365"). */

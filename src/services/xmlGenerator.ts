@@ -31,7 +31,7 @@ import {
 	unfillParameter,
 } from "@/utils/displayLabel";
 import { freeMaxSizeSequence, maxSizeBand } from "@/services/scalingSequence";
-import { menuItemsOf } from "@/utils/ribbonMenu";
+import { isDynamicMenuValue, isMenuKind, menuItemsOf } from "@/utils/ribbonMenu";
 import {
 	CONTROL_TAG_BY_KIND,
 	controlCommandIds,
@@ -137,6 +137,8 @@ export function indexButtons(def: RibbonDefinition): Map<string, IndexedButton> 
 export interface ButtonChange {
 	entry: IndexedButton;
 	change: "hide" | "new" | "override";
+	/** An override that writes the control's whole `<Menu>` (#112, `frozenMenuKeys`). */
+	withMenu?: boolean;
 }
 
 /**
@@ -153,9 +155,15 @@ export function classifyButtons(
 ): ButtonChange[] {
 	const base = indexButtons(baseline);
 	const cur = indexButtons(current);
+	const frozen = frozenMenuKeys(base, cur);
 	const insideNewMenu = (entry: IndexedButton) => {
 		for (let p = entry.menu?.parentKey; p; p = cur.get(p)?.menu?.parentKey)
 			if (!base.has(p)) return true;
+		return false;
+	};
+	const insideFrozenMenu = (entry: IndexedButton) => {
+		for (let p = entry.menu?.parentKey; p; p = cur.get(p)?.menu?.parentKey)
+			if (frozen.has(p)) return true;
 		return false;
 	};
 	const out: ButtonChange[] = [];
@@ -166,14 +174,99 @@ export function classifyButtons(
 			if (button.hidden) out.push({ entry, change: "hide" });
 			continue;
 		}
+		// Written inside its menu's override (#112): only a hide is its own.
+		if (insideFrozenMenu(entry)) {
+			if (button.hidden && !baseButton?.hidden) out.push({ entry, change: "hide" });
+			continue;
+		}
 		if (!baseButton) {
 			// An out-of-the-box / managed control isn't yours to write: only hide it.
 			if (!(button.hidden && (button.oob || button.managed)))
 				out.push({ entry, change: "new" });
 			if (button.hidden) out.push({ entry, change: "hide" });
 		} else if (button.hidden && !baseButton.hidden) out.push({ entry, change: "hide" });
+		else if (frozen.has(key)) out.push({ entry, change: "override", withMenu: true });
 		else if (hasOobOverrideChanges(baseButton, button)) out.push({ entry, change: "override" });
 	}
+	return out;
+}
+
+/**
+ * Whether an override of this control writes its whole `<Menu>` (#112): a flyout or split button
+ * with a static menu that isn't yours, or that your layer already overrides. Unified Interface
+ * draws the override's control in its place, menu included (CRM279420, 2026-10-28), and ignores
+ * items added to that menu with `_children` once an override exists (2026-11-28). So the override
+ * carries the menu with your edits and new items; it then stays a frozen copy, and later changes
+ * Microsoft or another solution makes to the menu don't show. Your own flyouts keep their menu
+ * without it (the layer merges), and a dynamic menu (`PopulateDynamically`) has no items to write.
+ */
+export function overrideCarriesMenu(button: RibbonButton): boolean {
+	return (button.overridden === true || button.origin !== "unmanaged") && hasStaticMenu(button);
+}
+
+/** A flyout or split button with a loaded, static menu. */
+function hasStaticMenu(button: RibbonButton): boolean {
+	return (
+		isMenuKind(button.kind) &&
+		!isReadOnlyControlKind(button.kind) &&
+		!!button.menu &&
+		!isDynamicMenuValue(button.source?.attributes["PopulateDynamically"])
+	);
+}
+
+/**
+ * The menu controls this session writes whole, by `indexButtons` key (#112). Their items are
+ * written inside the override:
+ * - a control that isn't yours, edited itself (label, icon, command…);
+ * - one with a Microsoft item moved within its menu, which only an override can publish;
+ * - one your layer already overrides, with anything in its menu changed (an item added, edited,
+ *   moved, hidden or removed): that override is what Unified Interface draws, so it's rewritten.
+ */
+export function frozenMenuKeys(
+	base: Map<string, IndexedButton>,
+	cur: Map<string, IndexedButton>,
+): Set<string> {
+	const out = new Set<string>();
+	// Decided by the loaded control: Create override marks the current one as yours.
+	const writable = (key: string) => {
+		const b = base.get(key)?.button;
+		const c = cur.get(key)?.button;
+		return !!b && !!c && !c.hidden && overrideCarriesMenu(b) && hasStaticMenu(c);
+	};
+	const overriddenInLayer = (key: string) =>
+		base.get(key)?.button.overridden === true && writable(key);
+	for (const [key, entry] of cur) {
+		const b = base.get(key)?.button;
+		if (b && writable(key) && hasOobOverrideChanges(b, entry.button)) out.add(key);
+	}
+	for (const [key, entry] of cur) {
+		const b = base.get(key);
+		if (!b?.menu || !entry.menu || b.button.origin === "unmanaged") continue;
+		if (entry.menu.parentKey !== b.menu.parentKey) continue;
+		const moved =
+			entry.menu.controlsId !== b.menu.controlsId ||
+			entry.button.sequence !== b.button.sequence;
+		if (moved && writable(entry.menu.parentKey)) out.add(entry.menu.parentKey);
+	}
+	// Any change inside a menu the layer already overrides: every overridden menu around it.
+	const freezeAround = (menu: MenuPlacement | undefined, index: Map<string, IndexedButton>) => {
+		for (let p = menu?.parentKey; p; p = index.get(p)?.menu?.parentKey)
+			if (overriddenInLayer(p)) out.add(p);
+	};
+	for (const [key, entry] of cur) {
+		if (!entry.menu) continue;
+		const b = base.get(key);
+		const changed =
+			!b ||
+			hasOobOverrideChanges(b.button, entry.button) ||
+			b.button.hidden !== entry.button.hidden ||
+			b.menu?.parentKey !== entry.menu.parentKey ||
+			b.menu?.controlsId !== entry.menu.controlsId ||
+			b.button.sequence !== entry.button.sequence;
+		if (changed) freezeAround(entry.menu, cur);
+	}
+	for (const [key, entry] of base)
+		if (entry.menu && !cur.has(key)) freezeAround(entry.menu, base);
 	return out;
 }
 
@@ -410,7 +503,7 @@ export function generateRibbonDiffXml(input: GeneratorInput): string {
 	groupCustomActions.push(...newGroupMaxSizes);
 
 	// 3. Buttons, and the items of flyout / split button menus (#27).
-	for (const { entry, change } of classifyButtons(current, baseline)) {
+	for (const { entry, change, withMenu } of classifyButtons(current, baseline)) {
 		const { button, groupId, menu } = entry;
 		if (inNewContainer.has(button)) continue; // written inside its new tab / group (#58, #59)
 		if (change === "hide") {
@@ -430,10 +523,14 @@ export function generateRibbonDiffXml(input: GeneratorInput): string {
 			// Present in the loaded ribbon AND modified (icon / label / tooltip /
 			// command etc.) → emit an override CustomAction (Location = the
 			// button's id). Works for an existing custom button or an OOB one
-			// alike. The override carries no <Menu>: menu items are published one
-			// by one, and the merge keeps the menu of a control your layer adds.
-			customActions.push(generateOobOverrideCustomAction(button, locLabels, sink, lang));
-			emittedButtons.push(button);
+			// alike. Your own flyout's override carries no <Menu>: its items are
+			// published one by one, and the merge keeps its menu. A flyout or split
+			// button that isn't yours carries its whole menu, with your edits (#112).
+			const whole = withMenu === true;
+			customActions.push(
+				generateOobOverrideCustomAction(button, locLabels, sink, lang, whole),
+			);
+			emittedButtons.push(button, ...(whole ? menuItemsOf(button) : []));
 		}
 		// Unchanged vs. baseline → no diff emitted (correct; it's already live
 		// and additive import leaves it untouched).
@@ -835,6 +932,8 @@ function generateOobOverrideCustomAction(
 	storeLocLabels: LocLabel[],
 	sink: (label: LocLabel) => void,
 	lang = 1033,
+	/** Write the control's whole `<Menu>` (#112, `overrideCarriesMenu`). */
+	withMenu = false,
 ): string {
 	// Override: Location = existing button ID (MS-documented pattern for
 	// "change the definition of an existing item").
@@ -842,7 +941,7 @@ function generateOobOverrideCustomAction(
     Location="${escapeXml(button.id)}"
     Sequence="${button.sequence}">
     <CommandUIDefinition>
-      ${generateButtonElement(button, storeLocLabels, sink, lang)}
+      ${generateButtonElement(button, storeLocLabels, sink, lang, withMenu)}
     </CommandUIDefinition>
   </CustomAction>`;
 }

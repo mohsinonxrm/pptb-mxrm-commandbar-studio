@@ -22,6 +22,7 @@ import {
 	foldIntoOwnContainers,
 	hideActionsOf,
 	ownControlIds,
+	overriddenControlIds,
 	type RibbonDiffParts,
 } from "@/services/ribbonDiffMerge";
 import { findLayerOrphans, resolveEntityToken, type LayerOrphan } from "@/services/layerOrphans";
@@ -619,7 +620,8 @@ export async function fetchRibbonWorkspace(
 				`Loaded tab(s) ${tabs.join(", ")} from the entity's unmanaged layer.`,
 			);
 		const own = ownControlIds(entityLayer);
-		for (const def of Object.values(entity.ribbons)) applyLayerOwnership(def, own);
+		const overridden = overriddenControlIds(entityLayer);
+		for (const def of Object.values(entity.ribbons)) applyLayerOwnership(def, own, overridden);
 		logReconciled(
 			"RetrieveEntityRibbon",
 			reconcileWithLayer(Object.values(entity.ribbons), entity, entityLayer, [
@@ -629,7 +631,11 @@ export async function fetchRibbonWorkspace(
 	}
 	if (appLayer) {
 		addLayerTabs({ Application: application.ribbon }, appLayer, null, appLabels);
-		applyLayerOwnership(application.ribbon, ownControlIds(appLayer));
+		applyLayerOwnership(
+			application.ribbon,
+			ownControlIds(appLayer),
+			overriddenControlIds(appLayer),
+		);
 		logReconciled(
 			"RetrieveApplicationRibbon",
 			reconcileWithLayer([application.ribbon], application, appLayer),

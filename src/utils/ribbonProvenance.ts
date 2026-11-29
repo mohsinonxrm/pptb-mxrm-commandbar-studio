@@ -56,12 +56,44 @@ export function heuristicOrigin(id: string, inCustomAction: boolean): RibbonOrig
  * merged ribbon contains no CustomActions), so first-party / ISV controls with
  * their own prefixes were treated as yours and could be "deleted" (#11 review N4).
  */
-export function applyLayerOwnership(def: RibbonDefinition, ownIds: Set<string>): void {
+export function applyLayerOwnership(
+	def: RibbonDefinition,
+	ownIds: Set<string>,
+	/** Controls your layer overrides (#112, `overriddenControlIds`). */
+	overriddenIds: Set<string> = new Set(),
+): void {
 	for (const tab of def.tabs)
 		for (const group of tab.groups)
 			for (const button of groupControls(group)) {
 				if (ownIds.has(button.id)) applyButtonOrigin(button, { origin: "unmanaged" });
 				else if (button.origin === "unmanaged")
+					applyButtonOrigin(button, { origin: "managed" });
+				if (overriddenIds.has(button.id) && !ownIds.has(button.id))
+					button.overridden = true;
+			}
+}
+
+/**
+ * After a publish, what the published layer owns and overrides (#112). The current state becomes
+ * the baseline without a reload, so a control your layer now overrides is marked `overridden`,
+ * and an item of yours whose `_children` CustomAction was folded into its menu's override is no
+ * longer yours on its own: it's written with that override from now on.
+ */
+export function refreshLayerOwnership(
+	def: RibbonDefinition,
+	ownIds: Set<string>,
+	overriddenIds: Set<string>,
+): void {
+	for (const tab of def.tabs)
+		for (const group of tab.groups)
+			for (const button of groupControls(group)) {
+				if (overriddenIds.has(button.id) && !ownIds.has(button.id))
+					button.overridden = true;
+				else if (
+					button.origin === "unmanaged" &&
+					!button.overridden &&
+					!ownIds.has(button.id)
+				)
 					applyButtonOrigin(button, { origin: "managed" });
 			}
 }

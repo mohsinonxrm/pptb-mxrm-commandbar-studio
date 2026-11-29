@@ -25,6 +25,7 @@ import {
 	applyPublishedLayer,
 	ownContainerIds as ownContainerIdsOf,
 	ownControlIds,
+	overriddenControlIds,
 	type RibbonDiffParts,
 } from "@/services/ribbonDiffMerge";
 import type { LayerOrphan } from "@/services/layerOrphans";
@@ -47,7 +48,12 @@ import { buttonLabelId, buttonTooltipBodyId, buttonTooltipTitleId } from "@/util
 import { isPlatformText, resolveDisplayLabel } from "@/utils/displayLabel";
 import { isReadOnlyControlKind, renameCommandInXml } from "@/utils/controlKinds";
 import { useRuntimeLogStore } from "@/store/runtimeLogStore";
-import { canDeleteControl, canDeleteGroup, canDeleteTab } from "@/utils/ribbonProvenance";
+import {
+	canDeleteControl,
+	canDeleteGroup,
+	canDeleteTab,
+	refreshLayerOwnership,
+} from "@/utils/ribbonProvenance";
 import { onSolutionSwitch, useSessionStore } from "@/store/sessionStore";
 import { useSelectionStore } from "@/store/selectionStore";
 import { newButtonBlockedReason, newGroupBlockedReason } from "@/utils/globalTab";
@@ -2366,6 +2372,7 @@ export const useRibbonStore = create<RibbonStore>()(
 							btn.custom = true;
 							btn.managed = false;
 							btn.origin = "unmanaged";
+							btn.overridden = true;
 						}
 					},
 					{
@@ -2900,6 +2907,11 @@ export const useRibbonStore = create<RibbonStore>()(
 						if (current[loc] === state.ribbons[loc])
 							current[loc] = JSON.parse(JSON.stringify(current[loc]));
 						applyPublishedLayer(current[loc], parts);
+						refreshLayerOwnership(
+							current[loc],
+							ownControlIds(parts),
+							overriddenControlIds(parts),
+						);
 					}
 					// The layer's labels as published are both current and baseline.
 					const fromLayer = locLabelsFromParts(parts);
