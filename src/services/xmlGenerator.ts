@@ -204,6 +204,38 @@ export function overrideCarriesMenu(button: RibbonButton): boolean {
 	return (button.overridden === true || button.origin !== "unmanaged") && hasStaticMenu(button);
 }
 
+/** A menu's sections as the publish compares them: added, removed, renamed or reordered (#326). */
+export function menuSectionShape(button: RibbonButton) {
+	return (button.menu?.sections ?? []).map((s) => ({
+		id: s.id,
+		title: s.title ?? "",
+		sequence: s.sequence,
+		displayMode: s.displayMode ?? "",
+		controlsId: s.controlsId,
+	}));
+}
+
+/**
+ * Whether a loaded menu's sections can change (#326): only where the publish writes the whole
+ * menu. A flyout or split button that isn't yours, or that your layer overrides, is written as an
+ * override with its menu (#112). Your own is written whole with its items inline, so every item
+ * in it must be yours: another solution's item would be copied into your customizations.
+ * `loadedItem` finds a menu item as loaded (undefined for one added this session).
+ */
+export function menuSectionsWritable(
+	loaded: RibbonButton,
+	current: RibbonButton,
+	loadedItem: (id: string) => RibbonButton | undefined,
+): boolean {
+	if (current.hidden || !hasStaticMenu(loaded) || !hasStaticMenu(current)) return false;
+	if (overrideCarriesMenu(loaded)) return true;
+	return [...menuItemsOf(loaded), ...menuItemsOf(current)].every((item) => {
+		const was = loadedItem(item.id);
+		// An override of another solution's item isn't yours: it would be copied in (review).
+		return !was || (was.origin === "unmanaged" && !was.overridden);
+	});
+}
+
 /** A flyout or split button with a loaded, static menu. */
 function hasStaticMenu(button: RibbonButton): boolean {
 	return (
@@ -267,6 +299,17 @@ export function frozenMenuKeys(
 	}
 	for (const [key, entry] of base)
 		if (entry.menu && !cur.has(key)) freezeAround(entry.menu, base);
+	// Sections added, removed, renamed or reordered (#326): only a whole menu carries them.
+	const loadedById = new Map<string, RibbonButton>();
+	for (const entry of base.values())
+		if (!loadedById.has(entry.button.id)) loadedById.set(entry.button.id, entry.button);
+	for (const [key, entry] of cur) {
+		const b = base.get(key)?.button;
+		if (!b || !entry.button.menu) continue;
+		if (JSON.stringify(menuSectionShape(b)) === JSON.stringify(menuSectionShape(entry.button)))
+			continue;
+		if (menuSectionsWritable(b, entry.button, (id) => loadedById.get(id))) out.add(key);
+	}
 	return out;
 }
 
