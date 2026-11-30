@@ -22,6 +22,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### ✨ Added
 
+- **Add, rename or remove sections of an existing menu (#326).** Menu sections could only be
+  changed on a new flyout. Now they can also be changed on any static menu the publish writes
+  whole: a Microsoft or other solution's flyout or split button, written as an override with
+  its menu (#112), or your own flyout whose items are all yours. Your own is written whole with
+  its items inline, and the items' separate CustomActions are removed, so each item is defined
+  once. A changed section title becomes a translatable label. Where a menu can't be written
+  whole, the publish says why: it's dynamic or hidden, or your flyout holds another solution's
+  item.
+
 - **Hide a tab or group (#323).** Microsoft documents hiding any ribbon element with a
   HideCustomAction, but CBS could hide buttons only, and refused to delete another solution's tab
   or group with "hide it instead". The tab menu (structure pane) and the group menu now have

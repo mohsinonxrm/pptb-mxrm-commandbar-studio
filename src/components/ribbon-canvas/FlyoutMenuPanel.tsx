@@ -29,13 +29,14 @@ import {
 	menuItemsOf,
 	rootControlOf,
 } from "@/utils/ribbonMenu";
-import { canDeleteControl } from "@/utils/ribbonProvenance";
+import { canDeleteControl, isGlobalOobReadOnly } from "@/utils/ribbonProvenance";
 import { newButtonIds } from "@/utils/idGenerator";
 import { useModernAppNames, useModernLocation } from "@/hooks/useModernCommands";
 import { overrideNote } from "@/services/modernCommands";
 import { ClassicModernOverrideBadge } from "./modern/ClassicModernOverrideBadge";
 import type { RibbonButton, RibbonLocation, RibbonMenuSection, RibbonTab } from "@/types/ribbon";
 import { newButtonBlockedReason } from "@/utils/globalTab";
+import { menuSectionsWritable } from "@/services/xmlGenerator";
 import { plural } from "@/utils/plural";
 
 const useStyles = makeStyles({
@@ -110,9 +111,10 @@ interface FlyoutMenuPanelProps {
 /**
  * The menu of the selected flyout / split button (#27), shown under the
  * canvas: its sections and items, which can be selected (the properties pane
- * then edits the item), added, hidden and deleted. Sections can be added or
- * changed only on a menu created in this session — an existing menu's
- * sections are published as they are.
+ * then edits the item), added, hidden and deleted. Sections can be added,
+ * renamed or removed on a new menu, and on an existing one the publish writes
+ * whole (#326): Microsoft's or another solution's static menu (as an override,
+ * #112), or your own flyout whose items are all yours.
  */
 export function FlyoutMenuPanel({ tab, location }: FlyoutMenuPanelProps) {
 	const styles = useStyles();
@@ -131,13 +133,15 @@ export function FlyoutMenuPanel({ tab, location }: FlyoutMenuPanelProps) {
 
 	const group = tab.groups.find((g) => g.id === selectedGroupId);
 	const root = rootControlOf(group, selectedButtonId);
-	// Controls that exist in the loaded ribbon: their menus' sections are fixed.
-	const loadedIds = useMemo(() => {
-		const ids = new Set<string>();
+	// Controls as loaded: a menu's sections change only where the publish writes it whole (#326).
+	const loadedById = useMemo(() => {
+		const byId = new Map<string, RibbonButton>();
 		for (const t of baseline[location]?.tabs ?? [])
-			for (const g of t.groups) for (const b of groupControls(g)) ids.add(b.id);
-		return ids;
+			for (const g of t.groups)
+				for (const b of groupControls(g)) if (!byId.has(b.id)) byId.set(b.id, b);
+		return byId;
 	}, [baseline, location]);
+	const loadedIds = { has: (id: string) => loadedById.has(id) };
 
 	if (!group || !root || (!root.menu && !isMenuKind(root.kind))) return null;
 	const groupId = group.id;
@@ -150,7 +154,12 @@ export function FlyoutMenuPanel({ tab, location }: FlyoutMenuPanelProps) {
 
 	const renderMenu = (parent: RibbonButton) => {
 		const sections = [...(parent.menu?.sections ?? [])].sort((a, b) => a.sequence - b.sequence);
-		const isNew = !loadedIds.has(parent.id);
+		const loadedParent = loadedById.get(parent.id);
+		const isNew = !loadedParent;
+		const sectionsEditable =
+			isNew ||
+			(!isGlobalOobReadOnly(location, tab.id, parent) &&
+				menuSectionsWritable(loadedParent, parent, (id) => loadedById.get(id)));
 		const dynamic = dynamicQuery(parent);
 		return (
 			<>
@@ -165,7 +174,10 @@ export function FlyoutMenuPanel({ tab, location }: FlyoutMenuPanelProps) {
 						key={section.id}
 						section={section}
 						parent={parent}
-						editable={isNew}
+						editable={sectionsEditable}
+						loadedTitle={
+							loadedParent?.menu?.sections.find((x) => x.id === section.id)?.title
+						}
 						onTitle={(title) =>
 							setMenuSectionProp(location, tab.id, groupId, parent.id, section.id, {
 								title,
@@ -185,7 +197,7 @@ export function FlyoutMenuPanel({ tab, location }: FlyoutMenuPanelProps) {
 				{sections.length === 0 && !dynamic && (
 					<Caption1 className={styles.empty}>No menu sections yet.</Caption1>
 				)}
-				{isNew && (
+				{sectionsEditable && (
 					<div>
 						<Button
 							size="small"
@@ -275,6 +287,8 @@ interface MenuSectionViewProps {
 	section: RibbonMenuSection;
 	parent: RibbonButton;
 	editable: boolean;
+	/** The section's title as loaded (undefined for a new section): shown as its text until changed. */
+	loadedTitle?: string;
 	onTitle(title: string): void;
 	onDisplayMode(mode: string): void;
 	onDelete(): void;
@@ -285,6 +299,7 @@ function MenuSectionView({
 	section,
 	parent,
 	editable,
+	loadedTitle,
 	onTitle,
 	onDisplayMode,
 	onDelete,
@@ -302,7 +317,18 @@ function MenuSectionView({
 						<Input
 							size="small"
 							placeholder="Section title (optional)"
-							value={section.title ?? ""}
+							// A loaded title can be a `$LocLabels:` / `$Resources:` token (#75): its
+							// text is shown until it's changed.
+							value={
+								loadedTitle !== undefined && section.title === loadedTitle
+									? captionOf(
+											section.title,
+											locLabels,
+											undefined,
+											section.attributes?.["Title"],
+										)
+									: (section.title ?? "")
+							}
 							aria-label="Menu section title"
 							onChange={(_, d) => onTitle(d.value)}
 						/>

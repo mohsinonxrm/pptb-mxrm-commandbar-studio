@@ -1,6 +1,7 @@
 import {
 	effectiveModernImage,
 	frozenMenuKeys,
+	menuSectionShape,
 	hasOobOverrideChanges,
 	indexButtons,
 	planNewGroupScaling,
@@ -169,6 +170,11 @@ export interface ScopePlan {
 	 * at its own id, left in the layer from an earlier edit, goes.
 	 */
 	foldedMenuItemIds: string[];
+	/**
+	 * Your own items written inline in your own flyout, now written whole (#326): the separate
+	 * `_children` CustomActions that added them go.
+	 */
+	inlinedMenuItemIds?: string[];
 	/** Buttons hidden when loaded / last published and visible now. */
 	unhiddenButtonIds: string[];
 	/** Loaded tabs and groups hidden this session (#323): a HideCustomAction at their id. */
@@ -252,22 +258,12 @@ function buttonLabelRefs(button: RibbonButton): string[] {
 	return out;
 }
 
-/** The sections of a button's menu, as compared for "did the menu's structure change" (#27). */
-function sectionShape(button: RibbonButton) {
-	return (button.menu?.sections ?? []).map((s) => ({
-		id: s.id,
-		title: s.title ?? "",
-		sequence: s.sequence,
-		displayMode: s.displayMode ?? "",
-		controlsId: s.controlsId,
-	}));
-}
-
 export function planScope(input: PlanInput): ScopePlan {
 	const unsupported: string[] = [];
 	const warnings: string[] = [];
 	const deleted: string[] = [];
 	const folded: string[] = [];
+	const inlined: string[] = [];
 	const unhidden: string[] = [];
 	const hiddenContainers: string[] = [];
 	const unhiddenContainers: string[] = [];
@@ -423,7 +419,12 @@ export function planScope(input: PlanInput): ScopePlan {
 				continue;
 			for (let p = c.menu?.parentKey; p; p = cur.get(p)?.menu?.parentKey)
 				if (frozen.has(p)) {
-					deleted.push(c.button.id);
+					// In your own flyout written whole (#326), the item is written inline in its
+					// CustomAction: only its separate one goes, never the inline copy.
+					const parent = base.get(p)?.button;
+					if (parent?.origin === "unmanaged" && !parent.overridden) {
+						if (!inlined.includes(c.button.id)) inlined.push(c.button.id);
+					} else deleted.push(c.button.id);
 					break;
 				}
 		}
@@ -505,7 +506,7 @@ export function planScope(input: PlanInput): ScopePlan {
 			// menu (#112), which then stays a frozen copy. A dynamic menu has no items
 			// to carry, and a read-only kind (a ComboBox since #37) is already reported
 			// above and written verbatim.
-			if (frozen.has(key)) {
+			if (frozen.has(key) && (b.button.origin !== "unmanaged" || b.button.overridden)) {
 				warnings.push(
 					`"${c.button.label}" (${id}) is written with its whole menu, as your copy: later changes Microsoft or another solution makes to that menu won't show (#112)`,
 				);
@@ -533,9 +534,16 @@ export function planScope(input: PlanInput): ScopePlan {
 						`"${c.button.label}" (${id}): its command ${command.id} has Mscrm.HideOnModern, so Unified Interface doesn't show it, and this change won't be seen there`,
 					);
 			}
-			if (!same(sectionShape(b.button), sectionShape(c.button))) {
+			// Written whole, a menu carries its sections (#326); otherwise they can't change.
+			if (!frozen.has(key) && !same(menuSectionShape(b.button), menuSectionShape(c.button))) {
 				unsupported.push(
-					`Adding, removing or changing menu sections of "${c.button.label}" (${id}) — not supported yet for an existing menu; add, edit or remove its items instead`,
+					isDynamicMenuValue(c.button.source?.attributes["PopulateDynamically"])
+						? `Changing menu sections of the dynamic menu "${c.button.label}" (${id}) — its items come from its command when it opens; undo the section change`
+						: c.button.hidden
+							? `Changing menu sections of "${c.button.label}" (${id}) — it's hidden; show it, or undo the section change`
+							: b.button.origin === "unmanaged" && !b.button.overridden
+								? `Changing menu sections of "${c.button.label}" (${id}) — your flyout's menu holds items of another solution, which writing its sections would copy into your customizations; undo the section change`
+								: `Changing menu sections of "${c.button.label}" (${id}) — its menu wasn't loaded, so it can't be written whole; undo the section change`,
 				);
 			}
 			if (
@@ -564,8 +572,18 @@ export function planScope(input: PlanInput): ScopePlan {
 					!!c.menu &&
 					c.menu.parentKey === b.menu?.parentKey &&
 					frozen.has(c.menu.parentKey);
+				// Into or out of your own flyout written whole (#326 review): its menu is replaced
+				// in place, so the move and the section change can't go in one publish.
+				const ownWhole = (k: string | undefined) => {
+					const p = k ? base.get(k)?.button : undefined;
+					return !!k && frozen.has(k) && p?.origin === "unmanaged" && !p.overridden;
+				};
 				if (withinFrozenMenu) {
 					// nothing more to publish for it
+				} else if (ownWhole(c.menu?.parentKey) || ownWhole(b.menu?.parentKey)) {
+					unsupported.push(
+						`Moving "${c.button.label}" (${id}) into or out of a menu whose sections change — publish the section change first, then move it`,
+					);
 				} else if (b.button.origin === "unmanaged") {
 					moved.push({
 						id,
@@ -1055,6 +1073,7 @@ export function planScope(input: PlanInput): ScopePlan {
 		removedOverrideIds,
 		deletedButtonIds: deleted,
 		foldedMenuItemIds: folded,
+		inlinedMenuItemIds: inlined,
 		unhiddenButtonIds: [...unhidden, ...unhiddenLayer],
 		hiddenContainerIds: hiddenContainers,
 		unhiddenContainerIds: unhiddenContainers,

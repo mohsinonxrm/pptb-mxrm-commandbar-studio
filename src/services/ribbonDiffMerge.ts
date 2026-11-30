@@ -423,6 +423,11 @@ export interface ScopeMergeOptions {
 	 */
 	foldedControlIds?: Iterable<string>;
 	/**
+	 * Your own menu items now written inline in your own flyout, written whole this time (#326):
+	 * the separate `…._children` CustomActions that added them go. Their inline copies stay.
+	 */
+	inlinedControlIds?: Iterable<string>;
+	/**
 	 * Commands still used by a button in the edited ribbon. A deleted control's
 	 * command (and its now-unused rules) is removed from the layer unless it is
 	 * listed here or another control in the layer still uses it.
@@ -817,6 +822,26 @@ function copyAttributes(from: Element, to: Element): void {
  * commands and labels. Items for which `elsewhere(id)` holds are left out
  * (the layer adds them with CustomActions of their own).
  */
+/**
+ * Your own flyout written whole (#326) from the canvas lacks the items your layer hides
+ * (RetrieveEntityRibbon leaves them out): they're put back from the layer's menu, in their own
+ * section when it's still there, else in the first one, so neither they nor their hides are lost.
+ */
+function keepHiddenItems(imported: Element, original: Element, hidden: ReadonlySet<string>): void {
+	if (hidden.size === 0 || !directChildren(imported, "Menu")[0]) return;
+	const present = new Set(menuControlsWithin(imported).map((e) => e.getAttribute("Id")));
+	for (const item of menuControlsWithin(original)) {
+		const id = item.getAttribute("Id") ?? "";
+		if (!hidden.has(id) || present.has(id)) continue;
+		const controlsId = item.parentElement?.getAttribute("Id");
+		const all = Array.from(imported.getElementsByTagName("Controls"));
+		const target = all.find((c) => c.getAttribute("Id") === controlsId) ?? all[0];
+		if (!target) continue;
+		target.appendChild(imported.ownerDocument.importNode(item, true));
+		present.add(id);
+	}
+}
+
 function mergeMovedMenu(
 	original: Element,
 	imported: Element,
@@ -938,6 +963,16 @@ export function mergeScopeChanges(
 	const s = serializer();
 
 	const merged = mergeRibbonDiffParts(existing, emptyRibbonDiffParts());
+	// Controls the layer hides: RetrieveEntityRibbon leaves them out, so a menu written from the
+	// canvas lacks them (#326 review).
+	const layerHidden = new Set<string>();
+	for (const xml of existing.customActions.values()) {
+		const el = elementOf(xml);
+		if (el.tagName === "HideCustomAction") {
+			const location = el.getAttribute("Location");
+			if (location) layerHidden.add(location);
+		}
+	}
 
 	// Index the layer's own controls (control id → CustomAction key; menu items
 	// written inline map to their flyout's CustomAction, #27) and its existing
@@ -1053,7 +1088,10 @@ export function mergeScopeChanges(
 					const itemKey = ownControl.get(id);
 					return !!itemKey && itemKey !== targetKey;
 				});
-			} else imported = withChildrenOf(imported, original);
+			} else {
+				imported = withChildrenOf(imported, original);
+				keepHiddenItems(imported, original, layerHidden);
+			}
 			original.parentNode!.replaceChild(imported, original);
 			if (!nested) {
 				if (adds) target.setAttribute("Location", ca.getAttribute("Location")!);
@@ -1080,6 +1118,30 @@ export function mergeScopeChanges(
 			continue;
 		}
 		merged.customActions.set(key, xml);
+	}
+
+	// Your own items now inline in your own flyout's menu (#326): their own CustomActions go.
+	const inlined = new Set(options.inlinedControlIds ?? []);
+	if (inlined.size > 0) {
+		// The sections' Controls of the menus this publish writes whole.
+		const wholeMenus = new Set<string>();
+		for (const xml of delta.customActions.values())
+			for (const c of Array.from(elementOf(xml).getElementsByTagName("Controls")))
+				if (c.parentElement?.tagName === "MenuSection")
+					wholeMenus.add(c.getAttribute("Id") ?? "");
+		for (const [key, xml] of Array.from(merged.customActions)) {
+			const ca = elementOf(xml);
+			const location = ca.getAttribute("Location") ?? "";
+			if (ca.tagName !== "CustomAction" || !isChildrenLocation(location)) continue;
+			const id = controlOf(xml)?.getAttribute("Id");
+			if (
+				id &&
+				inlined.has(id) &&
+				!delta.customActions.has(key) &&
+				wholeMenus.has(location.replace(/\._children$/, ""))
+			)
+				merged.customActions.delete(key);
+		}
 	}
 
 	// Item overrides of menu items now written inside their menu's override (#112).
@@ -1208,6 +1270,21 @@ export function mergeScopeChanges(
 			item.parentNode?.removeChild(item);
 		}
 		merged.customActions.set(key, s.serializeToString(el));
+	}
+
+	// A deleted item your own flyout's whole menu already leaves out (#326 review): it's gone
+	// from the merged layer, but its commands and labels still go when nothing else uses them.
+	for (const xml of existing.customActions.values()) {
+		const el = elementOf(xml);
+		const ctrl = firstChild(el, "CommandUIDefinition")?.firstElementChild ?? null;
+		if (el.tagName !== "CustomAction" || !ctrl) continue;
+		for (const item of innerControls(ctrl)) {
+			const id = item.getAttribute("Id") ?? "";
+			if (!deleted.has(id) || readded.has(id)) continue;
+			for (const m of s.serializeToString(item).matchAll(LOC_LABEL_REF))
+				removedLabels.add(m[1]);
+			for (const c of commandsWithin(item)) removedCommands.add(c);
+		}
 	}
 
 	// Deleted tabs / groups (#48), and everything placed inside them.

@@ -30,7 +30,8 @@ reimagined with React 18, Fluent UI v9, and live Dataverse integration via
 - Tab drag-to-reorder, inline rename (double-click), `+ Add tab`
 - Context menus on buttons, groups and tabs — hide/show (a whole tab or group too, #323), duplicate, move, rename, delete, override OOB
   (an out-of-the-box flyout or split button is overridden with its whole menu, so its label, icon
-  and command can change and its items can be reordered, #112). **Remove override** in Properties
+  and command can change, its items can be reordered (#112) and its sections added, renamed or
+  removed (#326, also on your own flyout whose items are all yours). **Remove override** in Properties
   takes your override away again on publish, so the original control shows (#324)
 - **New button** can start from a template (#38, a button or split button): **Open a URL** or **Open a web resource**, optionally passing the record (`id` and `typename`; on a grid the button then needs exactly one selected). The command is created with that `Url` action, and stays editable in the command editor
 - A copy (duplicate, customise button) keeps the labels another solution defines, so it shows the same text; edit its text to give it labels of its own. A duplicated group with a platform or another solution's title keeps it: rename the copy before publishing if it should read differently

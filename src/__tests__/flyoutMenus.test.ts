@@ -8,7 +8,12 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { parseRibbonXml } from "@/services/xmlParser";
-import { generateRibbonDiffXml, indexButtons, summarizeRibbonDiff } from "@/services/xmlGenerator";
+import {
+	generateRibbonDiffXml,
+	indexButtons,
+	menuSectionsWritable,
+	summarizeRibbonDiff,
+} from "@/services/xmlGenerator";
 import { validatePublishRibbonDiff, validateRibbonDiffXml } from "@/services/xmlValidator";
 import { canonicalXml, parseXmlElement } from "@/services/ribbonXmlCanonical";
 import {
@@ -394,10 +399,11 @@ describe("#27 an existing out-of-the-box menu", () => {
 				/^Removing ".*" \(Mscrm\.HomepageGrid\.contact\.Send\.View\) — only your own/,
 			),
 		]);
+		// A section change writes the menu whole now (#326).
 		const sections = editOob((def) => {
 			ctl(def, SEND).menu!.sections[0].displayMode = "Menu32";
 		});
-		expect(sections.plan.unsupported).toEqual([expect.stringMatching(/menu sections of/)]);
+		expect(sections.plan.unsupported).toEqual([]);
 	});
 });
 
@@ -1568,5 +1574,194 @@ describe("#62 review — new hidden controls, copies, ComboBox menus", () => {
 				/^Editing the <ComboBox> "Changed" \(Mscrm\.Combo\) — CBS shows it read-only/,
 			),
 		]);
+	});
+});
+
+describe("#326 menu sections of an existing menu", () => {
+	const newItem = (id: string, sequence: number, label: string): RibbonButton =>
+		({
+			...item(id, sequence, { label }),
+			kind: "button",
+			templateAlias: "",
+			hidden: false,
+			oob: false,
+			custom: true,
+			managed: false,
+			origin: "unmanaged",
+		}) as RibbonButton;
+
+	it("Microsoft's menu: a new section with an item and a renamed section are written in its override", () => {
+		const baseline = parseOob().ribbon;
+		const current = clone(baseline);
+		const menu = ctl(current, SEND).menu!;
+		menu.sections[0].title = "Share";
+		menu.sections.push({
+			id: `${SEND}.Teams.Section`,
+			title: "Teams",
+			sequence: 20,
+			displayMode: "Menu16",
+			controlsId: `${SEND}.Teams.Controls`,
+			controls: [newItem("cbs.contact.SendTeams.Button", 10, "Send to Teams")],
+		});
+		const plan = planOf(current, baseline);
+		expect(plan.unsupported).toEqual([]);
+		expect(plan.warnings.join("\n")).toContain("is written with its whole menu");
+		const cas = customActions(generate(current, baseline));
+		// One override at the split button's id, menu included; no _children CustomAction.
+		expect(cas.map((c) => c.getAttribute("Location"))).toEqual([SEND]);
+		const sections = Array.from(cas[0].querySelectorAll("Menu > MenuSection"));
+		expect(sections.map((x) => x.getAttribute("Id"))).toEqual([
+			expect.any(String),
+			`${SEND}.Teams.Section`,
+		]);
+		expect(sections[1].getAttribute("Title")).toMatch(/Teams|\$LocLabels:/);
+		expect(
+			sections[1].querySelector('Controls > Button[Id="cbs.contact.SendTeams.Button"]'),
+		).not.toBeNull();
+		// The renamed title is written as a label of yours, not the loaded token.
+		expect(sections[0].getAttribute("Title")).not.toBe(
+			ctl(baseline, SEND).menu!.sections[0].attributes?.["Title"],
+		);
+	});
+
+	it("your own flyout: a new section writes the menu whole, with every item inline, once", async () => {
+		const { plan, flyCa, cas } = await buildOwn((def) => {
+			fly(def).menu!.sections.push({
+				id: "cbs.Fly.Second",
+				title: "More",
+				sequence: 20,
+				displayMode: "Menu16",
+				controlsId: "cbs.Fly.Second.Controls",
+				controls: [newItem("cbs.Fly.D", 10, "Four")],
+			});
+		});
+		expect(plan.unsupported).toEqual([]);
+		// Your own flyout isn't a copy of anyone's: no "your copy" warning.
+		expect(plan.warnings.join("\n")).not.toContain("is written with its whole menu");
+		expect(plan.inlinedMenuItemIds).toEqual(["cbs.Fly.A", "cbs.Fly.B", "cbs.Fly.C"]);
+		// Edited in place in its own CustomAction: no override beside it.
+		expect(cas.map((c) => c.getAttribute("Location"))).not.toContain("cbs.Fly");
+		expect(cas.map((c) => c.getAttribute("Id"))).not.toContain("cbs.Fly.C.CustomAction");
+		const sections = Array.from(flyCa!.querySelectorAll("Menu > MenuSection"));
+		expect(sections.map((x) => x.getAttribute("Id"))).toEqual([
+			"cbs.Fly.Section",
+			"cbs.Fly.Second",
+		]);
+		expect(itemIds(flyCa)).toEqual(["cbs.Fly.A", "cbs.Fly.B", "cbs.Fly.C", "cbs.Fly.D"]);
+		// Each item defined once in the layer.
+		const all = Array.from(flyCa!.ownerDocument.querySelectorAll("Button")).map((b) =>
+			b.getAttribute("Id"),
+		);
+		expect(all.filter((id) => id === "cbs.Fly.C")).toHaveLength(1);
+	});
+
+	it("your own flyout: renaming a section, and adding an empty one", async () => {
+		const renamed = await buildOwn((def) => {
+			section(def).title = "Approvals";
+		});
+		expect(renamed.plan.unsupported).toEqual([]);
+		expect(renamed.flyCa!.querySelector("MenuSection")!.getAttribute("Title")).toMatch(
+			/Approvals|\$LocLabels:/,
+		);
+
+		const removed = await buildOwn((def) => {
+			fly(def).menu!.sections.push({
+				id: "cbs.Fly.Empty",
+				sequence: 20,
+				displayMode: "Menu16",
+				controlsId: "cbs.Fly.Empty.Controls",
+				controls: [],
+			});
+		});
+		expect(removed.plan.unsupported).toEqual([]);
+		expect(removed.flyCa!.querySelectorAll("MenuSection")).toHaveLength(2);
+	});
+
+	it("your own flyout holding another solution's item keeps the refusal, saying why", () => {
+		const parsed = loadOwn();
+		const baseline = clone(parsed.ribbon);
+		// An item another solution added to your menu.
+		fly(baseline).menu!.sections[0].controls.push({
+			...newItem("isv.Item", 50, "Theirs"),
+			origin: "managed",
+			custom: false,
+			managed: true,
+		});
+		const current = clone(baseline);
+		fly(current).menu!.sections[0].title = "Renamed";
+		const plan = planOf(current, baseline);
+		expect(plan.unsupported).toEqual([
+			expect.stringMatching(/holds items of another solution/),
+		]);
+	});
+
+	const addSection = (def: RibbonDefinition) =>
+		fly(def).menu!.sections.push({
+			id: "cbs.Fly.Second",
+			title: "More",
+			sequence: 20,
+			displayMode: "Menu16",
+			controlsId: "cbs.Fly.Second.Controls",
+			controls: [],
+		});
+
+	it("deleting an item with a section change still removes its unused command, rule and label (review)", async () => {
+		const { plan, flyCa, d } = await buildOwn((def) => {
+			section(def).controls = section(def).controls.filter((c) => c.id !== "cbs.Fly.B");
+			addSection(def);
+		});
+		expect(plan.unsupported).toEqual([]);
+		expect(itemIds(flyCa)).toEqual(["cbs.Fly.A", "cbs.Fly.C"]);
+		expect(d.querySelector('CommandDefinition[Id="cbs.B.Command"]')).toBeNull();
+		expect(d.querySelector('EnableRule[Id="cbs.B.Rule"]')).toBeNull();
+		expect(d.querySelector('LocLabel[Id="cbs.Fly.B.LabelText"]')).toBeNull();
+		expect(d.querySelector('CommandDefinition[Id="cbs.A.Command"]')).not.toBeNull();
+	});
+
+	it("moving an item out of a menu whose sections change is refused, not thrown (review)", () => {
+		const parsed = loadOwn();
+		const baseline = clone(parsed.ribbon);
+		const current = clone(baseline);
+		const b = section(current).controls.find((c) => c.id === "cbs.Fly.B")!;
+		section(current).controls = section(current).controls.filter((c) => c.id !== "cbs.Fly.B");
+		current.tabs[0].groups[0].buttons.push({ ...b, sequence: 950 });
+		addSection(current);
+		expect(planOf(current, baseline, parsed).unsupported.join("\n")).toMatch(
+			/Moving ".*" \(cbs\.Fly\.B\) into or out of a menu whose sections change/,
+		);
+	});
+
+	it("keeps an item your layer hides when your flyout is written whole (review)", async () => {
+		useOwn(
+			MERGED.replace(
+				'<Button Id="cbs.Fly.B" Command="cbs.B.Command" Sequence="20" LabelText="$LocLabels:cbs.Fly.B.LabelText" />',
+				"",
+			),
+			{
+				...LAYER_ROWS,
+				diffs: [
+					...LAYER_ROWS.diffs,
+					{
+						difftype: 0,
+						rdx: '<HideCustomAction HideActionId="cbs.Fly.B.Hide" Location="cbs.Fly.B" />',
+					},
+				],
+			},
+		);
+		const { plan, flyCa, d } = await buildOwn(addSection);
+		expect(plan.unsupported).toEqual([]);
+		expect(itemIds(flyCa)).toContain("cbs.Fly.B");
+		expect(d.querySelector('HideCustomAction[Location="cbs.Fly.B"]')).not.toBeNull();
+	});
+
+	it("an override of another solution's item in your flyout isn't yours (review)", () => {
+		const parsed = loadOwn();
+		const loaded = fly(parsed.ribbon);
+		const theirs = { ...section(parsed.ribbon).controls[0], id: "isv.Item", overridden: true };
+		const current = clone(loaded);
+		current.menu!.sections[0].controls.push(theirs);
+		expect(
+			menuSectionsWritable(loaded, current, (id) => (id === "isv.Item" ? theirs : undefined)),
+		).toBe(false);
 	});
 });
