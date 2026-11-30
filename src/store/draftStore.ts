@@ -143,6 +143,7 @@ const WATCHED: (keyof RibbonStoreState)[] = [
 	"customisedCommandIds",
 	"uncustomisedCommandIds",
 	"uncustomisedRuleIds",
+	"removedOverrideIds",
 	"baseline",
 	"baselineCommands",
 	"baselineEnableRules",

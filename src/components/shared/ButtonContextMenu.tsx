@@ -25,7 +25,7 @@ import { CustomiseMenuItems } from "@/components/ribbon-canvas/CustomiseMenuItem
 import { ConfirmDialog } from "@/components/modals/ConfirmDialog";
 import { HideOobWarningModal } from "@/components/modals/HideOobWarningModal";
 import { useDisplayText } from "@/hooks/useDisplayText";
-import { useRibbonStore } from "@/store/ribbonStore";
+import { isOverrideLocked, useRibbonStore } from "@/store/ribbonStore";
 import { useSelectionStore } from "@/store/selectionStore";
 import { useUIStore } from "@/store/uiStore";
 import { CONTROL_KIND_LABELS, isReadOnlyControlKind } from "@/utils/controlKinds";
@@ -70,6 +70,8 @@ export function ButtonContextMenu({ location, tab, target, onClose }: ButtonCont
 	const baseline = useRibbonStore((s) => s.baseline);
 	const setButtonProp = useRibbonStore((s) => s.setButtonProp);
 	const customizeOobButton = useRibbonStore((s) => s.customizeOobButton);
+	// Its override is being removed, or was (#324): no new one until the entity is reloaded.
+	const overrideLocked = useRibbonStore((s) => !!target && isOverrideLocked(s, target.button.id));
 	const duplicateButton = useRibbonStore((s) => s.duplicateButton);
 	const moveButton = useRibbonStore((s) => s.moveButton);
 	const deleteButton = useRibbonStore((s) => s.deleteButton);
@@ -178,7 +180,7 @@ export function ButtonContextMenu({ location, tab, target, onClose }: ButtonCont
 							{(button.origin === "oob" || button.origin === "managed") && (
 								<MenuItem
 									icon={<AppsAddInRegular />}
-									disabled={locked || readOnlyKind}
+									disabled={locked || readOnlyKind || overrideLocked}
 									onClick={run(() =>
 										customizeOobButton(location, tab.id, groupId, button.id),
 									)}

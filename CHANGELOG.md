@@ -22,6 +22,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### ✨ Added
 
+- **Remove an override (#324).** Create override replaces a Microsoft or managed control with
+  your layer's copy, menu included, and until now the only way back was importing an empty
+  ribbon for the entity, which removes everything else too. Properties now says when your layer
+  overrides a control, and **Remove override** removes that override on publish, menu and labels
+  included, so the original control shows again. Until you publish it can be undone with **Keep
+  override**. The control is read-only from then until you reload the entity, and the publish
+  dialog lists the removal. An override you published in the same session needs a reload before
+  it can be removed.
+
 - **Uncustomise an enable or display rule (#325).** Editing a Microsoft or other solution's rule
   publishes a copy of it in your layer, and until now the only way back was a hand-made import.
   The rule editor now says when your layer has a copy, and **Uncustomise** removes it on publish

@@ -117,6 +117,7 @@ export type WorkspaceSnapshot = Pick<
 	| "customisedCommandIds"
 	| "uncustomisedCommandIds"
 	| "uncustomisedRuleIds"
+	| "removedOverrideIds"
 >;
 
 export type RibbonStoreState = {
@@ -180,6 +181,14 @@ export type RibbonStoreState = {
 	uncustomisedRuleIds: Record<LayerScope, RuleIds>;
 	/** Rules uncustomised and published: read-only until the entity is reloaded (#325). */
 	reloadRequiredRuleIds: RuleIds;
+	/**
+	 * Controls whose override in that scope's layer is removed on publish (#324, "Remove
+	 * override"), so the original control shows again. The canvas shows the control as loaded
+	 * (the override): the original is only known after reloading the entity.
+	 */
+	removedOverrideIds: Record<LayerScope, string[]>;
+	/** Overrides removed and published: the control waits for a reload (#324). */
+	reloadRequiredOverrideIds: string[];
 	commands: CommandDefinition[];
 	displayRules: DisplayRule[];
 	enableRules: EnableRule[];
@@ -392,6 +401,15 @@ export interface RibbonStore extends RibbonStoreState {
 	/** Discards this session's uncustomise / edits of a loaded rule (back to as loaded). */
 	discardRuleChanges(kind: RuleKind, ruleId: string): void;
 	/**
+	 * "Remove override" (#324): the override your layer has of a control that isn't yours is
+	 * removed on publish, so the original shows again. Every place of the control in the scope is
+	 * put back as loaded, discarding this session's edits of it (the UI confirms first). Returns
+	 * false when the loaded control isn't an override of your layer.
+	 */
+	removeOverride(location: RibbonLocation, buttonId: string): boolean;
+	/** Undoes a pending Remove override (#324). */
+	keepOverride(scope: LayerScope, buttonId: string): void;
+	/**
 	 * Turns the override of opening a grid row (Mscrm.OpenRecordItem, #22) on
 	 * or off for the home grid or the sub-grid (see utils/openRecordItem). On:
 	 * a button using the command (the carrier Microsoft's recipe adds) goes on
@@ -529,6 +547,7 @@ export function workspaceOf(state: RibbonStoreState): WorkspaceSnapshot {
 		customisedCommandIds: state.customisedCommandIds,
 		uncustomisedCommandIds: state.uncustomisedCommandIds,
 		uncustomisedRuleIds: state.uncustomisedRuleIds,
+		removedOverrideIds: state.removedOverrideIds,
 	};
 }
 
@@ -680,6 +699,7 @@ export function hasPendingChanges(state: RibbonStoreState): boolean {
 					state.uncustomisedRuleIds[scope].display.length >
 				0,
 		) ||
+		state.removedOverrideIds.entity.length + state.removedOverrideIds.application.length > 0 ||
 		!same(state.ribbons, state.baseline) ||
 		!same(state.commands, state.baselineCommands) ||
 		!same(state.enableRules, state.baselineEnableRules) ||
@@ -1073,6 +1093,83 @@ const withoutRule = (
 	},
 });
 
+/** The layer a location's customizations are written to. */
+export const scopeOf = (location: RibbonLocation): LayerScope =>
+	location === "Application" ? "application" : "entity";
+
+/**
+ * `buttonId` put back in `def` where and as it is in `loaded` (#324): every place of it in a
+ * group (a moved one included) is taken out, and each loaded place is put back at its loaded
+ * position. Only for a control placed in a group, not a menu item. Changes `def` in place;
+ * returns whether the control was put back somewhere.
+ */
+function restoreLoadedControl(
+	def: RibbonDefinition,
+	loaded: RibbonDefinition,
+	buttonId: string,
+): boolean {
+	for (const tab of def.tabs)
+		for (const group of tab.groups)
+			group.buttons = group.buttons.filter((b) => b.id !== buttonId);
+	let restored = false;
+	for (const tab of loaded.tabs)
+		for (const group of tab.groups)
+			group.buttons.forEach((b, i) => {
+				if (b.id !== buttonId) return;
+				const target = def.tabs
+					.find((t) => t.id === tab.id)
+					?.groups.find((g) => g.id === group.id);
+				if (!target) return;
+				target.buttons.splice(Math.min(i, target.buttons.length), 0, structuredClone(b));
+				restored = true;
+			});
+	return restored;
+}
+
+/**
+ * Whether `buttonId` differs anywhere in `location`'s scope from how it was loaded (#324): any
+ * place of it, moved or changed. Remove override discards that, so the UI confirms first.
+ */
+export function overrideControlChanged(
+	state: Pick<RibbonStoreState, "ribbons" | "baseline">,
+	location: RibbonLocation,
+	buttonId: string,
+): boolean {
+	const locations: RibbonLocation[] =
+		scopeOf(location) === "entity" ? ENTITY_LOCATIONS : ["Application"];
+	return locations.some(
+		(l) =>
+			controlPlaces(state.ribbons[l], buttonId) !==
+			controlPlaces(state.baseline[l], buttonId),
+	);
+}
+
+/** Where and how `buttonId` is placed in `def`'s groups, as one comparable string (#324). */
+function controlPlaces(def: RibbonDefinition, buttonId: string): string {
+	return def.tabs
+		.flatMap((t) =>
+			t.groups.flatMap((g) =>
+				g.buttons
+					.map((b, i) => ({ b, i }))
+					.filter(({ b }) => b.id === buttonId)
+					.map(({ b, i }) => `${t.id}/${g.id}/${i}:${JSON.stringify(b)}`),
+			),
+		)
+		.join("|");
+}
+
+/** Whether a control's override is being removed or was and waits for a reload (#324). */
+export function isOverrideLocked(
+	state: Pick<RibbonStoreState, "removedOverrideIds" | "reloadRequiredOverrideIds">,
+	buttonId: string,
+): boolean {
+	return (
+		state.reloadRequiredOverrideIds.includes(buttonId) ||
+		state.removedOverrideIds.entity.includes(buttonId) ||
+		state.removedOverrideIds.application.includes(buttonId)
+	);
+}
+
 /** Whether a rule is being uncustomised or needs a reload (#325): it must not be changed. */
 export function isRuleLocked(state: RibbonStoreState, kind: RuleKind, ruleId: string): boolean {
 	return (
@@ -1118,6 +1215,8 @@ export function loadedState(seed: RibbonWorkspaceSeed): RibbonStoreState {
 		reloadRequiredCommandIds: [],
 		uncustomisedRuleIds: NO_SCOPE_RULES,
 		reloadRequiredRuleIds: NO_RULES,
+		removedOverrideIds: { entity: [], application: [] },
+		reloadRequiredOverrideIds: [],
 		templates: [...(seed.templates ?? [])],
 		conflicts: [...(seed.conflicts ?? [])],
 		mutationsSincePublish: 0,
@@ -1142,11 +1241,21 @@ export function restoredChange(
 				)
 			: workspace.pendingUnhides[scope];
 	};
+	// …nor removals of overrides the layer no longer has (#324 review).
+	const stillOverridden = (scope: LayerScope) => {
+		const ids = state.layers[scope]?.overriddenIds;
+		const removed = workspace.removedOverrideIds?.[scope] ?? [];
+		return ids ? removed.filter((id) => ids.includes(id)) : removed;
+	};
 	return {
 		...workspace,
 		pendingUnhides: {
 			entity: stillHidden("entity"),
 			application: stillHidden("application"),
+		},
+		removedOverrideIds: {
+			entity: stillOverridden("entity"),
+			application: stillOverridden("application"),
 		},
 	};
 }
@@ -1171,6 +1280,8 @@ export const useRibbonStore = create<RibbonStore>()(
 		reloadRequiredCommandIds: [],
 		uncustomisedRuleIds: NO_SCOPE_RULES,
 		reloadRequiredRuleIds: NO_RULES,
+		removedOverrideIds: { entity: [], application: [] },
+		reloadRequiredOverrideIds: [],
 		commands: [],
 		displayRules: [],
 		enableRules: [],
@@ -1320,6 +1431,8 @@ export const useRibbonStore = create<RibbonStore>()(
 			// the original instead — Ribbon Workbench's "Customise Button" — as
 			// one undo step (#26).
 			const state = get();
+			// Its override is being removed, or was (#324): no copy either.
+			if (isOverrideLocked(state, src.buttonId)) return null;
 			const srcTab = state.ribbons[src.location].tabs.find((t) => t.id === src.tabId);
 			const srcGroup = srcTab?.groups.find((g) => g.id === src.groupId);
 			const original = srcGroup?.buttons.find((b) => b.id === src.buttonId);
@@ -2447,6 +2560,8 @@ export const useRibbonStore = create<RibbonStore>()(
 		},
 
 		customizeOobButton(location, tabId, groupId, buttonId) {
+			// Its override is being removed, or was and waits for a reload (#324).
+			if (isOverrideLocked(get(), buttonId)) return;
 			set((state) =>
 				commitMutation(
 					state,
@@ -2478,6 +2593,8 @@ export const useRibbonStore = create<RibbonStore>()(
 		},
 
 		customiseButton(location, tabId, groupId, buttonId, idPrefix) {
+			// Its override is being removed, or was (#324): it stays as loaded until a reload.
+			if (isOverrideLocked(get(), buttonId)) return null;
 			// The copy goes in the same group (#166)
 			if (
 				refusedOnGlobalTab(
@@ -2654,6 +2771,80 @@ export const useRibbonStore = create<RibbonStore>()(
 						uncustomisedCommandIds: withoutCommand(s.uncustomisedCommandIds, commandId),
 					},
 					historyMeta("discarded", commandId, "command changes", "arrow_undo"),
+				),
+			);
+		},
+
+		removeOverride(location, buttonId) {
+			const state = get();
+			const scope = scopeOf(location);
+			const locations =
+				scope === "entity" ? ENTITY_LOCATIONS : (["Application"] as RibbonLocation[]);
+			// Only a loaded override of a control that isn't yours: one created this session has
+			// nothing in the layer yet, and one published this session waits for a reload (its
+			// original origin isn't known until then).
+			const loaded = locations
+				.flatMap((l) => state.baseline[l].tabs)
+				.flatMap((t) => t.groups.flatMap(groupControls))
+				.filter((b) => b.id === buttonId);
+			if (
+				loaded.length === 0 ||
+				!loaded.every((b) => b.overridden && b.origin !== "unmanaged")
+			)
+				return false;
+			if (state.reloadRequiredOverrideIds.includes(buttonId)) return false;
+			// A control placed in a group: a menu item's override is written inside its menu's
+			// override too (#112), so removing it alone can't bring the original back.
+			const inGroup = locations.some((l) =>
+				state.baseline[l].tabs.some((t) =>
+					t.groups.some((g) => g.buttons.some((b) => b.id === buttonId)),
+				),
+			);
+			if (!inGroup) return false;
+			set((s) => {
+				const { draft, next } = copyOnRead(s.ribbons);
+				// Every place of it in the scope, moved ones included, back as loaded.
+				for (const l of locations)
+					if (
+						controlPlaces(s.ribbons[l], buttonId) !==
+						controlPlaces(s.baseline[l], buttonId)
+					)
+						restoreLoadedControl(draft[l], s.baseline[l], buttonId);
+				return record(
+					s,
+					{
+						ribbons: next,
+						removedOverrideIds: {
+							...s.removedOverrideIds,
+							[scope]: [
+								...s.removedOverrideIds[scope].filter((id) => id !== buttonId),
+								buttonId,
+							],
+						},
+					},
+					historyMeta(
+						"removed override",
+						buttonId,
+						`the original shows again once published (${scope === "entity" ? "entity's" : "application ribbon's"} layer)`,
+						"arrow_undo",
+					),
+				);
+			});
+			return true;
+		},
+
+		keepOverride(scope, buttonId) {
+			if (!get().removedOverrideIds[scope].includes(buttonId)) return;
+			set((s) =>
+				record(
+					s,
+					{
+						removedOverrideIds: {
+							...s.removedOverrideIds,
+							[scope]: s.removedOverrideIds[scope].filter((id) => id !== buttonId),
+						},
+					},
+					historyMeta("kept override", buttonId, "not removed on publish", "arrow_undo"),
 				),
 			);
 		},
@@ -3046,6 +3237,15 @@ export const useRibbonStore = create<RibbonStore>()(
 							ownControlIds(parts),
 							overriddenControlIds(parts),
 						);
+						// A removed override (#324) is no longer one: Remove override isn't offered
+						// again, and the control waits for a reload.
+						const overrides = overriddenControlIds(parts);
+						for (const id of state.removedOverrideIds[scope])
+							if (!overrides.has(id))
+								for (const tab of current[loc].tabs)
+									for (const group of tab.groups)
+										for (const b of groupControls(group))
+											if (b.id === id) b.overridden = false;
 					}
 					// The layer's labels as published are both current and baseline.
 					const fromLayer = locLabelsFromParts(parts);
@@ -3149,6 +3349,18 @@ export const useRibbonStore = create<RibbonStore>()(
 					rulesDone[scope] = uncustomisedRuleIds[scope];
 					uncustomisedRuleIds[scope] = NO_RULES;
 				}
+				// …and so are removed overrides (#324).
+				const removedOverrideIds = { ...state.removedOverrideIds };
+				const reloadRequiredOverrideIds = [...state.reloadRequiredOverrideIds];
+				const overridesDone: Record<LayerScope, string[]> = { entity: [], application: [] };
+				for (const [scope, done] of scopes) {
+					if (!done) continue;
+					for (const id of removedOverrideIds[scope])
+						if (!reloadRequiredOverrideIds.includes(id))
+							reloadRequiredOverrideIds.push(id);
+					overridesDone[scope] = removedOverrideIds[scope];
+					removedOverrideIds[scope] = [];
+				}
 				const withoutRules = (lists: Record<LayerScope, RuleIds> | undefined) => {
 					const out = { ...(lists ?? NO_SCOPE_RULES) };
 					for (const scope of ["entity", "application"] as const)
@@ -3188,10 +3400,15 @@ export const useRibbonStore = create<RibbonStore>()(
 						),
 						// Entries recorded before #325 have no uncustomised rules.
 						uncustomisedRuleIds: withoutRules(e.snapshot.uncustomisedRuleIds),
+						// Entries recorded before #324 have no removed overrides.
+						removedOverrideIds: without(
+							e.snapshot.removedOverrideIds ?? NO_UNHIDES,
+							overridesDone,
+						),
 					},
 				});
 				const anyPublished =
-					[unhidden, uncustomised, orphansDeleted].reduce(
+					[unhidden, uncustomised, orphansDeleted, overridesDone].reduce(
 						(n, l) => n + l.entity.length + l.application.length,
 						0,
 					) +
@@ -3219,6 +3436,7 @@ export const useRibbonStore = create<RibbonStore>()(
 					pendingUnhides,
 					uncustomisedCommandIds,
 					uncustomisedRuleIds,
+					removedOverrideIds,
 					orphans,
 					pendingOrphanDeletes,
 					...(everything
@@ -3241,6 +3459,7 @@ export const useRibbonStore = create<RibbonStore>()(
 					future: anyPublished ? state.future.map(dropPublished) : state.future,
 					reloadRequiredCommandIds,
 					reloadRequiredRuleIds,
+					reloadRequiredOverrideIds,
 					mutationsSincePublish: pending ? Math.max(1, state.mutationsSincePublish) : 0,
 				};
 			});

@@ -31,6 +31,8 @@ export type PlanState = Pick<
 	| "uncustomisedRuleIds"
 	| "reloadRequiredCommandIds"
 	| "reloadRequiredRuleIds"
+	| "removedOverrideIds"
+	| "reloadRequiredOverrideIds"
 >;
 
 /**
@@ -67,6 +69,8 @@ export function planForScope(
 		reloadRequiredCommandIds: state.reloadRequiredCommandIds,
 		reloadRequiredEnableRuleIds: state.reloadRequiredRuleIds.enable,
 		reloadRequiredDisplayRuleIds: state.reloadRequiredRuleIds.display,
+		removedOverrideIds: state.removedOverrideIds[scope],
+		reloadRequiredOverrideIds: state.reloadRequiredOverrideIds,
 		commands: state.commands,
 		baselineCommands: state.baselineCommands,
 		enableRules: state.enableRules,
@@ -131,6 +135,8 @@ export function usePublishPlan(): PublishPlan {
 	const uncustomisedRuleIds = useRibbonStore((s) => s.uncustomisedRuleIds);
 	const reloadRequiredCommandIds = useRibbonStore((s) => s.reloadRequiredCommandIds);
 	const reloadRequiredRuleIds = useRibbonStore((s) => s.reloadRequiredRuleIds);
+	const removedOverrideIds = useRibbonStore((s) => s.removedOverrideIds);
+	const reloadRequiredOverrideIds = useRibbonStore((s) => s.reloadRequiredOverrideIds);
 	const activeEntity = useSessionStore((s) => s.activeEntity);
 	const solutionRibbonComponentIds = useSessionStore((s) => s.solutionRibbonComponentIds);
 	const captionOf = useDisplayText();
@@ -167,6 +173,8 @@ export function usePublishPlan(): PublishPlan {
 					uncustomisedRuleIds,
 					reloadRequiredCommandIds,
 					reloadRequiredRuleIds,
+					removedOverrideIds,
+					reloadRequiredOverrideIds,
 				},
 				locations,
 				scope,
@@ -192,6 +200,8 @@ export function usePublishPlan(): PublishPlan {
 			uncustomisedRuleIds,
 			reloadRequiredCommandIds,
 			reloadRequiredRuleIds,
+			removedOverrideIds,
+			reloadRequiredOverrideIds,
 		],
 	);
 	const entityPlan = useMemo(

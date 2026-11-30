@@ -462,6 +462,15 @@ export interface ScopeMergeOptions {
 	 */
 	uncustomisedEnableRuleIds?: Iterable<string>;
 	uncustomisedDisplayRuleIds?: Iterable<string>;
+	/**
+	 * Controls whose override the user removed (#324): the CustomAction at the control's own id
+	 * goes, menu included, so the original control shows again. The labels only it used go too.
+	 * Its commands go only when no control of the edited ribbon uses them (`retainedCommandIds`):
+	 * the canvas shows the override as loaded until a reload, so its own command stays in the
+	 * layer, unused. That's the safe side: it can't tell your command from a customised copy of
+	 * Microsoft's that the original control uses.
+	 */
+	removedOverrideIds?: Iterable<string>;
 }
 
 /** Elements of a `<Menu>` that are containers, not controls. */
@@ -1150,6 +1159,7 @@ export function mergeScopeChanges(
 	// remaining control references them.
 	const removedCommands = new Set<string>();
 	const removedLabels = new Set<string>();
+	const removedOverrides = new Set(options.removedOverrideIds ?? []);
 	for (const [key, xml] of Array.from(merged.customActions)) {
 		const el = elementOf(xml);
 		if (el.tagName === "HideCustomAction") {
@@ -1159,7 +1169,21 @@ export function mergeScopeChanges(
 		// The control of THIS parsed CustomAction: menu items are removed from it in place.
 		const ctrl = firstChild(el, "CommandUIDefinition")?.firstElementChild ?? null;
 		const ctrlId = ctrl?.getAttribute("Id");
-		if (!ctrl || !isChildrenLocation(el.getAttribute("Location"))) continue;
+		const location = el.getAttribute("Location");
+		// A removed override (#324): the CustomAction at the control's own id, menu included.
+		if (
+			ctrl &&
+			location &&
+			!isChildrenLocation(location) &&
+			ctrlId === location &&
+			removedOverrides.has(location)
+		) {
+			merged.customActions.delete(key);
+			for (const m of xml.matchAll(LOC_LABEL_REF)) removedLabels.add(m[1]);
+			for (const c of commandsWithin(ctrl)) removedCommands.add(c);
+			continue;
+		}
+		if (!ctrl || !isChildrenLocation(location)) continue;
 		if (ctrlId && deleted.has(ctrlId) && !readded.has(ctrlId)) {
 			merged.customActions.delete(key);
 			// Only the labels this control references — not every id that merely

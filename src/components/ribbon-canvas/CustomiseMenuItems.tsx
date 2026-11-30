@@ -1,6 +1,6 @@
 import { MenuItem } from "@fluentui/react-components";
 import { CodeRegular, CopyAddRegular } from "@fluentui/react-icons";
-import { canCustomiseButton, useRibbonStore } from "@/store/ribbonStore";
+import { canCustomiseButton, isOverrideLocked, useRibbonStore } from "@/store/ribbonStore";
 import { useSessionStore } from "@/store/sessionStore";
 import { useSelectionStore } from "@/store/selectionStore";
 import { useUIStore } from "@/store/uiStore";
@@ -28,6 +28,8 @@ export function CustomiseMenuItems({
 	onDone,
 }: CustomiseMenuItemsProps) {
 	const customiseButton = useRibbonStore((s) => s.customiseButton);
+	// Its override is being removed, or was (#324): it stays as loaded until a reload.
+	const overrideLocked = useRibbonStore((s) => isOverrideLocked(s, button.id));
 	const customiseCommand = useRibbonStore((s) => s.customiseCommand);
 	const activeSolution = useSessionStore((s) => s.activeSolution);
 	const sessionPrefix = useSessionStore((s) => s.publisherPrefix);
@@ -40,7 +42,7 @@ export function CustomiseMenuItems({
 			{button.origin !== "unmanaged" && (
 				<MenuItem
 					icon={<CopyAddRegular />}
-					disabled={!canCustomiseButton(location, tabId, button)}
+					disabled={!canCustomiseButton(location, tabId, button) || overrideLocked}
 					onClick={() => {
 						const prefix =
 							activeSolution?.publisherPrefix?.trim() ||

@@ -1,6 +1,7 @@
 import { LOCATION_INFO } from "@/constants/locationInfo";
 import type { ScopePlan } from "@/services/publishPlan";
 import { classifyButtons, indexButtons } from "@/services/xmlGenerator";
+import { groupControls } from "@/utils/ribbonMenu";
 import type {
 	CommandDefinition,
 	RibbonButton,
@@ -239,6 +240,14 @@ export function summarizePublish(input: PublishSummaryInput): PublishChange[] {
 	for (const id of plan.editedDisplayRuleIds)
 		if (loadedDisplay.has(id)) add("change", "Change display rule", id);
 		else add("new", "Add display rule", id);
+	for (const id of plan.removedOverrideIds ?? []) {
+		const b = input.locations
+			.flatMap((l) => l.current.tabs.flatMap((t) => t.groups.flatMap(groupControls)))
+			.find((c) => c.id === id);
+		add("change", "Remove your override of", b ? buttonName(b) : id, {
+			detail: "(the original shows again)",
+		});
+	}
 	for (const id of plan.uncustomisedEnableRuleIds ?? [])
 		add("change", "Remove your copy of enable rule", id, {
 			detail: "(the original applies again)",

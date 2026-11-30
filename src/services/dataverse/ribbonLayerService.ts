@@ -3,6 +3,7 @@ import {
 	layerScalingSteps,
 	layerCommandRefs,
 	layerRuleRefs,
+	overriddenControlIds,
 	ownContainerIds,
 	ownControlIds,
 	partsFromRibbonTables,
@@ -41,6 +42,8 @@ export interface LayerSnapshot {
 	displayRuleIds?: string[];
 	/** Rules the layer's CommandDefinitions use (#325): your own rules can't be uncustomised. */
 	ruleRefIds?: { enable: string[]; display: string[] };
+	/** Controls the layer overrides: a CustomAction at the control's own id (#112, #324). */
+	overriddenIds?: string[];
 }
 
 export function layerSnapshotFromParts(parts: RibbonDiffParts): LayerSnapshot {
@@ -60,7 +63,12 @@ export function layerDefinitionsOf(
 ): Required<
 	Pick<
 		LayerSnapshot,
-		"commandIds" | "commandRefIds" | "enableRuleIds" | "displayRuleIds" | "ruleRefIds"
+		| "commandIds"
+		| "commandRefIds"
+		| "enableRuleIds"
+		| "displayRuleIds"
+		| "ruleRefIds"
+		| "overriddenIds"
 	>
 > {
 	const refs = layerRuleRefs(parts);
@@ -70,6 +78,7 @@ export function layerDefinitionsOf(
 		enableRuleIds: [...parts.enableRules.keys()],
 		displayRuleIds: [...parts.displayRules.keys()],
 		ruleRefIds: { enable: [...refs.enable], display: [...refs.display] },
+		overriddenIds: [...overriddenControlIds(parts)],
 	};
 }
 

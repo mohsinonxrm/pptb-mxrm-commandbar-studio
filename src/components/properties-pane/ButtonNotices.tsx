@@ -1,6 +1,13 @@
+import { useState } from "react";
 import { Button, Caption1, Link, makeStyles, tokens } from "@fluentui/react-components";
+import { ConfirmDialog } from "@/components/modals/ConfirmDialog";
 import { MessageSlot, type SlotMessage } from "@/components/shared/MessageSlot";
-import { canCustomiseButton, useRibbonStore } from "@/store/ribbonStore";
+import {
+	canCustomiseButton,
+	overrideControlChanged,
+	scopeOf,
+	useRibbonStore,
+} from "@/store/ribbonStore";
 import { useSessionStore } from "@/store/sessionStore";
 import { useSelectionStore } from "@/store/selectionStore";
 import { useModernCommandStore } from "@/store/modernCommandStore";
@@ -48,6 +55,19 @@ export function ButtonNotices({
 	const styles = useStyles();
 	const customizeOobButton = useRibbonStore((s) => s.customizeOobButton);
 	const customiseButton = useRibbonStore((s) => s.customiseButton);
+	const removeOverride = useRibbonStore((s) => s.removeOverride);
+	const keepOverride = useRibbonStore((s) => s.keepOverride);
+	// Remove override (#324): pending, published (waiting for a reload), or neither.
+	const overrideRemoval = useRibbonStore((s) =>
+		s.reloadRequiredOverrideIds.includes(button.id)
+			? "published"
+			: s.removedOverrideIds[scopeOf(location)].includes(button.id)
+				? "pending"
+				: null,
+	);
+	const [confirmingRemove, setConfirmingRemove] = useState(false);
+	// Any place of it in the scope moved or changed: Remove override discards that (#324).
+	const changedSinceLoad = useRibbonStore((s) => overrideControlChanged(s, location, button.id));
 	const conflicts = useRibbonStore((s) => s.conflicts);
 	const hiddenOnModern = useRibbonStore(
 		(s) =>
@@ -66,7 +86,7 @@ export function ButtonNotices({
 	const selectButtonInContext = useSelectionStore((s) => s.selectButtonInContext);
 	const appNames = useModernAppNames();
 	const selectCommand = useModernCommandStore((s) => s.selectCommand);
-	const canCustomise = canCustomiseButton(location, tabId, button);
+	const canCustomise = canCustomiseButton(location, tabId, button) && !overrideRemoval;
 
 	const messages: SlotMessage[] = [];
 
@@ -82,9 +102,10 @@ export function ButtonNotices({
 			button.origin === "oob"
 				? "Out-of-the-box button"
 				: `From the managed solution${solutionName ? ` ${solutionName}` : ""}${publisher ? ` by ${publisher}` : ""}`;
-		const body = readOnly
-			? undefined
-			: "You can't edit it directly: customise a copy, or create an override, to change it.";
+		const body =
+			readOnly || overrideRemoval
+				? undefined
+				: "You can't edit it directly: customise a copy, or create an override, to change it.";
 		const actions = (
 			<>
 				{!readOnly && canCustomise && (
@@ -102,7 +123,7 @@ export function ButtonNotices({
 						Customise button
 					</Button>
 				)}
-				{!readOnly && (
+				{!readOnly && !overrideRemoval && (
 					<Button
 						size="small"
 						onClick={() => customizeOobButton(location, tabId, groupId, button.id)}
@@ -122,17 +143,67 @@ export function ButtonNotices({
 		});
 	}
 
+	// Your layer overrides this control (#112), and Remove override takes it away again (#324).
+	// One published this session has no known original yet: it waits for a reload.
+	const carriesMenu = !inMenu && !!loaded && overrideCarriesMenu(loaded);
+	if (overrideRemoval === "pending") {
+		messages.push({
+			id: "override",
+			intent: "warning",
+			title: "Override removed on publish",
+			body: "Publishing removes your override, so the original control shows again. Until you reload the entity, this shows your override as it was loaded, and it can't be changed.",
+			dismissible: false,
+			actions: (
+				<Button size="small" onClick={() => keepOverride(scopeOf(location), button.id)}>
+					Keep override
+				</Button>
+			),
+		});
+	} else if (overrideRemoval === "published") {
+		messages.push({
+			id: "override",
+			intent: "warning",
+			title: "Override removed",
+			body: "Your override was removed, so the original control shows. This still shows the override: reload the entity to see the original before changing it.",
+			dismissible: false,
+		});
+	} else if (loaded?.overridden && loaded.origin === "unmanaged") {
+		messages.push({
+			id: "override",
+			intent: "info",
+			title: "Your customizations override this control",
+			body: "You published this override in this session. To remove it, reload the entity first.",
+			dismissible: false,
+		});
+	} else if (loaded?.overridden && !inMenu) {
+		messages.push({
+			id: "override",
+			intent: "info",
+			title: "Your customizations override this control",
+			body:
+				(carriesMenu
+					? "Dynamics 365 shows your override in its place, menu included. Adding, editing or moving an item in its menu rewrites that override with the whole menu."
+					: "Dynamics 365 shows your override in its place.") +
+				" Remove override to show the original again.",
+			dismissible: false,
+			actions: (
+				<Button
+					size="small"
+					onClick={() =>
+						changedSinceLoad
+							? setConfirmingRemove(true)
+							: removeOverride(location, button.id)
+					}
+				>
+					Remove override
+				</Button>
+			),
+		});
+	}
+
 	// An override of a flyout or split button that isn't yours carries its whole menu (#112).
-	if (!inMenu && loaded && overrideCarriesMenu(loaded)) {
-		if (loaded.overridden && button.origin !== "unmanaged")
-			messages.push({
-				id: "menu-override",
-				intent: "info",
-				title: "Your customizations override this control",
-				body: "Dynamics 365 shows your override in its place, menu included. Adding, editing or moving an item in its menu rewrites that override with the whole menu.",
-				dismissible: false,
-			});
-		else if (button.origin === "unmanaged")
+	if (carriesMenu && !loaded?.overridden) {
+		if (button.origin === "unmanaged")
 			messages.push({
 				id: "menu-override",
 				intent: "info",
@@ -194,5 +265,25 @@ export function ButtonNotices({
 	}
 
 	if (messages.length === 0) return null;
-	return <MessageSlot scope="properties" messages={messages} className={styles.slot} />;
+	return (
+		<>
+			<MessageSlot scope="properties" messages={messages} className={styles.slot} />
+			{confirmingRemove && (
+				<ConfirmDialog
+					open
+					title="Discard unpublished changes?"
+					confirmLabel="Remove override"
+					destructive
+					onConfirm={() => {
+						removeOverride(location, button.id);
+						setConfirmingRemove(false);
+					}}
+					onCancel={() => setConfirmingRemove(false)}
+				>
+					Removing the override discards your unpublished changes to{" "}
+					<code>{button.id}</code>.
+				</ConfirmDialog>
+			)}
+		</>
+	);
 }
