@@ -91,6 +91,10 @@ export function summarizePublish(input: PublishSummaryInput): PublishChange[] {
 		{ kind: "tab" | "group"; label: string; location: RibbonLocation }
 	>();
 	const tabsNow = new Map<string, { label: string; location: RibbonLocation }>();
+	const containersNow = new Map<
+		string,
+		{ kind: "tab" | "group"; label: string; location: RibbonLocation }
+	>();
 	for (const { current, baseline } of input.locations) {
 		for (const { button } of indexButtons(current).values())
 			if (!buttonsNow.has(button.id))
@@ -111,8 +115,20 @@ export function summarizePublish(input: PublishSummaryInput): PublishChange[] {
 					location: baseline.location,
 				});
 		}
-		for (const tab of current.tabs)
+		for (const tab of current.tabs) {
 			tabsNow.set(tab.id, { label: tab.label, location: current.location });
+			containersNow.set(tab.id, {
+				kind: "tab",
+				label: tab.label,
+				location: current.location,
+			});
+			for (const g of tab.groups)
+				containersNow.set(g.id, {
+					kind: "group",
+					label: g.label,
+					location: current.location,
+				});
+		}
 	}
 	const moved = new Set(plan.movedButtons.map((m) => m.id));
 
@@ -178,6 +194,24 @@ export function summarizePublish(input: PublishSummaryInput): PublishChange[] {
 			preposition: "from",
 		});
 	}
+	// Hidden and shown tabs and groups (#323).
+	for (const [ids, kind, verb, preposition] of [
+		[plan.hiddenContainerIds ?? [], "hide", "Hide", "on"],
+		[plan.unhiddenContainerIds ?? [], "show", "Show", "again on"],
+	] as const)
+		for (const id of ids) {
+			// Its name now: it may have been renamed this session.
+			const c = containersNow.get(id) ?? containersBefore.get(id);
+			add(
+				kind,
+				`${verb} ${c?.kind === "group" ? "group" : "tab"}`,
+				c ? titleOf(c.label) : id,
+				{
+					location: c?.location,
+					preposition,
+				},
+			);
+		}
 	for (const id of plan.deletedContainerIds) {
 		const c = containersBefore.get(id);
 		add(

@@ -555,6 +555,7 @@ export interface PublishRibbonInput {
 				| "uncustomisedEnableRuleIds"
 				| "uncustomisedDisplayRuleIds"
 				| "removedOverrideIds"
+				| "unhiddenContainerIds"
 			>
 		>;
 	/** Organisation base language for edited labels (#50). Read from the organisation when omitted. */
@@ -857,7 +858,11 @@ export async function buildMergedRibbonDiffXml(
 		editedEnableRuleIds: input.plan.editedEnableRuleIds,
 		editedDisplayRuleIds: input.plan.editedDisplayRuleIds,
 		deletedControlIds: input.plan.deletedButtonIds,
-		unhiddenControlIds: input.plan.unhiddenButtonIds,
+		// A shown tab or group (#323) loses its hide the same way.
+		unhiddenControlIds: [
+			...input.plan.unhiddenButtonIds,
+			...(input.plan.unhiddenContainerIds ?? []),
+		],
 		foldedControlIds: input.plan.foldedMenuItemIds,
 		deletedContainerIds: plan.deletedContainerIds,
 		movedControls: plan.movedButtons,

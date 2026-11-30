@@ -277,6 +277,10 @@ export function ModernCommandBar({ tab, location }: ModernCommandBarProps) {
 		setDragging(null);
 	}
 
+	// Hidden itself, or by its hidden group or tab (#323).
+	const hiddenHere = (button: RibbonButton, groupId: string) =>
+		button.hidden || !!tab.hidden || !!tab.groups.find((g) => g.id === groupId)?.hidden;
+
 	return (
 		<>
 			<div className={styles.root}>
@@ -297,7 +301,7 @@ export function ModernCommandBar({ tab, location }: ModernCommandBarProps) {
 								content={
 									isGlobalOobReadOnly(button)
 										? "OOB global command bar buttons cannot be customized."
-										: `${captionOf(button.label, locLabels, undefined, button.source?.labelToken)}${kindNote(button)}${button.hidden ? " — hidden" : ""}${modernNote(button)}`
+										: `${captionOf(button.label, locLabels, undefined, button.source?.labelToken)}${kindNote(button)}${hiddenHere(button, groupId) ? " — hidden" : ""}${modernNote(button)}`
 								}
 								relationship="label"
 							>
@@ -306,7 +310,7 @@ export function ModernCommandBar({ tab, location }: ModernCommandBarProps) {
 									className={[
 										styles.button,
 										selectedButtonId === button.id ? styles.buttonSelected : "",
-										button.hidden ? styles.buttonHidden : "",
+										hiddenHere(button, groupId) ? styles.buttonHidden : "",
 										button.custom ? styles.buttonCustom : "",
 									]
 										.filter(Boolean)
@@ -314,7 +318,7 @@ export function ModernCommandBar({ tab, location }: ModernCommandBarProps) {
 									aria-current={
 										selectedButtonId === button.id ? "true" : undefined
 									}
-									aria-label={`${captionOf(button.label, locLabels, undefined, button.source?.labelToken)}${kindNote(button)}${button.hidden ? " — hidden" : ""}${modernNote(button)}`}
+									aria-label={`${captionOf(button.label, locLabels, undefined, button.source?.labelToken)}${kindNote(button)}${hiddenHere(button, groupId) ? " — hidden" : ""}${modernNote(button)}`}
 									onClick={() =>
 										selectButtonInContext(location, tab.id, groupId, button.id)
 									}
@@ -365,7 +369,9 @@ export function ModernCommandBar({ tab, location }: ModernCommandBarProps) {
 									{button.menu && (
 										<ChevronDownRegular fontSize={12} aria-label="Has a menu" />
 									)}
-									{button.hidden && <EyeOffRegular fontSize={12} aria-hidden />}
+									{hiddenHere(button, groupId) && (
+										<EyeOffRegular fontSize={12} aria-hidden />
+									)}
 									{button.custom && (
 										<Badge
 											style={{ flexShrink: 0 }}

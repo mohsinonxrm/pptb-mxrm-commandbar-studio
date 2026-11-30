@@ -21,6 +21,7 @@ import {
 } from "@fluentui/react-components";
 import {
 	AddRegular,
+	EyeOffRegular,
 	EyeRegular,
 	TranslateRegular,
 	GroupRegular,
@@ -48,7 +49,7 @@ import {
 } from "@/utils/ribbonProvenance";
 import type { RibbonButton, RibbonGroup, RibbonTab } from "@/types/ribbon";
 import { idCaption } from "@/utils/displayText";
-import { newGroupBlockedReason } from "@/utils/globalTab";
+import { isGlobalTab, newGroupBlockedReason } from "@/utils/globalTab";
 
 /**
  * The left pane's Structure tab (#194): the location's ribbon as a tree of
@@ -133,6 +134,7 @@ export function StructurePane() {
 	const layers = useRibbonStore((s) => s.layers);
 	const renameTab = useRibbonStore((s) => s.renameTab);
 	const deleteTab = useRibbonStore((s) => s.deleteTab);
+	const setContainerHidden = useRibbonStore((s) => s.setContainerHidden);
 	const reorderTabs = useRibbonStore((s) => s.reorderTabs);
 	const hasTable = useSessionStore((s) => !!s.activeEntity);
 	// The open table's ribbon is in the store (until then it's empty, or the previous table's).
@@ -448,7 +450,10 @@ export function StructurePane() {
 					}
 					actions={actionsButton(text, choose, openMenu)}
 				>
-					<span className={styles.label}>{text}</span>
+					<span className={mergeClasses(styles.label, group.hidden && styles.hidden)}>
+						{text}
+						{group.hidden && " (hidden)"}
+					</span>
 				</TreeItemLayout>
 				<Tree>{bySequence(group.buttons).map((b) => renderButton(tab, group, b))}</Tree>
 			</TreeItem>
@@ -488,7 +493,10 @@ export function StructurePane() {
 					}
 					actions={actionsButton(text, () => chooseTab(tab), openMenu)}
 				>
-					<span className={styles.label}>{text}</span>
+					<span className={mergeClasses(styles.label, tab.hidden && styles.hidden)}>
+						{text}
+						{tab.hidden && " (hidden)"}
+					</span>
 				</TreeItemLayout>
 				<Tree>{bySequence(tab.groups).map((g) => renderGroup(tab, g))}</Tree>
 			</TreeItem>
@@ -634,6 +642,28 @@ export function StructurePane() {
 								Move down
 							</MenuItem>
 							<MenuDivider />
+							{/* A loaded tab that isn't yours, with a HideCustomAction (#323): yours and new
+							    ones are deleted. Not the global command bar, read-only (#166). */}
+							{(tabMenu.tab.hidden ||
+								(baseline[location].tabs.some((t) => t.id === tabMenu.tab.id) &&
+									!ownContainerIds({ layers }, location)?.includes(
+										tabMenu.tab.id,
+									) &&
+									!isGlobalTab(location, tabMenu.tab.id))) && (
+								<MenuItem
+									icon={tabMenu.tab.hidden ? <EyeRegular /> : <EyeOffRegular />}
+									onClick={() =>
+										setContainerHidden(
+											location,
+											tabMenu.tab.id,
+											null,
+											!tabMenu.tab.hidden,
+										)
+									}
+								>
+									{tabMenu.tab.hidden ? "Show tab" : "Hide tab"}
+								</MenuItem>
+							)}
 							<MenuItem
 								disabled={!canDeleteTab(tabMenu.tab)}
 								onClick={() => setDeletingTab(tabMenu.tab)}

@@ -270,14 +270,19 @@ export function RibbonListView({ tab, location }: { tab: RibbonTab; location: Ri
 			renderHeaderCell: () => header("Visible"),
 			renderCell: ({ button, label, groupId }) => {
 				const locked = isGlobalOobReadOnly(location, tab.id, button);
+				// Its hidden group or tab hides it either way (#323).
+				const containerHidden =
+					!!tab.hidden || !!tab.groups.find((g) => g.id === groupId)?.hidden;
 				return (
 					<Tooltip
 						content={
 							locked
 								? "Microsoft's global command bar buttons can't be changed."
-								: button.hidden
-									? "Hidden"
-									: "Shown"
+								: containerHidden
+									? "Its group or tab is hidden, so it doesn't show either way."
+									: button.hidden
+										? "Hidden"
+										: "Shown"
 						}
 						relationship="description"
 					>

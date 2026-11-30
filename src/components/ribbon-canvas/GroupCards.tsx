@@ -2,6 +2,8 @@ import { useRef, useState } from "react";
 import {
 	Badge,
 	Button,
+	MessageBar,
+	MessageBarBody,
 	Text,
 	Tooltip,
 	makeStyles,
@@ -131,6 +133,8 @@ const useStyles = makeStyles({
 		border: `1px solid ${tokens.colorBrandStroke1}`,
 	},
 	rowHidden: { color: tokens.colorNeutralForeground3 },
+	// A hidden group (#323): its buttons don't show either.
+	cardHidden: { opacity: 0.6 },
 	handle: { color: tokens.colorNeutralForeground3, flexShrink: 0 },
 	handleOff: { visibility: "hidden" },
 	label: { flex: 1, minWidth: 0 },
@@ -295,6 +299,14 @@ export function GroupCards({ tab, location }: { tab: RibbonTab; location: Ribbon
 					},
 				}}
 			>
+				{tab.hidden && (
+					<MessageBar intent="info">
+						<MessageBarBody>
+							This tab is hidden, so none of its groups and buttons show. Show it from
+							its menu in the structure pane.
+						</MessageBarBody>
+					</MessageBar>
+				)}
 				<div
 					ref={rootRef}
 					className={styles.root}
@@ -405,12 +417,13 @@ function GroupCard({
 		<section
 			ref={setNodeRef}
 			role="listitem"
-			aria-label={title}
+			aria-label={group.hidden ? `${title} — hidden` : title}
 			data-group-card={group.id}
 			className={mergeClasses(
 				styles.card,
 				selected && styles.cardSelected,
 				dropping && styles.cardOver,
+				(group.hidden || tab.hidden) && styles.cardHidden,
 			)}
 		>
 			<div className={styles.header}>
@@ -439,6 +452,11 @@ function GroupCard({
 						</Text>
 					</Button>
 				</Tooltip>
+				{group.hidden && (
+					<Badge size="medium" appearance="outline" color="subtle">
+						Hidden
+					</Badge>
+				)}
 				<Tooltip content="Group options" relationship="label">
 					<Button
 						appearance="subtle"

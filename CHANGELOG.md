@@ -22,6 +22,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### ✨ Added
 
+- **Hide a tab or group (#323).** Microsoft documents hiding any ribbon element with a
+  HideCustomAction, but CBS could hide buttons only, and refused to delete another solution's tab
+  or group with "hide it instead". The tab menu (structure pane) and the group menu now have
+  **Hide tab** and **Hide group** for a loaded tab or group that isn't yours. Yours can be
+  deleted, and the global command bar stays read-only. A hidden one is dimmed on the canvas, and
+  Simulate leaves its buttons off the bar. **Show** takes the hide away again, and the publish
+  dialog lists both. After a publish, Unified Interface leaves the tab or group and its buttons
+  out (checked live on a grid group and a form tab), and once you reload it's listed under
+  "Hidden by customizations", where it can be un-hidden. Importing RibbonDiffXml now applies a
+  hide of a whole tab or group too.
+
 - **Remove an override (#324).** Create override replaces a Microsoft or managed control with
   your layer's copy, menu included, and until now the only way back was importing an empty
   ribbon for the entity, which removes everything else too. Properties now says when your layer

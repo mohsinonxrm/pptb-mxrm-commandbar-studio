@@ -383,7 +383,7 @@ describe("CustomActions are applied to the loaded ribbon", () => {
 		expect(plan.hasChanges).toBe(true);
 	});
 
-	it("reports what it can't apply: unused definitions, scaling, group hides", () => {
+	it("reports what it can't apply: unused definitions, scaling; hides a group (#323)", () => {
 		const xml = `<RibbonDiffXml><CustomActions>
       <CustomAction Id="cbs.Scale" Location="${MAIN}.Scaling._children" Sequence="10"><CommandUIDefinition><MaxSize Id="x" GroupId="${MGMT}" Sequence="10" Size="Large"/></CommandUIDefinition></CustomAction>
       <HideCustomAction HideActionId="cbs.HideGroup" Location="${MGMT}"/>
@@ -396,15 +396,16 @@ describe("CustomActions are applied to the loaded ribbon", () => {
 			expect.arrayContaining([
 				expect.stringContaining("<MaxSize> scaling isn't imported"),
 				expect.stringContaining(
-					`Hiding ${MGMT}: hiding whole groups or tabs isn't supported`,
-				),
-				expect.stringContaining(
 					"Command cbs.Orphan.Command was imported but no button on the loaded ribbon uses it",
 				),
 				expect.stringContaining(
 					"Enable rule cbs.Orphan.Rule was imported but no command a button uses references it",
 				),
 			]),
+		);
+		// A whole group's hide is applied to the canvas now (#323).
+		expect(result.applied.some((m) => m.startsWith(`Hid group`) && m.includes(MGMT))).toBe(
+			true,
 		);
 	});
 

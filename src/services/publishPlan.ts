@@ -171,6 +171,10 @@ export interface ScopePlan {
 	foldedMenuItemIds: string[];
 	/** Buttons hidden when loaded / last published and visible now. */
 	unhiddenButtonIds: string[];
+	/** Loaded tabs and groups hidden this session (#323): a HideCustomAction at their id. */
+	hiddenContainerIds: string[];
+	/** Tabs and groups hidden by a publish of this session and shown again (#323). */
+	unhiddenContainerIds: string[];
 	/** Tabs and groups the layer adds that were removed this session (#48). */
 	deletedContainerIds: string[];
 	/** Buttons the layer adds that were moved or re-sequenced (#26). */
@@ -265,6 +269,8 @@ export function planScope(input: PlanInput): ScopePlan {
 	const deleted: string[] = [];
 	const folded: string[] = [];
 	const unhidden: string[] = [];
+	const hiddenContainers: string[] = [];
+	const unhiddenContainers: string[] = [];
 	const deletedContainers: string[] = [];
 	const moved: MovedControl[] = [];
 	const editedTabIds: string[] = [];
@@ -695,10 +701,64 @@ export function planScope(input: PlanInput): ScopePlan {
 			}
 		}
 
+		// Hidden and shown tabs and groups (#323). A new one isn't hidden: it's deleted.
+		for (const tab of current.tabs) {
+			const bt = baseTabs.get(tab.id);
+			const containers = [
+				{
+					kind: "tab",
+					id: tab.id,
+					label: tab.label,
+					hidden: !!tab.hidden,
+					was: bt && !!bt.hidden,
+				},
+				...tab.groups.map((g) => {
+					const bg = baseGroups.get(g.id);
+					return {
+						kind: "group",
+						id: g.id,
+						label: g.label,
+						hidden: !!g.hidden,
+						was: bg && !!bg.hidden,
+					};
+				}),
+			];
+			for (const c of containers) {
+				if (c.was === undefined) {
+					if (c.hidden)
+						unsupported.push(
+							`Hiding new ${c.kind} "${c.label}" (${c.id}) — it isn't published yet; delete it instead`,
+						);
+				} else if (c.hidden && !c.was) hiddenContainers.push(c.id);
+				else if (!c.hidden && c.was) unhiddenContainers.push(c.id);
+			}
+		}
+
+		// What this publish adds to a hidden tab or group won't show (#323 review).
+		const loadedControls = new Set(
+			baseline.tabs.flatMap((t) =>
+				t.groups.flatMap((g) => groupControls(g).map((b) => b.id)),
+			),
+		);
+		for (const tab of current.tabs)
+			for (const g of tab.groups) {
+				const hiddenBy = tab.hidden ? `tab ${tab.id}` : g.hidden ? `group ${g.id}` : null;
+				if (!hiddenBy) continue;
+				if (!baseGroups.has(g.id))
+					warnings.push(
+						`New group "${g.label}" (${g.id}) is in hidden ${hiddenBy}, so it won't show`,
+					);
+				for (const b of groupControls(g))
+					if (!loadedControls.has(b.id))
+						warnings.push(
+							`"${b.label}" (${b.id}) is in hidden ${hiddenBy}, so it won't show`,
+						);
+			}
+
 		// Deleted tabs and groups (#48). A group goes with its deleted tab.
 		const notOwn = (kind: string, id: string) =>
 			unsupported.push(
-				`Removing ${kind} ${id} — only tabs and groups your unmanaged customizations add can be deleted; hide it instead`,
+				`Removing ${kind} ${id} — only tabs and groups your unmanaged customizations add can be deleted; hide it instead (Hide ${kind} in its menu)`,
 			);
 		for (const bt of baseline.tabs) {
 			if (!curTabIds.has(bt.id)) {
@@ -977,6 +1037,8 @@ export function planScope(input: PlanInput): ScopePlan {
 			deleted.length > 0 ||
 			unhidden.length > 0 ||
 			unhiddenLayer.length > 0 ||
+			hiddenContainers.length > 0 ||
+			unhiddenContainers.length > 0 ||
 			deletedContainers.length > 0 ||
 			moved.length > 0 ||
 			editedLocLabelIds.length > 0 ||
@@ -994,6 +1056,8 @@ export function planScope(input: PlanInput): ScopePlan {
 		deletedButtonIds: deleted,
 		foldedMenuItemIds: folded,
 		unhiddenButtonIds: [...unhidden, ...unhiddenLayer],
+		hiddenContainerIds: hiddenContainers,
+		unhiddenContainerIds: unhiddenContainers,
 		deletedContainerIds: deletedContainers,
 		movedButtons: moved,
 		editedLocLabelIds,

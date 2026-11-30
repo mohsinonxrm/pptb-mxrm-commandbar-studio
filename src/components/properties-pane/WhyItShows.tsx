@@ -15,6 +15,7 @@ import { useDisplayText } from "@/hooks/useDisplayText";
 import {
 	classicEntryVerdict,
 	classicOffBar,
+	inHiddenContainer,
 	modernEntryVerdict,
 	modernOffBar,
 	type EntryVerdict,
@@ -242,6 +243,7 @@ function RuleRow({
 
 const OFF_BAR: Record<OffBar, string> = {
 	hidden: "A HideCustomAction hides it, so it isn't on the bar.",
+	hiddenContainer: "Its tab or group is hidden, so it isn't on the bar.",
 	hiddenByModern: "A migrated modern command hides it in every app, so it isn't on the bar.",
 	contextualTab:
 		"It's on the chart designer's tab, which Unified Interface shows while a chart is edited, not on the page's bar.",
@@ -315,6 +317,7 @@ export function WhyItShows({ target }: { target: WhyTarget }) {
 	const canvasMode = useUIStore((s) => s.canvasMode);
 	const setCanvasMode = useUIStore((s) => s.setCanvasMode);
 	const locLabels = useRibbonStore((s) => s.locLabels);
+	const ribbons = useRibbonStore((s) => s.ribbons);
 	const captionOf = useDisplayText();
 
 	// The bar's own entry, where the command is on it (a migrated command may stand in for a
@@ -331,7 +334,12 @@ export function WhyItShows({ target }: { target: WhyTarget }) {
 			const entry = entries.find((e) => e.kind === "classic" && e.button.id === button.id);
 			if (entry?.kind === "classic")
 				return { verdict: entry.verdict, standIn: entry.replacedBy };
-			const off = classicOffBar(button, tabId, overrides.get(button.id));
+			const off = classicOffBar(
+				button,
+				tabId,
+				overrides.get(button.id),
+				inHiddenContainer(ribbons[location]?.tabs ?? [], tabId, button.id),
+			);
 			if (off) return { verdict: { outcome: false, rules: [], offBar: off } };
 			return { verdict: classicEntryVerdict(button, rules, context).verdict };
 		};
@@ -357,7 +365,7 @@ export function WhyItShows({ target }: { target: WhyTarget }) {
 			own: modern(target.command),
 			parent: target.parent && modern(target.parent),
 		};
-	}, [target, entries, rules, context, overrides, page]);
+	}, [target, entries, rules, context, overrides, page, ribbons, location]);
 
 	if (!page || !context || !judged)
 		return (

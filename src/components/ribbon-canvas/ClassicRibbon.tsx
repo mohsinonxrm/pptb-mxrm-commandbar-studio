@@ -479,7 +479,13 @@ export function ClassicRibbon({ tab, location }: ClassicRibbonProps) {
 								}
 							}}
 						>
-							<div style={useStyles.groupButtons}>
+							<div
+								style={{
+									...useStyles.groupButtons,
+									// A hidden group or tab (#323): its buttons don't show either.
+									...(group.hidden || tab.hidden ? { opacity: 0.5 } : {}),
+								}}
+							>
 								{group.buttons.map((button) => (
 									<React.Fragment key={button.id}>
 										{/* Drop slot BEFORE this button — visible only when drag is active */}
@@ -532,7 +538,10 @@ export function ClassicRibbon({ tab, location }: ClassicRibbonProps) {
 								content={`Template: ${group.template || "Flexible2"}`}
 								relationship="description"
 							>
-								<div style={useStyles.groupLabel}>{groupText(group)}</div>
+								<div style={useStyles.groupLabel}>
+									{groupText(group)}
+									{(group.hidden || tab.hidden) && " (hidden)"}
+								</div>
 							</Tooltip>
 						</DroppableGroupContainer>
 					))}

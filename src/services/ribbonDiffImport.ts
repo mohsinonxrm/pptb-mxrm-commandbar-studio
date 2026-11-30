@@ -641,10 +641,24 @@ export function importRibbonDiffXml(input: RibbonDiffImportInput): RibbonDiffImp
 			}
 			return;
 		}
-		if (findGroup(location) || findTab(location)) {
-			return notApplied.push(
-				`Hiding ${location}: hiding whole groups or tabs isn't supported yet — hide their buttons.`,
+		// A whole group or tab (#323): hidden on the canvas, written as the same HideCustomAction.
+		const groupHit = findGroup(location);
+		const tabHit = groupHit ? undefined : findTab(location);
+		const target: RibbonGroup | RibbonTab | undefined = groupHit?.group ?? tabHit?.tab;
+		const at = groupHit?.location ?? tabHit?.location;
+		if (target && at) {
+			if (target.hidden) {
+				upToDate++;
+				return;
+			}
+			target.hidden = true;
+			noteScope(at, location);
+			noteId(el.getAttribute("HideActionId"), `${location}.HideAction`);
+			ribbonChanged = true;
+			applied.push(
+				`Hid ${groupHit ? "group" : "tab"} ${target.label} (${location}) on ${at}`,
 			);
+			return;
 		}
 		notApplied.push(
 			`Hiding ${location}: not found in the loaded ribbon (it may belong to another entity, or already be hidden by your customizations).`,
