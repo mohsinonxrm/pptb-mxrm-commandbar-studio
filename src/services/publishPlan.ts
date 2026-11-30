@@ -63,6 +63,8 @@ export interface PlanLayerOwnership {
 	displayRuleIds?: ReadonlySet<string> | readonly string[];
 	/** Rules the layer's CommandDefinitions use (#325). Unknown when absent. */
 	ruleRefIds?: { enable: readonly string[]; display: readonly string[] };
+	/** Controls the layer overrides (#324). Unknown when absent. */
+	overriddenIds?: ReadonlySet<string> | readonly string[];
 }
 
 export interface PlanInput {
@@ -126,6 +128,10 @@ export interface PlanInput {
 	reloadRequiredCommandIds?: readonly string[];
 	reloadRequiredEnableRuleIds?: readonly string[];
 	reloadRequiredDisplayRuleIds?: readonly string[];
+	/** Controls whose override in this scope's layer the user removed (#324). */
+	removedOverrideIds?: readonly string[];
+	/** Overrides removed and published: the control waits for a reload (#324). */
+	reloadRequiredOverrideIds?: readonly string[];
 }
 
 /**
@@ -154,6 +160,8 @@ export interface ScopePlan {
 	/** Rules whose layer EnableRule / DisplayRule is removed (#325, "Uncustomise"). */
 	uncustomisedEnableRuleIds: string[];
 	uncustomisedDisplayRuleIds: string[];
+	/** Controls whose override CustomAction is removed (#324, "Remove override"). */
+	removedOverrideIds: string[];
 	/** Unmanaged buttons removed this session. */
 	deletedButtonIds: string[];
 	/**
@@ -925,6 +933,37 @@ export function planScope(input: PlanInput): ScopePlan {
 
 	const unhiddenLayer = (input.unhiddenLayerHideIds ?? []).filter((id) => !unhidden.includes(id));
 
+	// Remove override (#324): only an override this scope's layer has (without layer data, the
+	// publish removes what the layer it reads has). The control stays as loaded until the entity
+	// is reloaded: a change to it would write a new override.
+	const layerOverrides = input.layer?.overriddenIds ? asSet(input.layer.overriddenIds) : null;
+	const removedOverrideIds = [...new Set(input.removedOverrideIds ?? [])].filter(
+		(id) => !layerOverrides || layerOverrides.has(id),
+	);
+	const lockedOverrides = new Map<string, string>();
+	for (const id of input.removedOverrideIds ?? [])
+		lockedOverrides.set(
+			id,
+			"its override is removed on publish; undo the change, or keep the override",
+		);
+	for (const id of input.reloadRequiredOverrideIds ?? [])
+		lockedOverrides.set(id, "its override was removed; reload the entity before changing it");
+	for (const { current, baseline } of input.locations)
+		for (const tab of current.tabs)
+			for (const group of tab.groups)
+				for (const b of groupControls(group)) {
+					const why = lockedOverrides.get(b.id);
+					if (!why) continue;
+					const loaded = baseline.tabs
+						.find((t) => t.id === tab.id)
+						?.groups.find((g) => g.id === group.id);
+					const was = loaded
+						? groupControls(loaded).find((c) => c.id === b.id)
+						: undefined;
+					if (!was || !same(was, b))
+						unsupported.push(`Changes to "${b.label}" (${b.id}) — ${why}`);
+				}
+
 	return {
 		hasChanges:
 			generatorChange ||
@@ -934,6 +973,7 @@ export function planScope(input: PlanInput): ScopePlan {
 			editedDisplayRuleIds.length > 0 ||
 			uncustomisedEnableRuleIds.length > 0 ||
 			uncustomisedDisplayRuleIds.length > 0 ||
+			removedOverrideIds.length > 0 ||
 			deleted.length > 0 ||
 			unhidden.length > 0 ||
 			unhiddenLayer.length > 0 ||
@@ -950,6 +990,7 @@ export function planScope(input: PlanInput): ScopePlan {
 		editedDisplayRuleIds,
 		uncustomisedEnableRuleIds,
 		uncustomisedDisplayRuleIds,
+		removedOverrideIds,
 		deletedButtonIds: deleted,
 		foldedMenuItemIds: folded,
 		unhiddenButtonIds: [...unhidden, ...unhiddenLayer],

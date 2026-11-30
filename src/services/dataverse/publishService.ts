@@ -554,6 +554,7 @@ export interface PublishRibbonInput {
 				| "uncustomisedCommandIds"
 				| "uncustomisedEnableRuleIds"
 				| "uncustomisedDisplayRuleIds"
+				| "removedOverrideIds"
 			>
 		>;
 	/** Organisation base language for edited labels (#50). Read from the organisation when omitted. */
@@ -867,6 +868,7 @@ export async function buildMergedRibbonDiffXml(
 		retainedDisplayRuleIds,
 		uncustomisedEnableRuleIds: input.plan.uncustomisedEnableRuleIds,
 		uncustomisedDisplayRuleIds: input.plan.uncustomisedDisplayRuleIds,
+		removedOverrideIds: input.plan.removedOverrideIds,
 	});
 
 	// The merge keeps a rule a command of the merged layer still uses (#325 review): say so instead

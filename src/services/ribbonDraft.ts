@@ -145,8 +145,13 @@ type BaselineState = Pick<
 
 let lastFingerprint: { of: unknown[]; value: string } | null = null;
 
-/** Layer snapshot fields added by #325, left out of the fingerprint (see baselineFingerprint). */
-const DERIVED_LAYER_KEYS = new Set(["enableRuleIds", "displayRuleIds", "ruleRefIds"]);
+/** Layer snapshot fields added by #325 and #324, left out of the fingerprint (see baselineFingerprint). */
+const DERIVED_LAYER_KEYS = new Set([
+	"enableRuleIds",
+	"displayRuleIds",
+	"ruleRefIds",
+	"overriddenIds",
+]);
 
 /** Fingerprint of the loaded ribbon (cached: state is updated immutably). */
 export function baselineFingerprint(state: BaselineState): string {
@@ -410,7 +415,7 @@ function isDelta(d: unknown): d is WorkspaceDelta {
 			isListDelta((x.lists as Record<string, unknown>)[f]),
 		) &&
 		isObject(x.other) &&
-		["pendingUnhides", "uncustomisedCommandIds"].every(
+		["pendingUnhides", "uncustomisedCommandIds", "removedOverrideIds"].every(
 			(f) => !(f in other) || isScopeLists(other[f]),
 		) &&
 		(!("customisedCommandIds" in other) || isArray(other.customisedCommandIds)) &&
