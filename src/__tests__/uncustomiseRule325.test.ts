@@ -274,7 +274,7 @@ describe("#325 — publish", () => {
 				plan: p,
 				languageCode: 1033,
 			}),
-		).rejects.toThrow(new RegExp(`Can't uncustomise ${OWN.replace(/\./g, "\\.")}`));
+		).rejects.toThrow(`Can't uncustomise ${OWN}:`);
 
 		const merged = mergeScopeChanges(layerParts(), emptyRibbonDiffParts(), {
 			uncustomisedEnableRuleIds: [OWN],
