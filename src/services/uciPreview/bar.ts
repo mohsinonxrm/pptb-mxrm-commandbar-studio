@@ -1,4 +1,5 @@
 import { isUnrenderedInUci } from "@/utils/controlKinds";
+import { withMenuItems } from "@/utils/ribbonMenu";
 import type {
 	CommandDefinition,
 	RibbonButton,
@@ -138,7 +139,9 @@ export type OffBar =
 	/** The modern command is switched off. */
 	| "modernDisabled"
 	/** On the Application location, it isn't on GlobalTab, the global command bar (#191 C3). */
-	| "notGlobalBar";
+	| "notGlobalBar"
+	/** Its tab or group is hidden by a HideCustomAction (#323). */
+	| "hiddenContainer";
 
 /**
  * Why `barOrder` leaves a classic control out, if it does. With every app's commands shown, one
@@ -149,9 +152,12 @@ export function classicOffBar(
 	button: RibbonButton,
 	tabId: string,
 	overrides: readonly ClassicModernOverride[] = [],
+	/** Its tab or group is hidden (#323). */
+	containerHidden = false,
 ): OffBar | undefined {
 	if (CONTEXTUAL_TAB.test(tabId)) return "contextualTab";
 	if (button.hidden) return "hidden";
+	if (containerHidden) return "hiddenContainer";
 	if (overrides.length > 0 && overrides.every((x) => x.effect === "hidden"))
 		return "hiddenByModern";
 	const replaced = overrides.some((x) => x.effect === "replaced");
@@ -164,6 +170,20 @@ export function modernOffBar(command: ModernCommand): OffBar | undefined {
 	if (command.hidden) return "modernHidden";
 	if (command.disabled) return "modernDisabled";
 	return undefined;
+}
+
+/** Whether the control with this id sits in a hidden tab or group of `tabs` (#323). */
+export function inHiddenContainer(
+	tabs: readonly RibbonTab[],
+	tabId: string,
+	buttonId: string,
+): boolean {
+	const tab = tabs.find((t) => t.id === tabId);
+	if (!tab) return false;
+	if (tab.hidden) return true;
+	return tab.groups.some(
+		(g) => g.hidden && withMenuItems(g.buttons).some((b) => b.id === buttonId),
+	);
 }
 
 /** Every classic control and modern command of the bar, in order, before any rule. */
@@ -183,7 +203,11 @@ export function barOrder(input: BarInput): BarEntry[] {
 		.sort((a, b) => a.sequence - b.sequence);
 	const groupBySlot = new Map<string, RibbonGroup>();
 	for (const tab of tabs)
-		for (const group of tab.groups) groupBySlot.set(`${tab.sequence}/${group.sequence}`, group);
+		for (const group of tab.groups)
+			// A hidden tab or group (#323) isn't in the merged ribbon: a modern command naming its
+			// slot goes last, as it will after a reload.
+			if (!tab.hidden && !group.hidden)
+				groupBySlot.set(`${tab.sequence}/${group.sequence}`, group);
 	const modernByGroup = new Map<string, ModernCommand[]>();
 	const trailing: ModernCommand[] = [];
 	for (const c of modern) {
@@ -215,7 +239,7 @@ export function barOrder(input: BarInput): BarEntry[] {
 				for (const c of before.get(i) ?? []) out.push(asModern(c, group.id));
 				const o = input.overrides?.get(button.id) ?? [];
 				const replacedBy = o.find((x) => x.effect === "replaced")?.command;
-				if (!classicOffBar(button, tab.id, o))
+				if (!classicOffBar(button, tab.id, o, !!(tab.hidden || group.hidden)))
 					out.push({
 						kind: "classic",
 						id: button.id,

@@ -28,7 +28,7 @@ reimagined with React 18, Fluent UI v9, and live Dataverse integration via
 - All 4 ribbon locations: **Home Grid**, **Sub Grid**, **Form**, **Application**
 - Built-in buttons show their captions (managed solutions' label texts; a platform key shows its last segment, e.g. "New") and icons (out-of-the-box `ModernImage` names, `$webresource:` images)
 - Tab drag-to-reorder, inline rename (double-click), `+ Add tab`
-- Context menus on buttons and groups — hide/show, duplicate, move, rename, delete, override OOB
+- Context menus on buttons, groups and tabs — hide/show (a whole tab or group too, #323), duplicate, move, rename, delete, override OOB
   (an out-of-the-box flyout or split button is overridden with its whole menu, so its label, icon
   and command can change and its items can be reordered, #112). **Remove override** in Properties
   takes your override away again on publish, so the original control shows (#324)

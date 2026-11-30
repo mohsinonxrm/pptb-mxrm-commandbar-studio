@@ -57,7 +57,7 @@ import {
 } from "@/utils/ribbonProvenance";
 import { onSolutionSwitch, useSessionStore } from "@/store/sessionStore";
 import { useSelectionStore } from "@/store/selectionStore";
-import { newButtonBlockedReason, newGroupBlockedReason } from "@/utils/globalTab";
+import { isGlobalTab, newButtonBlockedReason, newGroupBlockedReason } from "@/utils/globalTab";
 import {
 	OPEN_RECORD_ITEM_COMMAND_ID,
 	OPEN_RECORD_ITEM_LOCATIONS,
@@ -343,6 +343,16 @@ export interface RibbonStore extends RibbonStoreState {
 		template: string,
 	): void;
 	deleteGroup(location: RibbonLocation, tabId: string, groupId: string): void;
+	/**
+	 * Hides or shows a loaded tab (`groupId` null) or group with a HideCustomAction at its id
+	 * (#323). A new one isn't hidden: it can be deleted.
+	 */
+	setContainerHidden(
+		location: RibbonLocation,
+		tabId: string,
+		groupId: string | null,
+		hidden: boolean,
+	): void;
 	createTab(location: RibbonLocation, tabDef: Partial<RibbonTab>): void;
 	renameTab(location: RibbonLocation, tabId: string, newLabel: string): void;
 	deleteTab(location: RibbonLocation, tabId: string): void;
@@ -2181,6 +2191,8 @@ export const useRibbonStore = create<RibbonStore>()(
 							// nor its Description (#42); a kept title is its only token.
 							source: keepTitle ? { titleToken: title, attributes: {} } : undefined,
 							description: undefined,
+							// A copy is new, and a new group isn't hidden (#323).
+							hidden: undefined,
 							sequence: grp.sequence,
 							buttons: grp.buttons.map((b) =>
 								copyControl(
@@ -2251,6 +2263,32 @@ export const useRibbonStore = create<RibbonStore>()(
 						icon: "edit",
 						color: "info",
 					},
+				),
+			);
+		},
+
+		setContainerHidden(location, tabId, groupId, hidden) {
+			const state = get();
+			const loaded = state.baseline[location].tabs.find((t) => t.id === tabId);
+			if (!loaded || (groupId && !loaded.groups.some((g) => g.id === groupId))) return;
+			// The global command bar is read-only, as its Microsoft buttons are (#166).
+			if (hidden && isGlobalTab(location, tabId)) return;
+			set((s) =>
+				commitMutation(
+					s,
+					(ribbons) => {
+						const tab = ribbons[location].tabs.find((t) => t.id === tabId);
+						const target = groupId ? tab?.groups.find((g) => g.id === groupId) : tab;
+						if (!target) return;
+						if (hidden) target.hidden = true;
+						else delete target.hidden;
+					},
+					historyMeta(
+						hidden ? "hid" : "showed",
+						groupId ?? tabId,
+						groupId ? "group" : "tab",
+						hidden ? "eye_off" : "eye",
+					),
 				),
 			);
 		},
@@ -3299,6 +3337,27 @@ export const useRibbonStore = create<RibbonStore>()(
 						};
 					}
 					unhidden[scope] = pendingUnhides[scope];
+					// A tab or group hidden this session and un-hidden from the list shows again
+					// on the canvas too (#323 review).
+					const ids = new Set(pendingUnhides[scope]);
+					for (const loc of scope === "entity"
+						? ENTITY_LOCATIONS
+						: (["Application"] as const)) {
+						const def = current[loc];
+						const hit = def.tabs.some(
+							(t) =>
+								(t.hidden && ids.has(t.id)) ||
+								t.groups.some((g) => g.hidden && ids.has(g.id)),
+						);
+						if (!hit) continue;
+						const copy = structuredClone(def);
+						for (const t of copy.tabs) {
+							if (ids.has(t.id)) delete t.hidden;
+							for (const g of t.groups) if (ids.has(g.id)) delete g.hidden;
+						}
+						current[loc] = copy;
+						baseline[loc] = copy;
+					}
 					pendingUnhides[scope] = [];
 				}
 				// Deleted orphans of published scopes are gone from the layer (#64).

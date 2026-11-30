@@ -151,6 +151,11 @@ export interface RibbonGroup {
 	/** `Description` as loaded (absent when the element has none); written back when set (#42). */
 	description?: string;
 	buttons: RibbonButton[];
+	/**
+	 * Hidden with a HideCustomAction at its id (#323), buttons included. Set this session or by
+	 * a publish of it: the merged ribbon leaves hidden groups out, so a load never has one.
+	 */
+	hidden?: boolean;
 	/** The `<Group>` as imported from a RibbonDiffXml (#30); absent otherwise. */
 	source?: RibbonContainerSource;
 }
@@ -174,6 +179,8 @@ export interface RibbonTab {
 	description?: string;
 	tabDisplayRules: TabDisplayRule[];
 	groups: RibbonGroup[];
+	/** Hidden with a HideCustomAction at its id (#323), groups included; as RibbonGroup.hidden. */
+	hidden?: boolean;
 	/** The `<Tab>` as imported from a RibbonDiffXml (#30); absent otherwise. */
 	source?: RibbonContainerSource;
 }

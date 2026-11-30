@@ -594,6 +594,21 @@ export function generateRibbonDiffXml(input: GeneratorInput): string {
 	const displayRulesXml = referencedDisplayRules.map(generateDisplayRule).join("\n      ");
 	const locLabelsXml = referencedLocLabels.map(generateLocLabel).join("\n    ");
 
+	// Loaded tabs and groups the user hid (#323): a HideCustomAction at the container's id, as
+	// Microsoft documents for any ribbon element. Showing one again removes the hide (the merge).
+	const baselineGroups = new Map(
+		baseline.tabs.flatMap((t) => t.groups.map((g) => [g.id, g] as const)),
+	);
+	for (const tab of current.tabs) {
+		const bt = baseline.tabs.find((t) => t.id === tab.id);
+		if (bt && tab.hidden && !bt.hidden) hideCustomActions.push(generateHideAction(tab.id));
+		for (const group of tab.groups) {
+			const bg = baselineGroups.get(group.id);
+			if (bg && group.hidden && !bg.hidden)
+				hideCustomActions.push(generateHideAction(group.id));
+		}
+	}
+
 	const allCustomActions = [
 		...tabCustomActions,
 		...groupCustomActions,
@@ -947,8 +962,13 @@ function generateOobOverrideCustomAction(
 }
 
 function generateHideCustomAction(button: RibbonButton, _groupId: string): string {
-	return `<HideCustomAction HideActionId="${escapeXml(button.id)}.HideAction"
-    Location="${escapeXml(button.id)}"/>`;
+	return generateHideAction(button.id);
+}
+
+/** A HideCustomAction of the ribbon element with this id: a control, group or tab (#323). */
+function generateHideAction(id: string): string {
+	return `<HideCustomAction HideActionId="${escapeXml(id)}.HideAction"
+    Location="${escapeXml(id)}"/>`;
 }
 
 /**
