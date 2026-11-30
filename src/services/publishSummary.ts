@@ -239,6 +239,14 @@ export function summarizePublish(input: PublishSummaryInput): PublishChange[] {
 	for (const id of plan.editedDisplayRuleIds)
 		if (loadedDisplay.has(id)) add("change", "Change display rule", id);
 		else add("new", "Add display rule", id);
+	for (const id of plan.uncustomisedEnableRuleIds ?? [])
+		add("change", "Remove your copy of enable rule", id, {
+			detail: "(the original applies again)",
+		});
+	for (const id of plan.uncustomisedDisplayRuleIds ?? [])
+		add("change", "Remove your copy of display rule", id, {
+			detail: "(the original applies again)",
+		});
 	for (const id of plan.editedLocLabelIds) add("change", "Change the translations of", id);
 
 	return [...rows.values()].map(({ change, locations, preposition }) =>

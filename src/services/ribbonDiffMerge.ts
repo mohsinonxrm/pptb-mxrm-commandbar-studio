@@ -455,6 +455,13 @@ export interface ScopeMergeOptions {
 	 */
 	retainedEnableRuleIds?: Iterable<string>;
 	retainedDisplayRuleIds?: Iterable<string>;
+	/**
+	 * Rules the user uncustomised (#325): the layer's EnableRule / DisplayRule is removed, so the
+	 * out-of-the-box / other solution's rule applies again. Never your own rule that a command of
+	 * the layer still uses (see canUncustomiseRule).
+	 */
+	uncustomisedEnableRuleIds?: Iterable<string>;
+	uncustomisedDisplayRuleIds?: Iterable<string>;
 }
 
 /** Elements of a `<Menu>` that are containers, not controls. */
@@ -743,6 +750,25 @@ export function canUncustomiseCommand(
 	if (isPlatformRibbonId(commandId)) return true;
 	for (const id of layerCommandRefIds) if (id === commandId) return false;
 	return true;
+}
+
+/** Rules the layer's CommandDefinitions use (#325), by kind, read from the elements. */
+export function layerRuleRefs(parts: RibbonDiffParts): {
+	enable: Set<string>;
+	display: Set<string>;
+} {
+	const refs = rulesReferenced(parts.commandDefinitions.values());
+	return { enable: refs.EnableRule, display: refs.DisplayRule };
+}
+
+/**
+ * Whether the layer's EnableRule / DisplayRule can be removed with "Uncustomise" (#325), as for
+ * commands (#31): another definition must apply once it's gone — a platform rule, or one no
+ * command of the layer uses (so the commands using it come from other solutions, which define
+ * it themselves).
+ */
+export function canUncustomiseRule(ruleId: string, layerRuleRefIds: Iterable<string>): boolean {
+	return canUncustomiseCommand(ruleId, layerRuleRefIds);
 }
 
 /** The container a `…._children` location adds to (`X.Controls._children` → X). */
@@ -1279,6 +1305,30 @@ export function mergeScopeChanges(
 				rules.delete(id);
 			}
 	}
+	// Uncustomised rules (#325): the layer's copy goes and the original applies again. Judged on
+	// the merged layer, commands this publish writes included: a rule one of them uses that isn't a
+	// platform rule stays (the publish then refuses the uncustomise).
+	const ruleRefsNow = layerRuleRefs(merged);
+	for (const [ids, rules, fromDelta, refs] of [
+		[
+			options.uncustomisedEnableRuleIds,
+			merged.enableRules,
+			delta.enableRules,
+			ruleRefsNow.enable,
+		],
+		[
+			options.uncustomisedDisplayRuleIds,
+			merged.displayRules,
+			delta.displayRules,
+			ruleRefsNow.display,
+		],
+	] as const)
+		for (const id of ids ?? []) {
+			if (!rules.has(id) || fromDelta.has(id)) continue;
+			// Your own rule (no definition below the layer): never removed here.
+			if (!canUncustomiseRule(id, refs)) continue;
+			rules.delete(id);
+		}
 
 	for (const [id, xml] of delta.tabDisplayRules) merged.tabDisplayRules.set(id, xml);
 	for (const [id, xml] of delta.templates) merged.templates.set(id, xml);

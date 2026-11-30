@@ -22,6 +22,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### ✨ Added
 
+- **Uncustomise an enable or display rule (#325).** Editing a Microsoft or other solution's rule
+  publishes a copy of it in your layer, and until now the only way back was a hand-made import.
+  The rule editor now says when your layer has a copy, and **Uncustomise** removes it on publish
+  so the original applies again, as commands already could (#31). It works per layer: the
+  entity's copy first, then the application ribbon's. Your own rule, which your commands use and
+  no other solution defines, can't be uncustomised. While a rule is uncustomised it's read-only,
+  and once published it stays read-only until you reload the entity. The publish dialog lists
+  each removal. An edited rule that isn't published yet shows as customised, with **Discard
+  changes**.
+
 - **Publish several entities at once (#115).** The publish dialog lists the other entities of the
   solution whose changes you kept as a draft. Tick them to publish them with this one, for example
   the same "Send to ERP" button on account, contact and opportunity. Each ticked entity is loaded

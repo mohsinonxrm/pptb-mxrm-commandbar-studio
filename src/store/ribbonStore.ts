@@ -17,6 +17,7 @@ import type {
 	RibbonMenuSection,
 } from "@/types/ribbon";
 import {
+	layerDefinitionsOf,
 	layerSnapshotFromParts,
 	locLabelsFromParts,
 	type LayerSnapshot,
@@ -71,6 +72,13 @@ import { plural } from "@/utils/plural";
 /** A ribbon scope with its own unmanaged layer: the table, or the application ribbon. */
 export type LayerScope = "entity" | "application";
 
+/** Enable or display rule: Dataverse lets the two kinds share an id (e.g. Mscrm.CanWritePrimary). */
+export type RuleKind = "enable" | "display";
+/** Rule ids by kind (#325). */
+export type RuleIds = Record<RuleKind, string[]>;
+const NO_RULES: RuleIds = { enable: [], display: [] };
+const NO_SCOPE_RULES: Record<LayerScope, RuleIds> = { entity: NO_RULES, application: NO_RULES };
+
 /** Platform display rules that are never both true: together they hide a button on every client. */
 export const HIDE_DISPLAY_RULES = ["Mscrm.HideOnModern", "Mscrm.ShowOnlyOnModern"] as const;
 
@@ -108,6 +116,7 @@ export type WorkspaceSnapshot = Pick<
 	| "pendingOrphanDeletes"
 	| "customisedCommandIds"
 	| "uncustomisedCommandIds"
+	| "uncustomisedRuleIds"
 >;
 
 export type RibbonStoreState = {
@@ -164,6 +173,13 @@ export type RibbonStoreState = {
 	 * read-only and can't be customised again until then (#31).
 	 */
 	reloadRequiredCommandIds: string[];
+	/**
+	 * Rules whose copy in that scope's layer is removed on publish (#325, "Uncustomise"), per
+	 * scope as for commands.
+	 */
+	uncustomisedRuleIds: Record<LayerScope, RuleIds>;
+	/** Rules uncustomised and published: read-only until the entity is reloaded (#325). */
+	reloadRequiredRuleIds: RuleIds;
 	commands: CommandDefinition[];
 	displayRules: DisplayRule[];
 	enableRules: EnableRule[];
@@ -369,6 +385,13 @@ export interface RibbonStore extends RibbonStoreState {
 	/** Discards this session's customise / uncustomise / edits of a command (back to as loaded). */
 	discardCommandChanges(commandId: string): void;
 	/**
+	 * "Uncustomise" a rule (#325): its copy in `scope`'s layer is removed on publish, so the
+	 * original applies again. Session edits of the rule are discarded (the UI confirms first).
+	 */
+	uncustomiseRule(kind: RuleKind, ruleId: string, scope: LayerScope): void;
+	/** Discards this session's uncustomise / edits of a loaded rule (back to as loaded). */
+	discardRuleChanges(kind: RuleKind, ruleId: string): void;
+	/**
 	 * Turns the override of opening a grid row (Mscrm.OpenRecordItem, #22) on
 	 * or off for the home grid or the sub-grid (see utils/openRecordItem). On:
 	 * a button using the command (the carrier Microsoft's recipe adds) goes on
@@ -505,6 +528,7 @@ export function workspaceOf(state: RibbonStoreState): WorkspaceSnapshot {
 		pendingOrphanDeletes: state.pendingOrphanDeletes,
 		customisedCommandIds: state.customisedCommandIds,
 		uncustomisedCommandIds: state.uncustomisedCommandIds,
+		uncustomisedRuleIds: state.uncustomisedRuleIds,
 	};
 }
 
@@ -650,6 +674,12 @@ export function hasPendingChanges(state: RibbonStoreState): boolean {
 		state.uncustomisedCommandIds.entity.length +
 			state.uncustomisedCommandIds.application.length >
 			0 ||
+		(["entity", "application"] as const).some(
+			(scope) =>
+				state.uncustomisedRuleIds[scope].enable.length +
+					state.uncustomisedRuleIds[scope].display.length >
+				0,
+		) ||
 		!same(state.ribbons, state.baseline) ||
 		!same(state.commands, state.baselineCommands) ||
 		!same(state.enableRules, state.baselineEnableRules) ||
@@ -1018,6 +1048,40 @@ function loadedCommands(state: RibbonStoreState, commandId: string): CommandDefi
 	return state.commands.map((c) => (c.id === commandId ? loaded : c));
 }
 
+/** `kind`'s rules of `state` with `ruleId` back to its loaded definition (the same array when unchanged). */
+function loadedRules(state: RibbonStoreState, kind: RuleKind, ruleId: string) {
+	const [rules, baseline] =
+		kind === "enable"
+			? [state.enableRules, state.baselineEnableRules]
+			: [state.displayRules, state.baselineDisplayRules];
+	const loaded = baseline.find((r) => r.id === ruleId);
+	const current = rules.find((r) => r.id === ruleId);
+	if (!loaded || !current || jsonEqual(loaded, current)) return rules;
+	return rules.map((r) => (r.id === ruleId ? loaded : r));
+}
+
+/** `lists` without `ruleId` of `kind` in either scope (#325). */
+const withoutRule = (
+	lists: Record<LayerScope, RuleIds>,
+	kind: RuleKind,
+	ruleId: string,
+): Record<LayerScope, RuleIds> => ({
+	entity: { ...lists.entity, [kind]: lists.entity[kind].filter((id) => id !== ruleId) },
+	application: {
+		...lists.application,
+		[kind]: lists.application[kind].filter((id) => id !== ruleId),
+	},
+});
+
+/** Whether a rule is being uncustomised or needs a reload (#325): it must not be changed. */
+export function isRuleLocked(state: RibbonStoreState, kind: RuleKind, ruleId: string): boolean {
+	return (
+		state.reloadRequiredRuleIds[kind].includes(ruleId) ||
+		state.uncustomisedRuleIds.entity[kind].includes(ruleId) ||
+		state.uncustomisedRuleIds.application[kind].includes(ruleId)
+	);
+}
+
 /**
  * The state a load gives (#16, #115): the workspace and its baseline share one copy of what was
  * loaded (#111, see hasPendingChanges), each with its own lists; nothing is pending. Pure, so a
@@ -1052,6 +1116,8 @@ export function loadedState(seed: RibbonWorkspaceSeed): RibbonStoreState {
 		customisedCommandIds: [],
 		uncustomisedCommandIds: { entity: [], application: [] },
 		reloadRequiredCommandIds: [],
+		uncustomisedRuleIds: NO_SCOPE_RULES,
+		reloadRequiredRuleIds: NO_RULES,
 		templates: [...(seed.templates ?? [])],
 		conflicts: [...(seed.conflicts ?? [])],
 		mutationsSincePublish: 0,
@@ -1103,6 +1169,8 @@ export const useRibbonStore = create<RibbonStore>()(
 		customisedCommandIds: [],
 		uncustomisedCommandIds: { entity: [], application: [] },
 		reloadRequiredCommandIds: [],
+		uncustomisedRuleIds: NO_SCOPE_RULES,
+		reloadRequiredRuleIds: NO_RULES,
 		commands: [],
 		displayRules: [],
 		enableRules: [],
@@ -2590,6 +2658,50 @@ export const useRibbonStore = create<RibbonStore>()(
 			);
 		},
 
+		uncustomiseRule(kind, ruleId, scope) {
+			if (get().reloadRequiredRuleIds[kind].includes(ruleId)) return;
+			set((s) => {
+				const lists = withoutRule(s.uncustomisedRuleIds, kind, ruleId);
+				const rules = loadedRules(s, kind, ruleId);
+				return record(
+					s,
+					{
+						...(kind === "enable" ? { enableRules: rules } : { displayRules: rules }),
+						uncustomisedRuleIds: {
+							...lists,
+							[scope]: { ...lists[scope], [kind]: [...lists[scope][kind], ruleId] },
+						},
+					},
+					historyMeta(
+						"uncustomised",
+						ruleId,
+						`${kind} rule removed from the ${scope === "entity" ? "entity's" : "application ribbon's"} layer on publish`,
+						"arrow_undo",
+					),
+				);
+			});
+		},
+
+		discardRuleChanges(kind, ruleId) {
+			const state = get();
+			const rules = loadedRules(state, kind, ruleId);
+			const changed =
+				rules !== (kind === "enable" ? state.enableRules : state.displayRules) ||
+				state.uncustomisedRuleIds.entity[kind].includes(ruleId) ||
+				state.uncustomisedRuleIds.application[kind].includes(ruleId);
+			if (!changed) return;
+			set((s) =>
+				record(
+					s,
+					{
+						...(kind === "enable" ? { enableRules: rules } : { displayRules: rules }),
+						uncustomisedRuleIds: withoutRule(s.uncustomisedRuleIds, kind, ruleId),
+					},
+					historyMeta("discarded", ruleId, `${kind} rule changes`, "arrow_undo"),
+				),
+			);
+		},
+
 		setOpenRecordOverride(location, enabled, idPrefix) {
 			if (!OPEN_RECORD_ITEM_LOCATIONS.includes(location)) return false;
 			const state = get();
@@ -2774,6 +2886,7 @@ export const useRibbonStore = create<RibbonStore>()(
 			const state = get();
 			if (!oldId || !newId || oldId === newId) return true;
 			if (state.displayRules.some((r) => r.id === newId)) return false;
+			if (isRuleLocked(state, "display", oldId)) return false;
 
 			set((current) => {
 				const displayRules = current.displayRules.map((r) =>
@@ -2819,6 +2932,7 @@ export const useRibbonStore = create<RibbonStore>()(
 			const state = get();
 			if (!oldId || !newId || oldId === newId) return true;
 			if (state.enableRules.some((r) => r.id === newId)) return false;
+			if (isRuleLocked(state, "enable", oldId)) return false;
 
 			set((current) => {
 				const enableRules = current.enableRules.map((r) =>
@@ -2967,6 +3081,9 @@ export const useRibbonStore = create<RibbonStore>()(
 									snap.locLabelIds,
 									new Set(parts.locLabels.keys()),
 								),
+								// The definitions are the published layer's own (#31, #325): an
+								// edited rule is now a copy to uncustomise, an uncustomised one gone.
+								...layerDefinitionsOf(parts),
 							}
 						: layerSnapshotFromParts(parts);
 				}
@@ -3013,6 +3130,38 @@ export const useRibbonStore = create<RibbonStore>()(
 					uncustomised[scope] = uncustomisedCommandIds[scope];
 					uncustomisedCommandIds[scope] = [];
 				}
+				// …and so are uncustomised rules (#325).
+				const uncustomisedRuleIds = { ...state.uncustomisedRuleIds };
+				const reloadRequiredRuleIds: RuleIds = {
+					enable: [...state.reloadRequiredRuleIds.enable],
+					display: [...state.reloadRequiredRuleIds.display],
+				};
+				const rulesDone: Record<LayerScope, RuleIds> = {
+					entity: NO_RULES,
+					application: NO_RULES,
+				};
+				for (const [scope, done] of scopes) {
+					if (!done) continue;
+					for (const kind of ["enable", "display"] as const)
+						for (const id of uncustomisedRuleIds[scope][kind])
+							if (!reloadRequiredRuleIds[kind].includes(id))
+								reloadRequiredRuleIds[kind].push(id);
+					rulesDone[scope] = uncustomisedRuleIds[scope];
+					uncustomisedRuleIds[scope] = NO_RULES;
+				}
+				const withoutRules = (lists: Record<LayerScope, RuleIds> | undefined) => {
+					const out = { ...(lists ?? NO_SCOPE_RULES) };
+					for (const scope of ["entity", "application"] as const)
+						out[scope] = {
+							enable: out[scope].enable.filter(
+								(id) => !rulesDone[scope].enable.includes(id),
+							),
+							display: out[scope].display.filter(
+								(id) => !rulesDone[scope].display.includes(id),
+							),
+						};
+					return out;
+				};
 				// The layer no longer hides the published un-hides, nor has the
 				// published uncustomised commands or deleted orphans, so undo must
 				// not bring them back as pending (#34 review, #31, #64).
@@ -3037,13 +3186,23 @@ export const useRibbonStore = create<RibbonStore>()(
 							e.snapshot.uncustomisedCommandIds,
 							uncustomised,
 						),
+						// Entries recorded before #325 have no uncustomised rules.
+						uncustomisedRuleIds: withoutRules(e.snapshot.uncustomisedRuleIds),
 					},
 				});
 				const anyPublished =
 					[unhidden, uncustomised, orphansDeleted].reduce(
 						(n, l) => n + l.entity.length + l.application.length,
 						0,
-					) > 0;
+					) +
+						(["entity", "application"] as const).reduce(
+							(n, scope) =>
+								n +
+								rulesDone[scope].enable.length +
+								rulesDone[scope].display.length,
+							0,
+						) >
+					0;
 				// Typing after a publish starts a new undo step.
 				const past = state.past.map((e, i) => {
 					const kept = anyPublished ? dropPublished(e) : e;
@@ -3059,6 +3218,7 @@ export const useRibbonStore = create<RibbonStore>()(
 					layers,
 					pendingUnhides,
 					uncustomisedCommandIds,
+					uncustomisedRuleIds,
 					orphans,
 					pendingOrphanDeletes,
 					...(everything
@@ -3080,6 +3240,7 @@ export const useRibbonStore = create<RibbonStore>()(
 					past,
 					future: anyPublished ? state.future.map(dropPublished) : state.future,
 					reloadRequiredCommandIds,
+					reloadRequiredRuleIds,
 					mutationsSincePublish: pending ? Math.max(1, state.mutationsSincePublish) : 0,
 				};
 			});
