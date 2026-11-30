@@ -20,7 +20,11 @@ import type {
 	RibbonButton,
 	RibbonDefinition,
 } from "@/types/ribbon";
-import { canUncustomiseCommand, type MovedControl } from "@/services/ribbonDiffMerge";
+import {
+	canUncustomiseCommand,
+	canUncustomiseRule,
+	type MovedControl,
+} from "@/services/ribbonDiffMerge";
 import type { LayerOrphan } from "@/services/layerOrphans";
 import {
 	MENU_ITEM_KINDS,
@@ -54,6 +58,11 @@ export interface PlanLayerOwnership {
 	commandIds?: ReadonlySet<string> | readonly string[];
 	/** Commands the layer's own CustomActions use (#31). Unknown when absent. */
 	commandRefIds?: ReadonlySet<string> | readonly string[];
+	/** EnableRules / DisplayRules the layer defines (#325). Unknown when absent. */
+	enableRuleIds?: ReadonlySet<string> | readonly string[];
+	displayRuleIds?: ReadonlySet<string> | readonly string[];
+	/** Rules the layer's CommandDefinitions use (#325). Unknown when absent. */
+	ruleRefIds?: { enable: readonly string[]; display: readonly string[] };
 }
 
 export interface PlanInput {
@@ -98,6 +107,25 @@ export interface PlanInput {
 	 * layer's CommandDefinition is removed, so the original applies again.
 	 */
 	uncustomisedCommandIds?: readonly string[];
+	/**
+	 * Rules the layer defines that the user chose to uncustomise (#325): the layer's EnableRule /
+	 * DisplayRule is removed, so the original applies again.
+	 */
+	uncustomisedEnableRuleIds?: readonly string[];
+	uncustomisedDisplayRuleIds?: readonly string[];
+	/**
+	 * Rules the loaded entity's layer has its commands use, for the application ribbon's plan
+	 * (#325 review): an entity's commands can use an application-ribbon rule, so removing the
+	 * application ribbon's copy of a rule that isn't a platform rule could leave them without it.
+	 */
+	otherLayerRuleRefIds?: { enable: readonly string[]; display: readonly string[] };
+	/**
+	 * Commands and rules uncustomised and published, read-only until a reload (#31, #325): an
+	 * undo past that publish can bring back an old edit, which mustn't be written again.
+	 */
+	reloadRequiredCommandIds?: readonly string[];
+	reloadRequiredEnableRuleIds?: readonly string[];
+	reloadRequiredDisplayRuleIds?: readonly string[];
 }
 
 /**
@@ -123,6 +151,9 @@ export interface ScopePlan {
 	 */
 	editedEnableRuleIds: string[];
 	editedDisplayRuleIds: string[];
+	/** Rules whose layer EnableRule / DisplayRule is removed (#325, "Uncustomise"). */
+	uncustomisedEnableRuleIds: string[];
+	uncustomisedDisplayRuleIds: string[];
 	/** Unmanaged buttons removed this session. */
 	deletedButtonIds: string[];
 	/**
@@ -736,12 +767,14 @@ export function planScope(input: PlanInput): ScopePlan {
 	// A customised command is written even unchanged — unless the layer already
 	// has it (then only an edit replaces the layer's verbatim copy).
 	const customised = new Set(input.customisedCommandIds ?? []);
+	const reloadRequiredCommands = new Set(input.reloadRequiredCommandIds ?? []);
 	const baseCmd = new Map(input.baselineCommands.map((c) => [c.id, c]));
 	const editedCommandIds = input.commands
 		.filter(
 			(c) =>
 				referencedCommandIds.has(c.id) &&
 				!uncustomised.has(c.id) &&
+				!reloadRequiredCommands.has(c.id) &&
 				(!baseCmd.has(c.id) ||
 					!same(baseCmd.get(c.id), c) ||
 					(customised.has(c.id) && !layerCommands?.has(c.id))),
@@ -773,25 +806,71 @@ export function planScope(input: PlanInput): ScopePlan {
 			if (m) (m[1] === "EnableRule" ? enableInScope : displayInScope).add(m[2]);
 		}
 	}
+	// Uncustomise (#325): only a rule this scope's layer defines can be removed from it (without
+	// layer data, the publish checks the layer it reads). Never your own rule: a command of the
+	// layer, of the entity's layer for the application ribbon, or one this publish writes uses it,
+	// and nothing else would define it once removed.
+	const writtenCommands = new Set(editedCommandIds);
+	const uncustomisedRules = (
+		kind: "enable" | "display",
+		ids: readonly string[] | undefined,
+	): string[] => {
+		const defined =
+			kind === "enable" ? input.layer?.enableRuleIds : input.layer?.displayRuleIds;
+		const inLayer = defined ? asSet(defined) : null;
+		const out = [...new Set(ids ?? [])].filter((id) => !inLayer || inLayer.has(id));
+		const refs = [
+			...(input.layer?.ruleRefIds?.[kind] ?? []),
+			...(input.otherLayerRuleRefIds?.[kind] ?? []),
+		];
+		for (const c of input.commands)
+			if (writtenCommands.has(c.id))
+				refs.push(...(kind === "enable" ? c.enableRules : c.displayRules));
+		for (const id of out)
+			if (!canUncustomiseRule(id, refs))
+				unsupported.push(
+					`Uncustomising ${kind} rule ${id} — it is your own rule (your commands use it and no other solution defines it); undo the uncustomise`,
+				);
+		return out;
+	};
+	const uncustomisedEnableRuleIds = uncustomisedRules("enable", input.uncustomisedEnableRuleIds);
+	const uncustomisedDisplayRuleIds = uncustomisedRules(
+		"display",
+		input.uncustomisedDisplayRuleIds,
+	);
+
 	const editedRules = <R extends { id: string }>(
 		rules: R[],
 		baseline: R[],
 		inScope: Set<string>,
+		uncustomisedIds: readonly string[] | undefined,
+		reloadRequiredIds: readonly string[] | undefined,
 	) => {
 		const base = new Map(baseline.map((r) => [r.id, r] as const));
+		// An uncustomised rule is removed, never written (#325), nor one waiting for a reload.
+		const removed = new Set([...(uncustomisedIds ?? []), ...(reloadRequiredIds ?? [])]);
 		return rules
-			.filter((r) => inScope.has(r.id) && (!base.has(r.id) || !same(base.get(r.id), r)))
+			.filter(
+				(r) =>
+					inScope.has(r.id) &&
+					!removed.has(r.id) &&
+					(!base.has(r.id) || !same(base.get(r.id), r)),
+			)
 			.map((r) => r.id);
 	};
 	const editedEnableRuleIds = editedRules(
 		input.enableRules,
 		input.baselineEnableRules,
 		enableInScope,
+		input.uncustomisedEnableRuleIds,
+		input.reloadRequiredEnableRuleIds,
 	);
 	const editedDisplayRuleIds = editedRules(
 		input.displayRules,
 		input.baselineDisplayRules,
 		displayInScope,
+		input.uncustomisedDisplayRuleIds,
+		input.reloadRequiredDisplayRuleIds,
 	);
 
 	// Translation edits (#49). The generator writes the labels of new / edited
@@ -853,6 +932,8 @@ export function planScope(input: PlanInput): ScopePlan {
 			uncustomisedCommandIds.length > 0 ||
 			editedEnableRuleIds.length > 0 ||
 			editedDisplayRuleIds.length > 0 ||
+			uncustomisedEnableRuleIds.length > 0 ||
+			uncustomisedDisplayRuleIds.length > 0 ||
 			deleted.length > 0 ||
 			unhidden.length > 0 ||
 			unhiddenLayer.length > 0 ||
@@ -867,6 +948,8 @@ export function planScope(input: PlanInput): ScopePlan {
 		uncustomisedCommandIds,
 		editedEnableRuleIds,
 		editedDisplayRuleIds,
+		uncustomisedEnableRuleIds,
+		uncustomisedDisplayRuleIds,
 		deletedButtonIds: deleted,
 		foldedMenuItemIds: folded,
 		unhiddenButtonIds: [...unhidden, ...unhiddenLayer],

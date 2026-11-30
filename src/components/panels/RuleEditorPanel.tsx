@@ -33,6 +33,9 @@ import { summarizeRule } from "@/utils/ruleEngine";
 import { groupControls } from "@/utils/ribbonMenu";
 import { hasRuleStepKind } from "@/constants/ruleKinds";
 import { useStableKeys } from "@/hooks/useStableKeys";
+import { RuleProvenanceBar } from "@/components/shared/RuleProvenanceBar";
+import { useRuleProvenance } from "@/hooks/useRuleProvenance";
+import { isRuleReadOnly } from "@/utils/ruleProvenance";
 import { DndContext, type DragEndEvent, closestCenter } from "@dnd-kit/core";
 import {
 	SortableContext,
@@ -84,6 +87,8 @@ const useStyles = makeStyles({
 		touchAction: "none",
 	},
 	stepBody: { flex: 1, minWidth: 0 },
+	// A rule being uncustomised is read-only (#325): the fieldset disables every control in it.
+	steps: { border: "none", margin: 0, padding: 0, minWidth: 0 },
 });
 
 const NO_STEPS: RuleStep[] = [];
@@ -123,6 +128,8 @@ export const RuleEditorPanel: React.FC = () => {
 	const [pickerOpen, setPickerOpen] = useState(false);
 
 	const isEnable = ruleEditorKind === "enable";
+	const provenance = useRuleProvenance(isEnable ? "enable" : "display", ruleEditorId ?? "");
+	const readOnly = isRuleReadOnly(provenance);
 
 	const activeRule = isEnable
 		? enableRules.find((r) => r.id === ruleEditorId)
@@ -146,6 +153,7 @@ export const RuleEditorPanel: React.FC = () => {
 	if (!activeRule) return null;
 
 	const setSteps = (steps: RuleStep[]) => {
+		if (readOnly) return;
 		if (isEnable) upsertEnableRule({ ...(activeRule as EnableRule), steps });
 		else upsertDisplayRule({ ...(activeRule as DisplayRule), steps });
 	};
@@ -187,6 +195,7 @@ export const RuleEditorPanel: React.FC = () => {
 
 	return (
 		<div className={styles.body}>
+			<RuleProvenanceBar kind={container} ruleId={activeRule.id} />
 			{isEnable ? (
 				<InfoLabel info="Enable rules take fewer kinds of step than display rules; Add step only offers the ones they take.">
 					Passes when every step below is true.
@@ -205,84 +214,92 @@ export const RuleEditorPanel: React.FC = () => {
 				</MessageBar>
 			)}
 
-			{count > 0 ? (
-				<DndContext collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
-					<SortableContext items={sortableIds} strategy={verticalListSortingStrategy}>
-						<ol className={styles.stepsList} aria-label="Rule steps">
-							{activeRule.steps.map((step, i) => (
-								<SortableRuleStep
-									key={sortableIds[i]}
-									id={sortableIds[i]}
-									draggable={count > 1}
-								>
-									<RuleStepEditor
-										step={step}
-										number={i + 1}
-										menu={
-											count > 1 && (
-												<Menu>
-													<MenuTrigger disableButtonEnhancement>
-														<Button
-															appearance="subtle"
-															size="small"
-															icon={<MoreVerticalRegular />}
-															aria-label={`More for step ${i + 1}`}
-														/>
-													</MenuTrigger>
-													<MenuPopover>
-														<MenuList>
-															<MenuItem
-																icon={<ArrowUpRegular />}
-																disabled={i === 0}
-																onClick={() => moveStep(i, i - 1)}
-															>
-																Move up
-															</MenuItem>
-															<MenuItem
-																icon={<ArrowDownRegular />}
-																disabled={i === count - 1}
-																onClick={() => moveStep(i, i + 1)}
-															>
-																Move down
-															</MenuItem>
-														</MenuList>
-													</MenuPopover>
-												</Menu>
-											)
-										}
-										onChange={(updated) => handleStepChange(i, updated)}
-										onRemove={() => handleStepRemove(i)}
-										container={container}
-									/>
-								</SortableRuleStep>
-							))}
-						</ol>
-					</SortableContext>
-				</DndContext>
-			) : (
-				<Text className={styles.muted}>
-					No steps yet. A rule needs at least one step: add one before you publish, or
-					remove the rule from its commands.
-				</Text>
-			)}
+			<fieldset className={styles.steps} disabled={readOnly}>
+				{count > 0 ? (
+					<DndContext collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
+						<SortableContext items={sortableIds} strategy={verticalListSortingStrategy}>
+							<ol className={styles.stepsList} aria-label="Rule steps">
+								{activeRule.steps.map((step, i) => (
+									<SortableRuleStep
+										key={sortableIds[i]}
+										id={sortableIds[i]}
+										draggable={count > 1 && !readOnly}
+									>
+										<RuleStepEditor
+											step={step}
+											number={i + 1}
+											menu={
+												count > 1 && (
+													<Menu>
+														<MenuTrigger disableButtonEnhancement>
+															<Button
+																appearance="subtle"
+																size="small"
+																icon={<MoreVerticalRegular />}
+																aria-label={`More for step ${i + 1}`}
+															/>
+														</MenuTrigger>
+														<MenuPopover>
+															<MenuList>
+																<MenuItem
+																	icon={<ArrowUpRegular />}
+																	disabled={i === 0}
+																	onClick={() =>
+																		moveStep(i, i - 1)
+																	}
+																>
+																	Move up
+																</MenuItem>
+																<MenuItem
+																	icon={<ArrowDownRegular />}
+																	disabled={i === count - 1}
+																	onClick={() =>
+																		moveStep(i, i + 1)
+																	}
+																>
+																	Move down
+																</MenuItem>
+															</MenuList>
+														</MenuPopover>
+													</Menu>
+												)
+											}
+											onChange={(updated) => handleStepChange(i, updated)}
+											onRemove={() => handleStepRemove(i)}
+											container={container}
+										/>
+									</SortableRuleStep>
+								))}
+							</ol>
+						</SortableContext>
+					</DndContext>
+				) : (
+					<Text className={styles.muted}>
+						No steps yet. A rule needs at least one step: add one before you publish, or
+						remove the rule from its commands.
+					</Text>
+				)}
+			</fieldset>
 
-			<div>
-				{/* Opens from the button's start: centred, it ran out of the drawer (#229). */}
-				<Popover
-					open={pickerOpen}
-					onOpenChange={(_, d) => setPickerOpen(d.open)}
-					positioning="below-start"
-				>
-					<PopoverTrigger>
-						<Button icon={<AddRegular />} onClick={() => setPickerOpen(true)}>
-							Add step
-						</Button>
-					</PopoverTrigger>
-					<PopoverSurface className={styles.pickerPopover}>
-						<RuleStepPicker onSelect={handleAddStep} container={container} />
-					</PopoverSurface>
-				</Popover>
-			</div>
+			{!readOnly && (
+				<div>
+					{/* Opens from the button's start: centred, it ran out of the drawer (#229). */}
+					<Popover
+						open={pickerOpen}
+						onOpenChange={(_, d) => setPickerOpen(d.open)}
+						positioning="below-start"
+					>
+						<PopoverTrigger>
+							<Button icon={<AddRegular />} onClick={() => setPickerOpen(true)}>
+								Add step
+							</Button>
+						</PopoverTrigger>
+						<PopoverSurface className={styles.pickerPopover}>
+							<RuleStepPicker onSelect={handleAddStep} container={container} />
+						</PopoverSurface>
+					</Popover>
+				</div>
+			)}
 
 			{count > 0 && (
 				<>

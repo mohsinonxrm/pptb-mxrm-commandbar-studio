@@ -28,6 +28,9 @@ export type PlanState = Pick<
 	| "pendingOrphanDeletes"
 	| "customisedCommandIds"
 	| "uncustomisedCommandIds"
+	| "uncustomisedRuleIds"
+	| "reloadRequiredCommandIds"
+	| "reloadRequiredRuleIds"
 >;
 
 /**
@@ -56,6 +59,14 @@ export function planForScope(
 		customisedCommandIds: state.customisedCommandIds,
 		// Per scope: uncustomising for the table leaves the application ribbon's copy (#31).
 		uncustomisedCommandIds: state.uncustomisedCommandIds[scope],
+		uncustomisedEnableRuleIds: state.uncustomisedRuleIds[scope].enable,
+		uncustomisedDisplayRuleIds: state.uncustomisedRuleIds[scope].display,
+		// An entity's commands can use the application ribbon's rules (#325 review).
+		otherLayerRuleRefIds:
+			scope === "application" ? (state.layers.entity?.ruleRefIds ?? undefined) : undefined,
+		reloadRequiredCommandIds: state.reloadRequiredCommandIds,
+		reloadRequiredEnableRuleIds: state.reloadRequiredRuleIds.enable,
+		reloadRequiredDisplayRuleIds: state.reloadRequiredRuleIds.display,
 		commands: state.commands,
 		baselineCommands: state.baselineCommands,
 		enableRules: state.enableRules,
@@ -117,6 +128,9 @@ export function usePublishPlan(): PublishPlan {
 	const pendingOrphanDeletes = useRibbonStore((s) => s.pendingOrphanDeletes);
 	const customisedCommandIds = useRibbonStore((s) => s.customisedCommandIds);
 	const uncustomisedCommandIds = useRibbonStore((s) => s.uncustomisedCommandIds);
+	const uncustomisedRuleIds = useRibbonStore((s) => s.uncustomisedRuleIds);
+	const reloadRequiredCommandIds = useRibbonStore((s) => s.reloadRequiredCommandIds);
+	const reloadRequiredRuleIds = useRibbonStore((s) => s.reloadRequiredRuleIds);
 	const activeEntity = useSessionStore((s) => s.activeEntity);
 	const solutionRibbonComponentIds = useSessionStore((s) => s.solutionRibbonComponentIds);
 	const captionOf = useDisplayText();
@@ -150,6 +164,9 @@ export function usePublishPlan(): PublishPlan {
 					pendingOrphanDeletes,
 					customisedCommandIds,
 					uncustomisedCommandIds,
+					uncustomisedRuleIds,
+					reloadRequiredCommandIds,
+					reloadRequiredRuleIds,
 				},
 				locations,
 				scope,
@@ -172,6 +189,9 @@ export function usePublishPlan(): PublishPlan {
 			pendingOrphanDeletes,
 			customisedCommandIds,
 			uncustomisedCommandIds,
+			uncustomisedRuleIds,
+			reloadRequiredCommandIds,
+			reloadRequiredRuleIds,
 		],
 	);
 	const entityPlan = useMemo(

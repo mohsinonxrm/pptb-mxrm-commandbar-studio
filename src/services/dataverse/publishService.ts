@@ -22,6 +22,8 @@ import {
 	ownContainerIds,
 	layerCommandRefs,
 	canUncustomiseCommand,
+	canUncustomiseRule,
+	layerRuleRefs,
 	compareRibbonDiffParts,
 	layerScalingSteps,
 	normalizeLayerScaling,
@@ -550,6 +552,8 @@ export interface PublishRibbonInput {
 				| "resequencedGroups"
 				| "renamedLabels"
 				| "uncustomisedCommandIds"
+				| "uncustomisedEnableRuleIds"
+				| "uncustomisedDisplayRuleIds"
 			>
 		>;
 	/** Organisation base language for edited labels (#50). Read from the organisation when omitted. */
@@ -806,6 +810,23 @@ export async function buildMergedRibbonDiffXml(
 		);
 	}
 
+	// …and never your own rule (#325): a command of the layer uses it and nothing else defines it.
+	const ruleRefs = layerRuleRefs(existing);
+	const ownRules = [
+		...(input.plan.uncustomisedEnableRuleIds ?? []).filter(
+			(id) => existing.enableRules.has(id) && !canUncustomiseRule(id, ruleRefs.enable),
+		),
+		...(input.plan.uncustomisedDisplayRuleIds ?? []).filter(
+			(id) => existing.displayRules.has(id) && !canUncustomiseRule(id, ruleRefs.display),
+		),
+	];
+	if (ownRules.length > 0) {
+		throw new Error(
+			`Can't uncustomise ${ownRules.join(", ")}: it is your own rule (your commands use it and no other ` +
+				`solution defines it), so removing it would leave those commands without the rule. Undo the uncustomise.`,
+		);
+	}
+
 	const retainedCommandIds = new Set<string>();
 	for (const loc of input.locations)
 		for (const tab of loc.current.tabs)
@@ -844,7 +865,26 @@ export async function buildMergedRibbonDiffXml(
 		uncustomisedCommandIds,
 		retainedEnableRuleIds,
 		retainedDisplayRuleIds,
+		uncustomisedEnableRuleIds: input.plan.uncustomisedEnableRuleIds,
+		uncustomisedDisplayRuleIds: input.plan.uncustomisedDisplayRuleIds,
 	});
+
+	// The merge keeps a rule a command of the merged layer still uses (#325 review): say so instead
+	// of publishing a removal that didn't happen.
+	const keptRules = [
+		...(input.plan.uncustomisedEnableRuleIds ?? []).filter(
+			(id) => existing.enableRules.has(id) && merged.enableRules.has(id),
+		),
+		...(input.plan.uncustomisedDisplayRuleIds ?? []).filter(
+			(id) => existing.displayRules.has(id) && merged.displayRules.has(id),
+		),
+	];
+	if (keptRules.length > 0) {
+		throw new Error(
+			`Can't uncustomise ${keptRules.join(", ")}: a command this publish writes uses it, and no other ` +
+				`solution defines it. Undo the uncustomise, or remove the rule from that command first.`,
+		);
+	}
 
 	// A renamed tab / group whose title label other controls share gets a label
 	// of its own (#66 review t3).

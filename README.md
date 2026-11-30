@@ -61,6 +61,7 @@ reimagined with React 18, Fluent UI v9, and live Dataverse integration via
 - InvertResult + Default value toggles per step
 - Plain-English `summarizeRule()` output
 - CustomRule async note (Promise\<boolean\> on Unified Interface)
+- Editing a Microsoft or another solution's rule copies it into your layer; **Uncustomise** removes the copy so the original applies again (per layer, read-only until you reload the entity)
 
 ### 🔤 Translations
 - A view of the editor drawer: changes apply as you type, and one Ctrl Z undoes the whole edit
@@ -129,7 +130,7 @@ reimagined with React 18, Fluent UI v9, and live Dataverse integration via
 ### 💾 Persistence
 - Unpublished changes are saved as a draft in `localStorage` after every change, per org,
   solution and entity: everything the publish needs (canvas, commands, rules, labels,
-  un-hides, customised / uncustomised commands). Only what differs from the loaded ribbon
+  un-hides, customised / uncustomised commands and rules). Only what differs from the loaded ribbon
   is stored, compressed: a few KB per entity
 - When the entity loads again, a dialog offers to **Restore** the draft on top of the ribbon
   as loaded (one undo step) or **Discard** it. Drafts older than 30 days are discarded
