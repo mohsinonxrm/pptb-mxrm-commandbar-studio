@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.0-beta.2] - 2026-12-01
+
+A fix to 1.0.0-beta.1 (npm `beta`), after a live check of labels in an organization whose base
+language isn't English (#50).
+
 ### 🐛 Fixed
 
 - **Properties names the organization's base language (#50).** A button's **Translations** row
