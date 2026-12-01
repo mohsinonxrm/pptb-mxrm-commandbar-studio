@@ -9,6 +9,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.0-beta.2] - 2026-12-01
+
+A fix to 1.0.0-beta.1 (npm `beta`), after a live check of labels in an organization whose base
+language isn't English (#50).
+
+### 🐛 Fixed
+
+- **Properties names the organization's base language (#50).** A button's **Translations** row
+  showed "en-US (default)" in an organization whose base language isn't English, and other
+  languages as bare numbers. It now names each language, marking the base one, for example
+  "German · base". Publishing already wrote the base language: checked live on a German (1031)
+  organization, an edited button label and group title update the German title and keep the
+  English one.
+
 ## [1.0.0-beta.1] - 2026-11-30
 
 The first beta of 1.0.0 (npm `beta`): everything Microsoft documents for classic ribbon

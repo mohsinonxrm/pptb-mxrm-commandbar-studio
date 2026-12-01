@@ -29,6 +29,7 @@ import { useDisplayText } from "@/hooks/useDisplayText";
 import { CONTROL_KIND_LABELS } from "@/utils/controlKinds";
 import type { RibbonButton, RibbonLocation } from "@/types/ribbon";
 import { idCaption } from "@/utils/displayText";
+import { languageName } from "@/constants/languages";
 
 // TextBox, ComboBox and CheckBox aren't offered: Unified Interface doesn't draw them (#37).
 const BUTTON_KINDS: RibbonButton["kind"][] = ["button", "flyout", "splitButton"];
@@ -253,14 +254,15 @@ export function IdentitySection({ button, location, tabId, groupId, part }: Iden
 			<Field label="Translations">
 				<div className={styles.localeChips}>
 					<TagGroup aria-label="Languages of this button's text" size="small">
-						{(activeLcids.length ? activeLcids : [1033]).map((lcid) => (
+						{/* The organization's base language when there's no translation yet, not English (#50). */}
+						{(activeLcids.length ? activeLcids : [baseLanguageCode]).map((lcid) => (
 							<InteractionTag key={lcid} value={String(lcid)} appearance="brand">
 								<InteractionTagPrimary
 									disabled={locked}
 									onClick={() => openLocalizationEditor(button.id)}
 								>
-									{lcid === 1033 ? "en-US" : String(lcid)}
-									{activeLcids.length === 0 ? " (default)" : ""}
+									{languageName(lcid)}
+									{lcid === baseLanguageCode ? " · base" : ""}
 								</InteractionTagPrimary>
 							</InteractionTag>
 						))}
