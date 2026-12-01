@@ -157,8 +157,9 @@ describe("#22 — Identity section translations match the button's own labels", 
 			),
 		);
 		const chips = container.textContent ?? "";
-		expect(chips).toContain("en-US");
-		expect(chips).not.toContain("1031");
+		expect(chips).toContain("English (United States)");
+		// Foo.Button2's German title isn't this button's (#50: languages show by name).
+		expect(chips).not.toContain("German");
 	});
 });
 
