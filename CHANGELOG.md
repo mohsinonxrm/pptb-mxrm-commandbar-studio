@@ -9,6 +9,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.0-beta.1] - 2026-11-30
+
+The first beta of 1.0.0 (npm `beta`): everything Microsoft documents for classic ribbon
+customization, and a faithful preview of Unified Interface's command bar.
+- **Simulate mode** shows each location's command bar as Dynamics 365 draws it, with **Why it
+  shows here**, the global command bar, and adding and moving commands on the bar (#191, #36).
+- **Microsoft's menus:** edit their flyouts and split buttons with the whole menu (#112), and add,
+  rename or remove menu sections (#326).
+- **Undo customizations:** remove an override (#324), uncustomise an enable or display rule
+  (#325), and hide a whole tab or group (#323).
+- **Publish several entities at once** from the publish dialog (#115), and **smart-button
+  templates** that open a URL or a web resource (#38).
+- **Wording** follows the style shared with FetchXML Studio and Dataverse Request Studio (#310).
+- **Requires Power Platform ToolBox 1.2.8 or later** (#292).
+
 ### 🐛 Fixed
 
 - **A new global command bar button can stay hidden after publishing, and CBS now says why (#306).**
