@@ -421,7 +421,18 @@ describe("#184 Microsoft's buttons and wording", () => {
 		const languages = container.querySelector(
 			`[aria-label="Languages of this button's text"]`,
 		)!;
-		expect(languages.textContent).toContain("en-US");
+		expect(languages.textContent).toBe("English (United States) · base");
+	});
+
+	it("names the organization's base language, not English, when it isn't 1033 (#50)", () => {
+		useRibbonStore.setState({ baseLanguageCode: 1031 });
+		select(OWN, "mxrm.Own.Button");
+		render(<PropertiesPane />);
+		const languages = container.querySelector(
+			`[aria-label="Languages of this button's text"]`,
+		)!;
+		expect(languages.textContent).toBe("German · base");
+		useRibbonStore.setState({ baseLanguageCode: 1033 });
 	});
 
 	it("shows no internal paths or issue numbers in Advanced", () => {
