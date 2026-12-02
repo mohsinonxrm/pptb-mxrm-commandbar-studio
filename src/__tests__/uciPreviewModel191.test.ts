@@ -32,6 +32,7 @@ import {
 } from "@/services/uciPreview/rules";
 import { RECORDED_RULES } from "@/services/uciPreview/recordedRules";
 import { groupControls } from "@/utils/ribbonMenu";
+import { entryReason } from "@/utils/simulation";
 import {
 	commandCheckerCapture,
 	formatJson,
@@ -488,9 +489,32 @@ describe("#191 B2 bar order", () => {
 			["OpenEntityDashboard", "CommandChecker"],
 		]);
 		expect(of("HomePageGrid")).toEqual([["ShowChartPane"], ["OpenEntityDashboard"]]);
+		// Only an entity with an entity dashboard gets Open Dashboards (#337).
+		expect(of("HomePageGrid", { entityDashboard: false })).toEqual([["ShowChartPane"], []]);
+		expect(of("HomePageGrid", { entityDashboard: true })).toEqual([
+			["ShowChartPane"],
+			["OpenEntityDashboard"],
+		]);
 		expect(of("SubGridStandard")).toEqual([[], ["NavigateToAssociatedGrid"]]);
 		expect(of("SubGridAssociated")).toEqual([["ShowChartPane"], []]);
 		expect(of("Form", { ribbonDebug: true })).toEqual([[], ["CommandChecker"]]);
+	});
+
+	it("can't tell Open Dashboards until it's known whether the entity has an entity dashboard (#337)", () => {
+		const rules: RibbonRules = {
+			commands: new Map(),
+			enableRules: new Map(),
+			displayRules: new Map(),
+		};
+		const dashboard = (entityDashboard?: boolean) =>
+			simulateBar({ tabs: [] }, rules, ctx(), { entityDashboard }).find(
+				(e) => e.id === "OpenEntityDashboard",
+			);
+		expect(dashboard(true)!.verdict.outcome).toBe(true);
+		expect(dashboard(false)).toBeUndefined();
+		const unknown = dashboard()!;
+		expect(unknown.verdict).toMatchObject({ outcome: "unknown", entityDashboard: "unknown" });
+		expect(entryReason(unknown)).toMatch(/^Can't tell: .*entity dashboard/);
 	});
 
 	it("hides with rows selected a command that doesn't count them, unless an item of its menu does", () => {
@@ -531,7 +555,9 @@ describe("#191 B2 bar order", () => {
 		const t = [tab("T", 100, [group("G", 10, [button("Plain", 10), button("Any", 20)])])];
 		const m = [modern("m", 1_000_100_030)];
 		const shown = (n: number) =>
-			simulateBar({ tabs: t, modern: m }, rules, ctx({ selectedCount: n }))
+			simulateBar({ tabs: t, modern: m }, rules, ctx({ selectedCount: n }), {
+				entityDashboard: true,
+			})
 				.filter((e) => e.verdict.outcome === true)
 				.map((e) => e.id);
 		expect(shown(0)).toEqual([
@@ -1127,6 +1153,8 @@ describe("#191 B2 against the recorded bars", () => {
 					{
 						focusedView: data.location === "HomePageGrid",
 						ribbonDebug: true,
+						// Account and contact have an entity dashboard (#337).
+						entityDashboard: true,
 					},
 				);
 			const recorded = () =>
@@ -1248,7 +1276,7 @@ describe("#191 B2 against the recorded bars", () => {
 				{ tabs: hiddenQuickCampaign(tabs), modern: mods },
 				rules,
 				c,
-				{ focusedView: true, ribbonDebug: true },
+				{ focusedView: true, ribbonDebug: true, entityDashboard: true },
 			);
 			// Modern commands carry the model's prefix.
 			const shown = shownIds(entries).map((i) => i.replace(/^modern:/, ""));

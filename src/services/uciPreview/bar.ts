@@ -278,6 +278,11 @@ export interface SystemItemOptions {
 	showAs?: boolean;
 	/** The page has `&ribbondebug=true`, which adds Command checker. */
 	ribbonDebug?: boolean;
+	/**
+	 * The entity has an entity dashboard (#337): only then does the main grid end with Open
+	 * Dashboards. Undefined (not known): it's listed as can't tell.
+	 */
+	entityDashboard?: boolean;
 }
 
 const SYSTEM_LABELS: Record<SystemItemId, string> = {
@@ -313,7 +318,9 @@ export function systemItems(
 					? ["Assistant", "CreateNewRecord", "Settings", "Help"]
 					: [];
 	const trail: SystemItemId[] = [
-		...(location === "HomePageGrid" ? (["OpenEntityDashboard"] as const) : []),
+		...(location === "HomePageGrid" && options.entityDashboard !== false
+			? (["OpenEntityDashboard"] as const)
+			: []),
 		...(location === "SubGridStandard" ? (["NavigateToAssociatedGrid"] as const) : []),
 		...(options.ribbonDebug ? (["CommandChecker"] as const) : []),
 	];
@@ -335,6 +342,8 @@ export interface EntryVerdict {
 	formula?: boolean;
 	/** It isn't on the bar at all (see `OffBar`). */
 	offBar?: OffBar;
+	/** Open Dashboards, and it isn't known whether the entity has an entity dashboard (#337). */
+	entityDashboard?: "unknown";
 }
 
 /** How the bar draws a control: plain, an action with a menu beside it, or a menu. */
@@ -551,7 +560,11 @@ export function simulateBar(
 	});
 	const sys = (e: BarEntry): SimulatedEntry => ({
 		...e,
-		verdict: shown,
+		// Open Dashboards when it isn't known whether the entity has a dashboard (#337).
+		verdict:
+			e.id === "OpenEntityDashboard" && options.entityDashboard === undefined
+				? { outcome: "unknown", rules: [], entityDashboard: "unknown" }
+				: shown,
 		...(e.id === "ShowAs" ? { drawn: "flyout" as const } : {}),
 	});
 	return [...system.lead.map(sys), ...entries, ...system.trail.map(sys)];

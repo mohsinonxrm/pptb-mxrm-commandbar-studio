@@ -14,7 +14,7 @@ import { useModernCommandStore } from "@/store/modernCommandStore";
 import { useSessionStore } from "@/store/sessionStore";
 import { DEFAULT_SIMULATION, useUIStore } from "@/store/uiStore";
 import { simulationContext, uciLocation } from "@/utils/simulation";
-import { fetchEntityProperties } from "@/services/dataverse/entityService";
+import { fetchEntityProperties, fetchHasEntityDashboard } from "@/services/dataverse/entityService";
 import type {
 	CommandDefinition,
 	DisplayRule,
@@ -185,6 +185,23 @@ describe("#191 C1 simulation context", () => {
 		expect(
 			simulationContext("Form", "lead", DEFAULT_SIMULATION).entityProperties,
 		).toBeUndefined();
+	});
+
+	it("reads whether the entity has an entity dashboard (#337)", async () => {
+		const queryData = vi.fn().mockResolvedValue({ value: [{ formid: "f" }] });
+		(window as { dataverseAPI?: unknown }).dataverseAPI = { queryData };
+		try {
+			expect(await fetchHasEntityDashboard("contact")).toBe(true);
+			expect(queryData.mock.calls[0][0]).toBe(
+				"systemforms?$select=formid&$top=1&$filter=objecttypecode eq 'contact' and formactivationstate eq 1 and (type eq 0 or type eq 10 or type eq 103)",
+			);
+			queryData.mockResolvedValueOnce({ value: [] });
+			expect(await fetchHasEntityDashboard("cbstest_ribbontest")).toBe(false);
+			queryData.mockRejectedValueOnce(new Error("offline"));
+			expect(await fetchHasEntityDashboard("contact")).toBeUndefined();
+		} finally {
+			delete (window as { dataverseAPI?: unknown }).dataverseAPI;
+		}
 	});
 
 	it("remembers the simulation, and opens in Edit", () => {
