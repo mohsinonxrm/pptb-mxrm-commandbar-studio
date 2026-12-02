@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### 🐛 Fixed
+
+- **Simulate shows Open Dashboards only for an entity with an entity dashboard (#337).** Unified
+  Interface ends an entity's main grid with **Open Dashboards** only when the entity has an entity
+  dashboard, but Simulate always showed it. It now reads the entity's dashboards. Until it knows,
+  or if it can't read them, it marks the item **Can't tell**.
+
 ## [1.0.0-beta.2] - 2026-12-01
 
 A fix to 1.0.0-beta.1 (npm `beta`), after a live check of labels in an organization whose base

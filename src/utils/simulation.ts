@@ -43,6 +43,8 @@ export function entryReason(entry: SimulatedEntry): string | undefined {
 	if (v.replacedByPlatform)
 		return `Unified Interface doesn't draw the ribbon's ${v.replacedByPlatform}; on a main grid whose view has more than one control, it leads the bar with its own`;
 	if (v.formula) return "Can't tell: its visibility is a Power Fx formula";
+	if (v.entityDashboard)
+		return "Can't tell: Unified Interface adds it only when the entity has an entity dashboard, which CBS couldn't read";
 	if (v.outcome === false) {
 		const failed = v.rules.filter((r) => r.outcome === false).map((r) => r.ruleId);
 		return `Hidden by ${failed.join(", ")}`;
