@@ -109,6 +109,23 @@ export async function fetchEntitiesByMetadataIds(metadataIds: string[]): Promise
 }
 
 /**
+ * Whether the entity has an entity dashboard (#337): Unified Interface adds Open Dashboards to an
+ * entity's main grid only then. An active `systemform` of a dashboard type (0, 10 or 103) whose
+ * `objecttypecode` is the entity. Undefined when it can't be read.
+ */
+export async function fetchHasEntityDashboard(logicalName: string): Promise<boolean | undefined> {
+	try {
+		const safe = logicalName.replace(/'/g, "''");
+		const r = (await getDataverseAPI().queryData(
+			`systemforms?$select=formid&$top=1&$filter=objecttypecode eq '${safe}' and formactivationstate eq 1 and (type eq 0 or type eq 10 or type eq 103)`,
+		)) as { value?: unknown[] };
+		return Array.isArray(r?.value) ? r.value.length > 0 : undefined;
+	} catch {
+		return undefined;
+	}
+}
+
+/**
  * The entity's properties that `EntityPropertyRule`s test (#191 Simulate): one EntityDefinitions
  * read, booleans and managed properties (`{ Value }`) alike, and whether it has a statecode. A
  * property Dataverse doesn't return is left out (Simulate then can't tell); a failed read

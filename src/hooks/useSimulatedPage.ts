@@ -3,6 +3,7 @@ import { useRibbonStore } from "@/store/ribbonStore";
 import { DEFAULT_SIMULATION, useUIStore, type Simulation } from "@/store/uiStore";
 import { useModernLocation } from "@/hooks/useModernCommands";
 import { useEntityProperties } from "@/hooks/useEntityProperties";
+import { useEntityDashboard } from "@/hooks/useEntityDashboard";
 import {
 	ribbonRules,
 	simulateBar,
@@ -55,6 +56,10 @@ export function useSimulatedPage(location: RibbonLocation): SimulatedPage {
 	const properties = useEntityProperties(
 		location === "Application" ? undefined : ribbon?.entityLogicalName || undefined,
 	);
+	// Whether Open Dashboards ends the main grid's bar (#337).
+	const entityDashboard = useEntityDashboard(
+		location === "HomepageGrid" ? ribbon?.entityLogicalName || undefined : undefined,
+	);
 	const page = uciLocation(location, simulation);
 
 	const rules = useMemo(
@@ -81,8 +86,9 @@ export function useSimulatedPage(location: RibbonLocation): SimulatedPage {
 		return simulateBar(input, rules, context, {
 			focusedView: simulation.viewSwitch === "focusedView",
 			showAs: simulation.viewSwitch === "showAs",
+			entityDashboard,
 		});
-	}, [context, ribbon, input, rules, simulation.viewSwitch]);
+	}, [context, ribbon, input, rules, simulation.viewSwitch, entityDashboard]);
 
 	return { simulation, page, context, rules, entries, overrides: modern.overrides, input };
 }
