@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.0-beta.3] - 2026-12-01
+
+A fix to 1.0.0-beta.2 (npm `beta`), found in its smoke test (#318).
+
 ### 🐛 Fixed
 
 - **Simulate shows Open Dashboards only for an entity with an entity dashboard (#337).** Unified
