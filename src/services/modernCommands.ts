@@ -10,6 +10,7 @@
  */
 import type { RibbonLocation } from "@/types/ribbon";
 import {
+	ACTIVE_SOLUTION_ID,
 	APP_ACTION_LOCATION,
 	APP_ACTION_LOCATION_LABELS,
 	type ClassicModernOverride,
@@ -22,6 +23,7 @@ import {
 	type ModernCommandOrigin,
 	type ModernCommandType,
 	type ModernFormulaRef,
+	type ModernLayer,
 	type ModernVisibilityKind,
 } from "@/types/modernCommand";
 
@@ -49,6 +51,7 @@ export const APP_ACTION_SELECT = [
 	"isdisabled",
 	"origin",
 	"ismanaged",
+	"solutionid",
 	"fonticon",
 	"_iconwebresourceid_value",
 	"_parentappactionid_value",
@@ -137,6 +140,12 @@ function mapClassicRules(v: unknown): ModernClassicRule[] {
 		.filter((r): r is ModernClassicRule => r !== null);
 }
 
+/** The command's top layer, from `ismanaged` and `solutionid` (#207). */
+function layerOf(managed: boolean, solutionId: string | null): ModernLayer {
+	if (!managed) return "unmanaged";
+	return solutionId === ACTIVE_SOLUTION_ID ? "customised" : "managed";
+}
+
 /** Maps one `appaction` row (Web API JSON, formatted-value annotations optional) to the view model. */
 export function mapAppActionRow(row: Row): ModernCommand | null {
 	const id = guid(row["appactionid"]);
@@ -145,6 +154,8 @@ export function mapAppActionRow(row: Row): ModernCommand | null {
 	if (location === undefined) return null;
 	const name = str(row["name"]) ?? "";
 	const uniqueName = str(row["uniquename"]) ?? name;
+	const managed = bool(row["ismanaged"]);
+	const solutionId = guid(row["solutionid"]);
 	return {
 		id,
 		name,
@@ -164,7 +175,9 @@ export function mapAppActionRow(row: Row): ModernCommand | null {
 		hidden: bool(row["hidden"]),
 		disabled: bool(row["isdisabled"]),
 		origin: mapOrigin(row["origin"]),
-		managed: bool(row["ismanaged"]),
+		managed,
+		solutionId: solutionId ?? undefined,
+		layer: layerOf(managed, solutionId),
 		fontIcon: str(row["fonticon"]),
 		iconWebResourceId: guid(row["_iconwebresourceid_value"]) ?? undefined,
 		iconWebResourceName: str(row[`_iconwebresourceid_value${FORMATTED}`]),
@@ -248,6 +261,61 @@ export function filterModernCommands(
 	);
 }
 
+/**
+ * Commands a narrower scope overrides (#207), each with the command shown instead.
+ *
+ * Unified Interface shows an entity's command instead of a global one with the same `name` at the
+ * same location (seen live, #206). A global command's name has `{!EntityLogicalName}` where an
+ * entity's has the entity (Microsoft's migrated New is both), so names are compared with it filled
+ * in. An entity command of one app overrides a global one only in that app. Commands nested under
+ * an overridden one go with it. A hidden or disabled entity command still counts: it's the
+ * entity's command by that name (not checked live for a disabled one). Takes the commands that apply to the entity and the app filter
+ * already (`filterModernCommands`).
+ */
+export function findScopeOverrides(
+	commands: ModernCommand[],
+	appFilter: ModernAppFilter,
+	entityLogicalName: string,
+): Map<string, ModernCommand> {
+	const key = (c: ModernCommand) =>
+		`${c.location}|${c.name.trim().replace(TEMPLATE_ENTITY, entityLogicalName).toLowerCase()}`;
+	const entityCommands = new Map<string, ModernCommand[]>();
+	for (const c of commands) {
+		if (c.scope !== "entity" || !c.name.trim()) continue;
+		const list = entityCommands.get(key(c)) ?? [];
+		list.push(c);
+		entityCommands.set(key(c), list);
+	}
+	const app = appFilter === "all" ? null : appFilter.toLowerCase();
+	const out = new Map<string, ModernCommand>();
+	for (const c of commands) {
+		if (c.scope !== "all" || !c.name.trim()) continue;
+		const shown = entityCommands
+			.get(key(c))
+			?.find(
+				(e) =>
+					e.appModuleId === null ||
+					e.appModuleId === c.appModuleId ||
+					(app !== null && e.appModuleId === app),
+			);
+		if (shown) out.set(c.id, shown);
+	}
+	if (out.size === 0) return out;
+	const byId = new Map(commands.map((c) => [c.id, c]));
+	for (const c of commands) {
+		const seen = new Set<string>();
+		for (let p = c.parentId; p && !seen.has(p); p = byId.get(p)?.parentId ?? null) {
+			seen.add(p);
+			const by = out.get(p);
+			if (by) {
+				if (!out.has(c.id)) out.set(c.id, by);
+				break;
+			}
+		}
+	}
+	return out;
+}
+
 const bySequence = (a: ModernCommand, b: ModernCommand) =>
 	a.sequence - b.sequence || a.label.localeCompare(b.label) || a.id.localeCompare(b.id);
 
@@ -296,6 +364,11 @@ const INSTANCE_SUFFIX = /(?:![A-Za-z0-9_]+)*!\d+$/;
  * Classic control ids a migrated command may have been generated from (most
  * likely first; empty for commands made in the command designer).
  *
+ * A migrated command's `name` is its classic control id, with
+ * `{!EntityLogicalName}` in a global command's (#207: true of all 823 migrated
+ * commands on the test org), so it comes first. The unique name is only a
+ * fallback, for a row whose `name` isn't the id.
+ *
  * Migrated commands keep the classic control id in their unique name with a
  * publisher prefix and an instance suffix. Seen live (#32, #74):
  * `msdyn_Mscrm.HomepageGrid.{!EntityLogicalName}.RefreshModernButton!1`
@@ -313,6 +386,7 @@ export function classicIdCandidates(cmd: ModernCommand, entityLogicalName: strin
 	const add = (id: string) => {
 		if (id.includes(".") && !out.includes(id)) out.push(id);
 	};
+	add(cmd.name.trim().replace(TEMPLATE_ENTITY, entityLogicalName));
 	for (const candidate of [cmd.uniqueName, cmd.name]) {
 		if (!candidate) continue;
 		const id = candidate
@@ -670,6 +744,13 @@ const ORIGIN_LABELS: Record<ModernCommand["origin"], string> = {
 	enhancedMigrated: "Enhanced migrated from classic",
 };
 
+/** A command's top layer in a few words (#207). */
+export function layerLabel(cmd: ModernCommand): string {
+	if (cmd.layer === "unmanaged") return "Unmanaged";
+	if (cmd.layer === "customised") return "Managed, with unmanaged changes (Active layer)";
+	return cmd.solutionName ? `Managed: ${cmd.solutionName}` : "Managed";
+}
+
 /** Label / value pairs describing a command, for tooltips and the properties pane. */
 export function describeModernCommand(
 	cmd: ModernCommand,
@@ -679,11 +760,19 @@ export function describeModernCommand(
 		{ label: "App", value: appLabel(cmd, appNames) },
 		{
 			label: "Location",
-			value: `${APP_ACTION_LOCATION_LABELS[cmd.location] ?? `Location ${cmd.location}`}${cmd.scope === "all" ? " (all entities)" : ""}`,
+			value: APP_ACTION_LOCATION_LABELS[cmd.location] ?? `Location ${cmd.location}`,
+		},
+		{
+			label: "Scope",
+			value:
+				cmd.scope === "all"
+					? "Global: every entity"
+					: `Entity: ${cmd.contextValue ?? "this entity"}`,
 		},
 		{ label: "Type", value: TYPE_LABELS[cmd.type] },
 		{ label: "Order", value: String(cmd.sequence) },
 		{ label: "Origin", value: ORIGIN_LABELS[cmd.origin] },
+		{ label: "Layer", value: layerLabel(cmd) },
 	];
 	if (cmd.hidden) rows.push({ label: "Status", value: "Hidden" });
 	else if (cmd.disabled)

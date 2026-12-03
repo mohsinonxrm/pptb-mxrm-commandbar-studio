@@ -256,8 +256,8 @@ export function ButtonNotices({
 						</span>
 					))}
 					<Caption1>
-						Matched by the migrated command&apos;s unique name. Unified Interface may
-						show the modern command instead of this button.
+						Matched by the migrated command&apos;s name, which is this button&apos;s id.
+						Unified Interface may show the modern command instead of this button.
 					</Caption1>
 				</div>
 			),

@@ -23,12 +23,19 @@ export interface ModernCommandStore {
 	selectedCommandId: string | null;
 	/** Bumped on every load so a slow response for a previous table is dropped. */
 	loadToken: number;
+	/**
+	 * The modern commands in the working solution (#207), for the connection and solution in
+	 * `solutionKey`. Null while unknown.
+	 */
+	solutionCommandIds: ReadonlySet<string> | null;
+	solutionKey: string | null;
 
 	beginLoad(tableLogicalName: string): number;
 	finishLoad(token: number, data: ModernCommandData): void;
 	reset(): void;
 	setAppFilter(filter: ModernAppFilter): void;
 	selectCommand(id: string | null): void;
+	setSolutionCommandIds(key: string | null, ids: ReadonlySet<string> | null): void;
 }
 
 export const useModernCommandStore = create<ModernCommandStore>()((set, get) => ({
@@ -40,6 +47,8 @@ export const useModernCommandStore = create<ModernCommandStore>()((set, get) => 
 	appFilter: "all",
 	selectedCommandId: null,
 	loadToken: 0,
+	solutionCommandIds: null,
+	solutionKey: null,
 
 	beginLoad(tableLogicalName) {
 		const token = get().loadToken + 1;
@@ -85,6 +94,10 @@ export const useModernCommandStore = create<ModernCommandStore>()((set, get) => 
 
 	setAppFilter(filter) {
 		set({ appFilter: filter ? filter.toLowerCase() : "all" });
+	},
+
+	setSolutionCommandIds(key, ids) {
+		set({ solutionKey: key, solutionCommandIds: ids });
 	},
 
 	selectCommand(id) {

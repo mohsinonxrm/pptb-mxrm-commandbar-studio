@@ -25,6 +25,7 @@ reimagined with React 18, Fluent UI v9, and live Dataverse integration via
 - **Classic ribbon view** — faithful tabbed ribbon with groups, large icon tiles, and @dnd-kit drag-and-drop reorder with a styled `DragOverlay` ghost (brand border, shadow, `grabbing` cursor) and animated 2 px drop-line indicators between button slots
 - **Modern command bar view** — flat command bar exactly as rendered in Unified Interface
 - **List view** — sortable data grid of all buttons with inline visibility toggle
+- **Modern commands** (`appaction`) show read-only beside the classic buttons. A migrated command is matched to its classic button by name, and an entity's command hides a global one with the same name. Properties shows each command's scope, its layer and whether your solution holds it ([#207](https://github.com/mohsinonxrm/pptb-mxrm-commandbar-studio/issues/207))
 - All 4 ribbon locations: **Home Grid**, **Sub Grid**, **Form**, **Application**
 - Built-in buttons show their captions (managed solutions' label texts; a platform key shows its last segment, e.g. "New") and icons (out-of-the-box `ModernImage` names, `$webresource:` images)
 - Tab drag-to-reorder, inline rename (double-click), `+ Add tab`

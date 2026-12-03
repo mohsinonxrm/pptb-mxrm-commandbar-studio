@@ -40,6 +40,27 @@ export type ModernActionKind = "none" | "formula" | "javascript";
 /** `appaction.visibilitytype`: 0 None, 1 Formula, 2 Classic Rules. */
 export type ModernVisibilityKind = "none" | "formula" | "classicRules";
 
+/**
+ * The Active solution's well-known id. A managed command whose `solutionid` is this one has
+ * unmanaged changes over it (an Active layer, #207).
+ */
+export const ACTIVE_SOLUTION_ID = "fd140aae-4df4-11dd-bd17-0019b9312238";
+
+/**
+ * A command's top layer (#207):
+ * - `unmanaged`: an unmanaged command, such as one made in this org's command designer;
+ * - `managed`: a managed solution's command, as shipped;
+ * - `customised`: a managed command with unmanaged changes over it (the Active layer).
+ */
+export type ModernLayer = "unmanaged" | "managed" | "customised";
+
+/** The org's solution component types of the modern-command tables (#207): org-specific, never hard-coded. */
+export interface ModernComponentTypes {
+	appaction: number;
+	appactionrule?: number;
+	appactionmigration?: number;
+}
+
 /** `appaction.origin`: 0 Default, 1 Migrated, 2 Enhanced Migrated. */
 export type ModernCommandOrigin = "default" | "migrated" | "enhancedMigrated";
 
@@ -86,6 +107,11 @@ export interface ModernCommand {
 	disabled: boolean;
 	origin: ModernCommandOrigin;
 	managed: boolean;
+	/** `solutionid`: the solution of its top layer (the Active solution for an unmanaged one). */
+	solutionId?: string;
+	/** That solution's display name, when it could be read. */
+	solutionName?: string;
+	layer: ModernLayer;
 	fontIcon?: string;
 	iconWebResourceId?: string;
 	iconWebResourceName?: string;
