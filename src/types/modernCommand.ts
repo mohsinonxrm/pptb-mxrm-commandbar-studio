@@ -107,6 +107,10 @@ export interface ModernCommand {
 	disabled: boolean;
 	origin: ModernCommandOrigin;
 	managed: boolean;
+	/** `versionnumber` as read: Publish checks it before writing a change (#210). */
+	version?: string;
+	/** A change Publish hasn't written yet (#210): a command it creates, or one it changes. */
+	pending?: "create" | "update";
 	/** `solutionid`: the solution of its top layer (the Active solution for an unmanaged one). */
 	solutionId?: string;
 	/** That solution's display name, when it could be read. */

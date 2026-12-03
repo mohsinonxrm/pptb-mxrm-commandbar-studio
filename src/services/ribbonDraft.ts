@@ -419,7 +419,8 @@ function isDelta(d: unknown): d is WorkspaceDelta {
 			(f) => !(f in other) || isScopeLists(other[f]),
 		) &&
 		(!("customisedCommandIds" in other) || isArray(other.customisedCommandIds)) &&
-		(!("uncustomisedRuleIds" in other) || isScopeRuleLists(other.uncustomisedRuleIds))
+		(!("uncustomisedRuleIds" in other) || isScopeRuleLists(other.uncustomisedRuleIds)) &&
+		(!("modernChanges" in other) || isArray(other.modernChanges))
 	);
 }
 

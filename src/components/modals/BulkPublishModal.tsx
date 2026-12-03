@@ -65,7 +65,11 @@ import type { RibbonDiffParts } from "@/services/ribbonDiffMerge";
 import type { PublishChangeKind } from "@/services/publishSummary";
 import type { PublishFinding } from "@/services/xmlValidator";
 import type { RibbonLocation } from "@/types/ribbon";
-import { ENTITY_LOCATIONS, usePublishPlan } from "@/hooks/usePublishPlan";
+import { ENTITY_LOCATIONS, MODERN_SCOPE, usePublishPlan } from "@/hooks/usePublishPlan";
+import { publishModernChanges } from "@/services/dataverse/modernCommandWriteService";
+import { reloadModernCommands } from "@/hooks/useModernCommands";
+import { useModernCommandStore } from "@/store/modernCommandStore";
+import { modernChangeKey } from "@/services/modernChanges";
 import { copyText } from "@/utils/hostIO";
 import { plural } from "@/utils/plural";
 import { otherDrafts, prepareDraftPublish, type OtherDraft } from "@/services/draftPublish";
@@ -264,6 +268,7 @@ export const BulkPublishModal: React.FC = () => {
 	const baseLanguageUnknown = useRibbonStore((s) => s.baseLanguageUnknown);
 	const setLayerSnapshot = useRibbonStore((s) => s.setLayerSnapshot);
 	const markPublished = useRibbonStore((s) => s.markPublished);
+	const markModernPublished = useRibbonStore((s) => s.markModernPublished);
 	const activeSolution = useSessionStore((s) => s.activeSolution);
 	const activeEntity = useSessionStore((s) => s.activeEntity);
 	const connectionUrl = useSessionStore((s) => s.connectionUrl);
@@ -638,10 +643,12 @@ export const BulkPublishModal: React.FC = () => {
 			setVerifications([]);
 			// The loaded entity, then the other entities' drafts, then the application ribbon:
 			// a draft's check compares the application ribbon as loaded with the one it was saved on.
+			// Modern commands last (#210): their rows take effect as they're written.
 			const runList = [
-				...scopes.filter((s) => s !== APPLICATION_SCOPE),
+				...scopes.filter((s) => s !== APPLICATION_SCOPE && s !== MODERN_SCOPE),
 				...draftRun.map((d) => d.entity.logicalName),
 				...scopes.filter((s) => s === APPLICATION_SCOPE),
+				...scopes.filter((s) => s === MODERN_SCOPE),
 			];
 			setRunScopes(runList);
 			setRunCount(changes.length);
@@ -884,6 +891,49 @@ export const BulkPublishModal: React.FC = () => {
 				published.push("Application"); // nothing changed there
 			}
 
+			// The modern commands (#210): written in order; a failure leaves it and the rest pending.
+			let modernWritten: { created: Map<string, string>; deleted: string[] } | null = null;
+			if (scopes.includes(MODERN_SCOPE) && activeEntity) {
+				const scope = MODERN_SCOPE;
+				if (signal.aborted) skipCancelled(scope);
+				else {
+					setStatusMap((prev) => ({ ...prev, [scope]: "publishing" }));
+					const pending = useRibbonStore.getState().modernChanges;
+					const result = await publishModernChanges(
+						pending,
+						{
+							entityLogicalName: activeEntity.logicalName,
+							entityMetadataId: activeEntity.metadataId,
+							solutionUniqueName: activeSolution.uniqueName,
+							publisherPrefix: activeSolution.publisherPrefix || publisherPrefix,
+							connection: connectionUrl,
+						},
+						guard,
+						{ signal, progress },
+					);
+					if (!switched()) {
+						markModernPublished(result.done);
+						const done = new Set(result.done);
+						modernWritten = {
+							created: result.created,
+							deleted: pending
+								.filter((c) => c.kind === "delete" && done.has(modernChangeKey(c)))
+								.map((c) => c.id),
+						};
+					}
+					if (result.cancelled) skipCancelled(scope);
+					else if (result.error)
+						failScope(
+							scope,
+							new Error(
+								`${result.error.message} ${result.done.length > 0 ? `The ${plural(result.done.length, "change")} before it ${result.done.length === 1 ? "was" : "were"} written. ` : ""}The rest stay pending: publish again to try them.`,
+							),
+							"Modern commands publish",
+						);
+					else setStatusMap((prev) => ({ ...prev, [scope]: "success" }));
+				}
+			}
+
 			// Publishing everything can't be stopped once it starts: no Cancel from here on.
 			setCancellable(false);
 			if (!hadError && publishStrategy === "allAsync" && signal.aborted) {
@@ -929,6 +979,22 @@ export const BulkPublishModal: React.FC = () => {
 			if (published.includes("Application") && includeApplicationRibbon) {
 				const snapshot = await fetchLayerSnapshot(null);
 				if (snapshot) setLayerSnapshot("application", snapshot);
+			}
+			// Read the modern commands back (#210): Dataverse returns a write a few seconds late.
+			if (modernWritten) {
+				const { created, deleted } = modernWritten;
+				const selected = useModernCommandStore.getState().selectedCommandId;
+				const shown = await reloadModernCommands(
+					selected ? (created.get(selected) ?? undefined) : undefined,
+					(rows) =>
+						[...created.values()].every((id) => rows.some((r) => r.id === id)) &&
+						deleted.every((id) => !rows.some((r) => r.id === id)),
+				);
+				if (!shown)
+					logs.logInfo(
+						"publish",
+						"Dataverse didn't return all the modern command changes yet: reload the entity in a minute to see them.",
+					);
 			}
 			if (!hadError) setProgressMessage("Done.");
 			setVerifications(verified);

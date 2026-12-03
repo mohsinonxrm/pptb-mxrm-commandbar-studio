@@ -68,6 +68,7 @@ import {
 	openRecordCommandUsers,
 } from "@/utils/openRecordItem";
 import { plural } from "@/utils/plural";
+import { modernChangeKey, stageModernChange, type ModernChange } from "@/services/modernChanges";
 
 /** A ribbon scope with its own unmanaged layer: the table, or the application ribbon. */
 export type LayerScope = "entity" | "application";
@@ -118,6 +119,7 @@ export type WorkspaceSnapshot = Pick<
 	| "uncustomisedCommandIds"
 	| "uncustomisedRuleIds"
 	| "removedOverrideIds"
+	| "modernChanges"
 >;
 
 export type RibbonStoreState = {
@@ -187,6 +189,8 @@ export type RibbonStoreState = {
 	 * (the override): the original is only known after reloading the entity.
 	 */
 	removedOverrideIds: Record<LayerScope, string[]>;
+	/** Modern-command changes Publish writes (#210), in the order they were made. */
+	modernChanges: ModernChange[];
 	/** Overrides removed and published: the control waits for a reload (#324). */
 	reloadRequiredOverrideIds: string[];
 	commands: CommandDefinition[];
@@ -467,6 +471,16 @@ export interface RibbonStore extends RibbonStoreState {
 		locations?: RibbonLocation[],
 		published?: Partial<Record<LayerScope, RibbonDiffParts>>,
 	): void;
+	/**
+	 * Adds a modern-command change for Publish (#210) as one undo step, folded into the pending
+	 * ones (`stageModernChange`).
+	 */
+	stageModernChange(change: ModernChange, describe: { op: string; target: string }): void;
+	/**
+	 * Drops the modern changes Publish wrote (by `modernChangeKey`), from the workspace and from
+	 * history, so undo can't bring a written one back as pending.
+	 */
+	markModernPublished(keys: string[]): void;
 	setConflicts(entries: ConflictEntry[]): void;
 	/**
 	 * Applies an imported RibbonDiffXml (ribbonDiffImport.ts) as ONE session
@@ -558,6 +572,7 @@ export function workspaceOf(state: RibbonStoreState): WorkspaceSnapshot {
 		uncustomisedCommandIds: state.uncustomisedCommandIds,
 		uncustomisedRuleIds: state.uncustomisedRuleIds,
 		removedOverrideIds: state.removedOverrideIds,
+		modernChanges: state.modernChanges,
 	};
 }
 
@@ -710,6 +725,7 @@ export function hasPendingChanges(state: RibbonStoreState): boolean {
 				0,
 		) ||
 		state.removedOverrideIds.entity.length + state.removedOverrideIds.application.length > 0 ||
+		(state.modernChanges?.length ?? 0) > 0 ||
 		!same(state.ribbons, state.baseline) ||
 		!same(state.commands, state.baselineCommands) ||
 		!same(state.enableRules, state.baselineEnableRules) ||
@@ -1227,6 +1243,7 @@ export function loadedState(seed: RibbonWorkspaceSeed): RibbonStoreState {
 		reloadRequiredRuleIds: NO_RULES,
 		removedOverrideIds: { entity: [], application: [] },
 		reloadRequiredOverrideIds: [],
+		modernChanges: [],
 		templates: [...(seed.templates ?? [])],
 		conflicts: [...(seed.conflicts ?? [])],
 		mutationsSincePublish: 0,
@@ -1259,6 +1276,8 @@ export function restoredChange(
 	};
 	return {
 		...workspace,
+		// Drafts saved before #210 have none.
+		modernChanges: workspace.modernChanges ?? [],
 		pendingUnhides: {
 			entity: stillHidden("entity"),
 			application: stillHidden("application"),
@@ -1292,6 +1311,7 @@ export const useRibbonStore = create<RibbonStore>()(
 		reloadRequiredRuleIds: NO_RULES,
 		removedOverrideIds: { entity: [], application: [] },
 		reloadRequiredOverrideIds: [],
+		modernChanges: [],
 		commands: [],
 		displayRules: [],
 		enableRules: [],
@@ -3520,6 +3540,38 @@ export const useRibbonStore = create<RibbonStore>()(
 					reloadRequiredRuleIds,
 					reloadRequiredOverrideIds,
 					mutationsSincePublish: pending ? Math.max(1, state.mutationsSincePublish) : 0,
+				};
+			});
+		},
+
+		stageModernChange(change, describe) {
+			set((state) =>
+				record(
+					state,
+					{ modernChanges: stageModernChange(state.modernChanges, change) },
+					historyMeta(describe.op, describe.target, "", "cloud_arrow_up"),
+				),
+			);
+		},
+
+		markModernPublished(keys) {
+			if (keys.length === 0) return;
+			const done = new Set(keys);
+			const without = (list: ModernChange[] | undefined) =>
+				(list ?? []).filter((c) => !done.has(modernChangeKey(c)));
+			set((state) => {
+				const drop = (e: HistoryEntry): HistoryEntry => ({
+					...e,
+					snapshot: { ...e.snapshot, modernChanges: without(e.snapshot.modernChanges) },
+				});
+				const next = { ...state, modernChanges: without(state.modernChanges) };
+				return {
+					modernChanges: next.modernChanges,
+					past: state.past.map(drop),
+					future: state.future.map(drop),
+					mutationsSincePublish: hasPendingChanges(next)
+						? Math.max(1, state.mutationsSincePublish)
+						: 0,
 				};
 			});
 		},

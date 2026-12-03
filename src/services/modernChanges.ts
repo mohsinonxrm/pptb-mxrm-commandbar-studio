@@ -1,0 +1,296 @@
+/**
+ * Pending modern-command changes (#210): what Publish writes for modern commands, kept in the
+ * workspace with the ribbon changes, so undo, history and drafts cover them too.
+ *
+ * Pure: the store keeps the list (`modernChanges`), the publish dialog writes it
+ * (`publishModernChanges`), and the canvas draws the loaded commands with it applied.
+ */
+import { serializeModernParameters, type ModernCommandDraft } from "@/services/modernCommandDraft";
+import type { PublishChange } from "@/services/publishSummary";
+import type { ModernCommand } from "@/types/modernCommand";
+
+/** A pending change to a modern command. Ids of commands not created yet start with `new:`. */
+export type ModernChange =
+	| { kind: "create"; id: string; draft: ModernCommandDraft }
+	| {
+			kind: "update";
+			id: string;
+			draft: ModernCommandDraft;
+			/** The label it had, for the publish list. */
+			label: string;
+			/** `versionnumber` when it was loaded: a different one at Publish means someone changed it. */
+			version?: string;
+	  }
+	| { kind: "delete"; id: string; label: string; version?: string }
+	| { kind: "addToSolution"; id: string; label: string; ids: string[] }
+	/** The group of a loaded menu that has none (a create elsewhere that stopped half way). */
+	| { kind: "createGroup"; id: string; menuId: string; menu: ModernCommandDraft };
+
+/** The prefix of commands Publish hasn't created yet. */
+export const NEW_PREFIX = "new:";
+
+/** A new command's id until Publish creates it. */
+export function newPendingId(random: () => string = () => Math.random().toString(36).slice(2, 10)) {
+	return `${NEW_PREFIX}${random()}`;
+}
+
+/** The group a new menu gets: created with it at Publish. */
+export function groupIdOf(menuId: string): string {
+	return `${menuId}#group`;
+}
+
+export const isPendingId = (id: string) => id.startsWith(NEW_PREFIX);
+
+/** A key for a change, unique in the list: one change per command and kind. */
+export function modernChangeKey(change: ModernChange): string {
+	return `${change.kind}:${change.id}`;
+}
+
+/** Ids of a pending command and everything in it (a new menu's group and items). */
+function pendingFamily(changes: readonly ModernChange[], id: string): Set<string> {
+	const family = new Set([id, groupIdOf(id)]);
+	let grew = true;
+	while (grew) {
+		grew = false;
+		for (const c of changes)
+			if (
+				c.kind === "create" &&
+				c.draft.parentId &&
+				family.has(c.draft.parentId) &&
+				!family.has(c.id)
+			) {
+				family.add(c.id);
+				family.add(groupIdOf(c.id));
+				grew = true;
+			}
+	}
+	return family;
+}
+
+/**
+ * The list with one more change, folded into what's there: editing a command that isn't created
+ * yet changes its create, deleting it drops the create and its items, and a second edit of a
+ * loaded command replaces the first (keeping the version it was loaded at).
+ */
+export function stageModernChange(
+	changes: readonly ModernChange[],
+	change: ModernChange,
+): ModernChange[] {
+	if (change.kind === "update") {
+		const create = changes.find(
+			(c): c is Extract<ModernChange, { kind: "create" }> =>
+				c.kind === "create" && c.id === change.id,
+		);
+		if (create)
+			return changes.map((c) =>
+				c === create
+					? { ...create, draft: { ...change.draft, parentId: create.draft.parentId } }
+					: c,
+			) as ModernChange[];
+		const earlier = changes.find((c) => c.kind === "update" && c.id === change.id);
+		if (earlier && earlier.kind === "update")
+			return changes.map((c) =>
+				c === earlier ? { ...change, label: earlier.label, version: earlier.version } : c,
+			);
+		return [...changes, change];
+	}
+	if (change.kind === "delete") {
+		if (isPendingId(change.id)) {
+			const family = pendingFamily(changes, change.id);
+			return changes.filter(
+				(c) => !(family.has(c.id) || (c.kind === "createGroup" && family.has(c.menuId))),
+			);
+		}
+		const earlier = changes.find((c) => c.kind === "update" && c.id === change.id);
+		return [
+			...changes.filter(
+				(c) =>
+					c.id !== change.id &&
+					// Items about to be added to it go with it.
+					!(
+						c.kind === "create" &&
+						c.draft.parentId &&
+						c.draft.parentId === groupIdOf(change.id)
+					) &&
+					!(c.kind === "createGroup" && c.menuId === change.id),
+			),
+			earlier && earlier.kind === "update"
+				? { ...change, version: earlier.version ?? change.version }
+				: change,
+		];
+	}
+	if (changes.some((c) => modernChangeKey(c) === modernChangeKey(change))) return [...changes];
+	return [...changes, change];
+}
+
+/** The commands as Publish will leave them: the loaded ones with the pending changes applied. */
+export function applyModernChanges(
+	loaded: readonly ModernCommand[],
+	changes: readonly ModernChange[],
+	entity: { logicalName: string; metadataId?: string },
+): ModernCommand[] {
+	if (changes.length === 0) return loaded as ModernCommand[];
+	const deleted = new Set<string>();
+	for (const c of changes) if (c.kind === "delete") deleted.add(c.id);
+	// What's inside a deleted command goes too.
+	let grew = true;
+	while (grew) {
+		grew = false;
+		for (const cmd of loaded)
+			if (cmd.parentId && deleted.has(cmd.parentId) && !deleted.has(cmd.id)) {
+				deleted.add(cmd.id);
+				grew = true;
+			}
+	}
+	const updates = new Map<string, ModernCommandDraft>();
+	for (const c of changes) if (c.kind === "update") updates.set(c.id, c.draft);
+	const out: ModernCommand[] = loaded
+		.filter((cmd) => !deleted.has(cmd.id))
+		.map((cmd) => {
+			const draft = updates.get(cmd.id);
+			return draft ? { ...applyDraft(cmd, draft), pending: "update" as const } : cmd;
+		});
+	for (const c of changes) {
+		if (c.kind === "create") {
+			out.push(commandOfDraft(c.id, c.draft, entity));
+			if (c.draft.type !== "button")
+				out.push(groupOfDraft(groupIdOf(c.id), c.id, c.draft, entity));
+		} else if (c.kind === "createGroup" && !deleted.has(c.menuId))
+			out.push(groupOfDraft(c.id, c.menuId, c.menu, entity));
+	}
+	return out;
+}
+
+/** A loaded command with a draft's editable fields. */
+function applyDraft(cmd: ModernCommand, draft: ModernCommandDraft): ModernCommand {
+	const text = (s: string) => (s.trim() ? s.trim() : undefined);
+	const action = draft.type !== "dropdown" && !!draft.library.trim();
+	return {
+		...cmd,
+		name: draft.name.trim(),
+		label: draft.label.trim(),
+		tooltipTitle: text(draft.tooltipTitle),
+		tooltipDescription: text(draft.tooltipDescription),
+		accessibilityText: text(draft.accessibilityText),
+		fontIcon: text(draft.fontIcon),
+		sequence: draft.sequence,
+		hidden: draft.hidden,
+		action: action ? "javascript" : "none",
+		jsWebResourceName: action ? draft.library.trim() : undefined,
+		jsWebResourceId:
+			action && draft.library.trim() === cmd.jsWebResourceName
+				? cmd.jsWebResourceId
+				: undefined,
+		jsFunctionName: action ? draft.functionName.trim() : undefined,
+		jsParameters: action
+			? draft.parametersLocked
+				? cmd.jsParameters
+				: serializeModernParameters(draft.parameters)
+			: undefined,
+	};
+}
+
+/** A command Publish will create, as the canvas draws it. */
+function commandOfDraft(
+	id: string,
+	draft: ModernCommandDraft,
+	entity: { logicalName: string; metadataId?: string },
+): ModernCommand {
+	const base: ModernCommand = {
+		id,
+		name: draft.name.trim(),
+		uniqueName: "",
+		label: draft.label.trim(),
+		appModuleId: draft.appModuleId,
+		scope: draft.scope,
+		contextValue: draft.scope === "entity" ? entity.logicalName : undefined,
+		contextEntityId: draft.scope === "entity" ? entity.metadataId?.toLowerCase() : undefined,
+		location: draft.location,
+		type: draft.type,
+		sequence: draft.sequence,
+		hidden: draft.hidden,
+		disabled: false,
+		origin: "default",
+		managed: false,
+		layer: "unmanaged",
+		parentId: draft.parentId,
+		groupTitleHidden: true,
+		action: "none",
+		visibility: "none",
+		classicRules: [],
+		pending: "create",
+	};
+	return applyDraft(base, draft);
+}
+
+function groupOfDraft(
+	id: string,
+	menuId: string,
+	menu: ModernCommandDraft,
+	entity: { logicalName: string; metadataId?: string },
+): ModernCommand {
+	return {
+		...commandOfDraft(id, { ...menu, type: "button", library: "", parentId: menuId }, entity),
+		name: `${menu.name.trim()}.Group`,
+		type: "group",
+		sequence: 10,
+		hidden: false,
+	};
+}
+
+/** Commands that will be in the solution after Publish: the new ones, and the ones added to it. */
+export function pendingSolutionIds(changes: readonly ModernChange[]): Set<string> {
+	const ids = new Set<string>();
+	for (const c of changes) {
+		if (c.kind === "create") {
+			ids.add(c.id);
+			ids.add(groupIdOf(c.id));
+		} else if (c.kind === "createGroup") ids.add(c.id);
+		else if (c.kind === "addToSolution") for (const id of c.ids) ids.add(id);
+	}
+	return ids;
+}
+
+const TYPE_WORD = { button: "button", dropdown: "dropdown", split: "split button" } as const;
+
+/** The publish list's rows for the modern changes (#210): one per change. */
+export function summarizeModernChanges(changes: readonly ModernChange[]): PublishChange[] {
+	return changes.map((c): PublishChange => {
+		switch (c.kind) {
+			case "create":
+				return {
+					kind: "new",
+					action: c.draft.parentId
+						? "Add modern menu item"
+						: `Create modern ${TYPE_WORD[c.draft.type]}`,
+					name: c.draft.label.trim(),
+					detail: c.draft.scope === "all" ? "for every entity" : undefined,
+				};
+			case "update":
+				return {
+					kind: "change",
+					action: "Change modern command",
+					name: c.label,
+					detail:
+						c.draft.label.trim() !== c.label
+							? `to “${c.draft.label.trim()}”`
+							: undefined,
+				};
+			case "delete":
+				return { kind: "delete", action: "Delete modern command", name: c.label };
+			case "addToSolution":
+				return {
+					kind: "change",
+					action: "Add modern command",
+					name: c.label,
+					detail: "to the solution",
+				};
+			case "createGroup":
+				return {
+					kind: "new",
+					action: "Add the group of modern menu",
+					name: c.menu.label.trim(),
+				};
+		}
+	});
+}

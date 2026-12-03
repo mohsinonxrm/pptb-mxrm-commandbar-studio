@@ -19,10 +19,10 @@ export type ModernCommandDialogState =
 	| { kind: "edit"; id: string; draft: ModernCommandDraft; parametersReadable: boolean };
 
 /**
- * Modern commands (`appaction`, #32) for the active table — a store of its own,
- * deliberately separate from the ribbon store. Nothing in here is part of the
- * ribbon model: it is never in history, the baseline, persistence, the publish
- * planner or the RibbonDiffXml merge, and CBS never writes it back.
+ * Modern commands (`appaction`, #32) for the active table as loaded — a store of its own,
+ * separate from the ribbon store. What Publish changes in them is the ribbon store's
+ * `modernChanges` (#210), so undo, history and drafts cover it; the canvas shows the two together
+ * (`useEffectiveModernCommands`).
  */
 export interface ModernCommandStore {
 	/** Table the commands were loaded for. */

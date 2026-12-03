@@ -190,9 +190,9 @@ describe("modern commands on the canvas", () => {
 		render(<ModernCommandBar tab={tab()} location="HomepageGrid" />);
 		expect(labels()).toEqual([
 			"New — modern (migrated)",
-			"Send survey — modern command (read-only), Sales Hub",
+			"Send survey — modern command, Sales Hub",
 			"Refresh — hidden by modern command Refresh in Sales Hub",
-			"Tail command — modern command (read-only), All apps",
+			"Tail command — modern command, All apps",
 		]);
 		const chip = [...container.querySelectorAll("button")].find((b) =>
 			b.textContent?.includes("Send survey"),
@@ -218,7 +218,7 @@ describe("modern commands on the canvas", () => {
 		expect(labels()).toEqual([
 			"New — modern (migrated)",
 			"Refresh",
-			"Tail command — modern command (read-only), All apps",
+			"Tail command — modern command, All apps",
 		]);
 
 		useModernCommandStore.getState().setAppFilter("all");
@@ -302,9 +302,9 @@ describe("modern commands on the canvas", () => {
 		render(<ModernCommandBar tab={main} location="HomepageGrid" />);
 		expect(labels()).toEqual([
 			"New — modern (migrated)",
-			"Send survey — modern command (read-only), Sales Hub",
+			"Send survey — modern command, Sales Hub",
 			"Refresh — hidden by modern command Refresh in Sales Hub",
-			"Tail command — modern command (read-only), All apps",
+			"Tail command — modern command, All apps",
 		]);
 	});
 
