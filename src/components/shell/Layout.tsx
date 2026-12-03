@@ -36,6 +36,7 @@ const CommandPalette = lazy(() => import("@/components/command-palette/CommandPa
 const IconPickerModal = lazy(() => import("@/components/modals/IconPickerModal"));
 const WebResourceBrowser = lazy(() => import("@/components/panels/WebResourceBrowser"));
 const HideInsteadOfDeleteModal = lazy(() => import("@/components/modals/HideInsteadOfDeleteModal"));
+const ModernCommandDialog = lazy(() => import("@/components/modals/ModernCommandDialog"));
 
 const useStyles = makeStyles({
 	root: {
@@ -407,6 +408,7 @@ export function Layout({ children, leftPane, rightPane, bottomPanel }: LayoutPro
 					<IconPickerModal />
 					<WebResourceBrowser />
 					<HideInsteadOfDeleteModal />
+					<ModernCommandDialog />
 				</Suspense>
 			</ErrorBoundary>
 

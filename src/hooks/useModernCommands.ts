@@ -66,6 +66,57 @@ export function useModernCommandsLoader(): void {
 	}, [connection, solutionId]);
 }
 
+/** What a reload after a write waits for: the write, as the reads return it. */
+export type ModernReloadUntil = (
+	commands: readonly ModernCommand[],
+	solutionIds: ReadonlySet<string> | undefined,
+) => boolean;
+
+/**
+ * Waits between reads while Dataverse still returns the rows as they were: live, `appaction`
+ * reads right after a write came back without it for a moment (#208).
+ */
+export const MODERN_RELOAD_WAITS_MS = [0, 800, 1500, 2500, 4000];
+
+/**
+ * Reads the active entity's modern commands and the working solution's again after a write
+ * (#208), keeping what's on screen until the new rows arrive. With `until`, it reads again while
+ * the rows don't show the write yet. Selects `select` once loaded.
+ */
+export async function reloadModernCommands(
+	select?: string,
+	until?: ModernReloadUntil,
+	waits: readonly number[] = MODERN_RELOAD_WAITS_MS,
+): Promise<void> {
+	const session = useSessionStore.getState();
+	const entity = session.activeEntity;
+	if (!entity || typeof window.dataverseAPI === "undefined") return;
+	const token = useModernCommandStore.getState().beginRefresh();
+	const solutionId = session.activeSolution?.id;
+	const key = solutionId ? `${session.connectionUrl}|${solutionId}` : null;
+	let data: Awaited<ReturnType<typeof loadModernCommandData>> | undefined;
+	let ids: Set<string> | undefined;
+	for (const wait of until ? waits : [0]) {
+		if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+		if (useModernCommandStore.getState().loadToken !== token) return;
+		[data, ids] = await Promise.all([
+			loadModernCommandData({
+				logicalName: entity.logicalName,
+				metadataId: entity.metadataId,
+			}),
+			solutionId
+				? fetchSolutionModernCommandIds(solutionId, session.connectionUrl)
+				: Promise.resolve(undefined),
+		]);
+		if (!until || until(data.commands, ids)) break;
+	}
+	const now = useModernCommandStore.getState();
+	if (!data || now.loadToken !== token) return;
+	now.finishLoad(token, data);
+	if (key && now.solutionKey === key) now.setSolutionCommandIds(key, ids ?? null);
+	if (select) useModernCommandStore.getState().selectCommand(select);
+}
+
 /** App id → name, from the app list and the commands' own formatted values. */
 export function useModernAppNames(): Map<string, string> {
 	const apps = useModernCommandStore((s) => s.apps);
