@@ -2,6 +2,21 @@ import { create } from "zustand";
 import { useSelectionStore } from "@/store/selectionStore";
 import type { ModernAppFilter, ModernAppModule, ModernCommand } from "@/types/modernCommand";
 import type { ModernCommandData } from "@/services/dataverse/modernCommandService";
+import type { ModernCommandDraft } from "@/services/modernCommandDraft";
+
+/** The command dialog (#208): a new command, or changes to one. */
+export type ModernCommandDialogState =
+	| {
+			kind: "create";
+			draft: ModernCommandDraft;
+			/** The modern locations offered (a subgrid offers the associated grid too). */
+			locations: number[];
+			/** The global command a new entity command overrides, by label. */
+			overrides?: string;
+			/** The menu a new item goes in, by label. */
+			menu?: string;
+	  }
+	| { kind: "edit"; id: string; draft: ModernCommandDraft; parametersReadable: boolean };
 
 /**
  * Modern commands (`appaction`, #32) for the active table — a store of its own,
@@ -29,13 +44,19 @@ export interface ModernCommandStore {
 	 */
 	solutionCommandIds: ReadonlySet<string> | null;
 	solutionKey: string | null;
+	/** The open command dialog (#208). */
+	dialog: ModernCommandDialogState | null;
 
 	beginLoad(tableLogicalName: string): number;
+	/** A new load of the same entity that keeps what's on screen until it's done (#208). */
+	beginRefresh(): number;
 	finishLoad(token: number, data: ModernCommandData): void;
 	reset(): void;
 	setAppFilter(filter: ModernAppFilter): void;
 	selectCommand(id: string | null): void;
 	setSolutionCommandIds(key: string | null, ids: ReadonlySet<string> | null): void;
+	openDialog(dialog: ModernCommandDialogState): void;
+	closeDialog(): void;
 }
 
 export const useModernCommandStore = create<ModernCommandStore>()((set, get) => ({
@@ -49,6 +70,7 @@ export const useModernCommandStore = create<ModernCommandStore>()((set, get) => 
 	loadToken: 0,
 	solutionCommandIds: null,
 	solutionKey: null,
+	dialog: null,
 
 	beginLoad(tableLogicalName) {
 		const token = get().loadToken + 1;
@@ -61,6 +83,12 @@ export const useModernCommandStore = create<ModernCommandStore>()((set, get) => 
 			selectedCommandId: null,
 			loadToken: token,
 		});
+		return token;
+	},
+
+	beginRefresh() {
+		const token = get().loadToken + 1;
+		set({ loadToken: token });
 		return token;
 	},
 
@@ -94,6 +122,14 @@ export const useModernCommandStore = create<ModernCommandStore>()((set, get) => 
 
 	setAppFilter(filter) {
 		set({ appFilter: filter ? filter.toLowerCase() : "all" });
+	},
+
+	openDialog(dialog) {
+		set({ dialog });
+	},
+
+	closeDialog() {
+		set({ dialog: null });
 	},
 
 	setSolutionCommandIds(key, ids) {

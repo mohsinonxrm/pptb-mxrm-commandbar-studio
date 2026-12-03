@@ -37,6 +37,7 @@ import { LOCATION_INFO } from "@/constants/locationInfo";
 import { LocationInfo } from "@/components/shared/LocationInfo";
 import { UCI_TAB_NOTE } from "@/services/publishPlan";
 import { ModernAppFilter } from "./modern/ModernAppFilter";
+import { NewModernCommandButton } from "./modern/NewModernCommandButton";
 import { radioGroupKeys, radioTabIndex } from "@/components/shared/radioGroupKeys";
 import type { RibbonLocation } from "@/types/ribbon";
 
@@ -246,6 +247,7 @@ export function LocationRow() {
 				</div>
 			</Overflow>
 			<ModernAppFilter />
+			{mode === "edit" && <NewModernCommandButton />}
 			{mode === "edit" && (
 				<Menu
 					checkedValues={{ view: [view] }}
