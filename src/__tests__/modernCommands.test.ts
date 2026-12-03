@@ -10,6 +10,7 @@ import {
 	describeOverride,
 	filterModernCommands,
 	findClassicOverrides,
+	findScopeOverrides,
 	flattenModernTree,
 	mapAppActionRow,
 	mapAppActionRows,
@@ -376,14 +377,20 @@ describe("migrated contact Home Grid commands (live unique names)", () => {
 		"NewRecordForBPFEntity",
 		"Chart.Delete",
 	];
+	// `name` as Microsoft's migration writes it (#207): the classic id.
 	const rows = [
-		...TABLE_SPECIFIC.map(([uniquename, , isdisabled]) =>
-			cmd({ uniquename, name: uniquename, origin: 1, isdisabled }),
+		...TABLE_SPECIFIC.map(([uniquename, suffix, isdisabled]) =>
+			cmd({
+				uniquename,
+				name: `Mscrm.HomepageGrid.contact.${suffix}`,
+				origin: 1,
+				isdisabled,
+			}),
 		),
 		...GLOBAL.map((suffix) =>
 			cmd({
 				uniquename: `msdyn_Mscrm.HomepageGrid.{!EntityLogicalName}.${suffix}!1`,
-				name: suffix,
+				name: `Mscrm.HomepageGrid.{!EntityLogicalName}.${suffix}`,
 				origin: 1,
 				context: 0,
 				_contextentity_value: null,
@@ -396,16 +403,48 @@ describe("migrated contact Home Grid commands (live unique names)", () => {
 		(s) => `Mscrm.HomepageGrid.contact.${s}`,
 	);
 
-	it("strips `!contact!1` and `!1` without breaking `{!EntityLogicalName}`", () => {
+	it("matches by name, the classic id (#207)", () => {
 		expect(classicIdCandidates(rows[0], "contact")[0]).toBe(
 			"Mscrm.HomepageGrid.contact.MergeRecords",
 		);
 		expect(classicIdCandidates(rows[3], "contact")[0]).toBe(
 			"Mscrm.HomepageGrid.contact.Activate",
 		);
-		expect(classicIdCandidates(rows[6], "contact")[0]).toBe(
+		// The unique name isn't used while the name is the id.
+		const odd = { ...rows[0], uniqueName: "msdyn_Mscrm.HomepageGrid.contact.Other!contact!1" };
+		expect(classicIdCandidates(odd, "contact")[0]).toBe(
+			"Mscrm.HomepageGrid.contact.MergeRecords",
+		);
+	});
+
+	it("falls back to the unique name when the name isn't a classic id", () => {
+		const prefixed = { ...rows[0], name: "msdyn_Mscrm.HomepageGrid.contact.MergeRecords!1" };
+		const ids = classicIdCandidates(prefixed, "contact");
+		expect(ids).toContain("Mscrm.HomepageGrid.contact.MergeRecords");
+		const matched = findClassicOverrides([prefixed], controls, "contact");
+		expect([...matched.keys()]).toEqual(["Mscrm.HomepageGrid.contact.MergeRecords"]);
+	});
+
+	it("falls back to the unique name: strips `!contact!1` and `!1` without breaking `{!EntityLogicalName}`", () => {
+		const unnamed = (c: (typeof rows)[number]) => ({ ...c, name: "" });
+		expect(classicIdCandidates(unnamed(rows[0]), "contact")[0]).toBe(
+			"Mscrm.HomepageGrid.contact.MergeRecords",
+		);
+		expect(classicIdCandidates(unnamed(rows[3]), "contact")[0]).toBe(
+			"Mscrm.HomepageGrid.contact.Activate",
+		);
+		expect(classicIdCandidates(unnamed(rows[6]), "contact")[0]).toBe(
 			"Mscrm.HomepageGrid.contact.Chart.Edit",
 		);
+	});
+
+	it("shows the entity's New instead of the global one (#207)", () => {
+		const overridden = findScopeOverrides(rows, "all", "contact");
+		const globalNew = rows.find(
+			(c) => c.name === "Mscrm.HomepageGrid.{!EntityLogicalName}.NewRecord",
+		)!;
+		expect([...overridden.keys()]).toEqual([globalNew.id]);
+		expect(overridden.get(globalNew.id)!.name).toBe("Mscrm.HomepageGrid.contact.NewRecord");
 	});
 
 	it("maps every migrated command to its classic control; only the designer command is left", () => {

@@ -110,6 +110,7 @@ const modern = (
 	disabled: false,
 	origin: "default",
 	managed: false,
+	layer: "unmanaged",
 	parentId: null,
 	groupTitleHidden: false,
 	action: "javascript",

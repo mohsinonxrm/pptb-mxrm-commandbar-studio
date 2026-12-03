@@ -9,6 +9,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### ✨ Added
+
+- **Modern commands: scope, layers and the working solution (#207).** The first step of v1.1.0,
+  modern commands with JavaScript actions.
+  - **Matching:** a migrated command is matched to its classic button by its `name`, the classic
+    button's id. The unique-name guess is only a fallback.
+  - **Scope overrides:** an entity's command hides a global command with the same name at the
+    same location, as in Unified Interface. Microsoft's migrated New is one case. Properties
+    names what the entity's command overrides.
+  - **Properties shows each command's scope and layer.** Scope is the entity or "every entity".
+    The layer is unmanaged, managed (naming the solution), or managed with unmanaged changes over
+    it (the Active layer).
+  - **Your solution:** Properties marks a command your working solution holds. CBS looks up the
+    org's component types for this, since they differ between orgs.
+
 ## [1.0.0-beta.3] - 2026-12-01
 
 A fix to 1.0.0-beta.2 (npm `beta`), found in its smoke test (#318).

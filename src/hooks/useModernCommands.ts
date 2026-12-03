@@ -4,11 +4,15 @@ import { useSessionStore } from "@/store/sessionStore";
 import { useRibbonStore } from "@/store/ribbonStore";
 import { useSelectionStore } from "@/store/selectionStore";
 import { useRuntimeLogStore } from "@/store/runtimeLogStore";
-import { loadModernCommandData } from "@/services/dataverse/modernCommandService";
+import {
+	fetchSolutionModernCommandIds,
+	loadModernCommandData,
+} from "@/services/dataverse/modernCommandService";
 import {
 	buildModernLocationModel,
 	buildModernTree,
 	filterModernCommands,
+	findScopeOverrides,
 	flattenModernTree,
 	placeModernCommands,
 	type ModernLocationModel,
@@ -41,6 +45,25 @@ export function useModernCommandsLoader(): void {
 			useModernCommandStore.getState().finishLoad(token, data),
 		);
 	}, [logicalName, metadataId]);
+
+	// Which modern commands the working solution holds (#207).
+	const connection = useSessionStore((s) => s.connectionUrl);
+	const solutionId = useSessionStore((s) => s.activeSolution?.id);
+	useEffect(() => {
+		const store = useModernCommandStore.getState();
+		if (!solutionId || typeof window.dataverseAPI === "undefined") {
+			store.setSolutionCommandIds(null, null);
+			return;
+		}
+		const key = `${connection}|${solutionId}`;
+		if (store.solutionKey === key && store.solutionCommandIds) return;
+		store.setSolutionCommandIds(key, null);
+		void fetchSolutionModernCommandIds(solutionId, connection).then((ids) => {
+			// A later solution or connection wins.
+			const now = useModernCommandStore.getState();
+			if (now.solutionKey === key) now.setSolutionCommandIds(key, ids ?? null);
+		});
+	}, [connection, solutionId]);
 }
 
 /** App id → name, from the app list and the commands' own formatted values. */
@@ -56,23 +79,38 @@ export function useModernAppNames(): Map<string, string> {
 	}, [apps, commands]);
 }
 
-/** Modern commands for a canvas location under the current App filter (all levels, unordered). */
-export function useModernCommandsFor(location: RibbonLocation): ModernCommand[] {
+export interface ModernCommandsAt {
+	/** The commands Unified Interface shows: a global command that an entity's command overrides is left out (#207). */
+	shown: ModernCommand[];
+	/** Commands left out because a narrower scope overrides them, each with the command shown instead. */
+	overriddenBy: Map<string, ModernCommand>;
+	/** Every command that applies to the location, entity and app. */
+	all: ModernCommand[];
+}
+
+const NO_COMMANDS: ModernCommandsAt = { shown: [], overriddenBy: new Map(), all: [] };
+
+/** Modern commands for a canvas location under the current App filter, with scope overrides (#207). */
+export function useModernCommandsAt(location: RibbonLocation): ModernCommandsAt {
 	const commands = useModernCommandStore((s) => s.commands);
 	const appFilter = useModernCommandStore((s) => s.appFilter);
 	const logicalName = useSessionStore((s) => s.activeEntity?.logicalName);
 	const metadataId = useSessionStore((s) => s.activeEntity?.metadataId);
-	return useMemo(
-		() =>
-			logicalName
-				? filterModernCommands(commands, {
-						location,
-						appFilter,
-						table: { logicalName, metadataId },
-					})
-				: [],
-		[commands, appFilter, location, logicalName, metadataId],
-	);
+	return useMemo(() => {
+		if (!logicalName) return NO_COMMANDS;
+		const all = filterModernCommands(commands, {
+			location,
+			appFilter,
+			table: { logicalName, metadataId },
+		});
+		const overriddenBy = findScopeOverrides(all, appFilter, logicalName);
+		return { shown: all.filter((c) => !overriddenBy.has(c.id)), overriddenBy, all };
+	}, [commands, appFilter, location, logicalName, metadataId]);
+}
+
+/** Modern commands Unified Interface shows at a canvas location under the current App filter (all levels, unordered). */
+export function useModernCommandsFor(location: RibbonLocation): ModernCommand[] {
+	return useModernCommandsAt(location).shown;
 }
 
 export interface ModernCanvasModel {
