@@ -172,7 +172,13 @@ export const ModernCommandDialog: React.FC = () => {
 	const create = dialog.kind === "create";
 	const isItem = !!draft.parentId;
 	const fixed = !create || isItem || !!(dialog.kind === "create" && dialog.overrides);
-	const problems = draftProblems(draft, dialog.kind === "edit" ? dialog.draft.name : undefined);
+	// A managed command (#209): appearance, order and visibility go in a layer over it.
+	const customise = dialog.kind === "edit" ? dialog.customise : undefined;
+	const problems = draftProblems(
+		draft,
+		dialog.kind === "edit" ? dialog.draft.name : undefined,
+		dialog.kind === "edit" ? dialog.customise?.original : undefined,
+	);
 	const set = (patch: Partial<ModernCommandDraft>) => setDraft({ ...draft, ...patch });
 	const appName = (id: string | null) =>
 		id === null ? "All apps" : (apps.find((a) => a.id === id)?.name ?? id);
@@ -182,7 +188,11 @@ export const ModernCommandDialog: React.FC = () => {
 		setTouched(true);
 		if (problems.length > 0 || !entity || !solution) return;
 		// The library is checked now, so a name typed wrong shows here rather than at Publish.
-		if (draft.type !== "dropdown" && draft.library.trim()) {
+		const keepsLibrary =
+			dialog.kind === "edit" &&
+			!!dialog.customise &&
+			draft.library.trim() === dialog.customise.original.library.trim();
+		if (draft.type !== "dropdown" && draft.library.trim() && !keepsLibrary) {
 			setBusy(true);
 			setError(null);
 			try {
@@ -228,10 +238,14 @@ export const ModernCommandDialog: React.FC = () => {
 				kind: "update",
 				id: dialog.id,
 				draft,
-				label: dialog.draft.label,
+				label: customise ? customise.original.label : dialog.draft.label,
 				version: was?.pending === "create" ? undefined : was?.version,
+				...(customise ? { original: customise.original } : {}),
 			},
-			{ op: "Change modern command", target: draft.label.trim() },
+			{
+				op: customise ? "Customise modern command" : "Change modern command",
+				target: draft.label.trim(),
+			},
 		);
 		closeDialog();
 	};
@@ -242,7 +256,7 @@ export const ModernCommandDialog: React.FC = () => {
 			: dialog.kind === "create" && dialog.overrides
 				? `Override ${dialog.overrides} for ${entity?.displayName ?? "this entity"}`
 				: "New modern command"
-		: `Edit ${dialog.draft.label}`;
+		: `${customise ? "Customise" : "Edit"} ${dialog.draft.label}`;
 
 	return (
 		<AppDialog
@@ -268,7 +282,11 @@ export const ModernCommandDialog: React.FC = () => {
 		>
 			<div className={styles.form}>
 				<Caption1 className={styles.note}>
-					{create ? "Publish creates it in " : "Publish saves the changes in "}
+					{create
+						? "Publish creates it in "
+						: customise
+							? "It's a managed command: Publish puts these changes in a layer over it, in "
+							: "Publish saves the changes in "}
 					{solution?.friendlyName ?? "your solution"}, with your ribbon changes. Unified
 					Interface can take up to about 25 minutes to show it.
 				</Caption1>
@@ -420,7 +438,7 @@ export const ModernCommandDialog: React.FC = () => {
 					</Caption1>
 				)}
 
-				{draft.type !== "dropdown" && (
+				{draft.type !== "dropdown" && !customise && (
 					<>
 						<Text as="h3" weight="semibold" size={300}>
 							Action
@@ -554,20 +572,39 @@ export const ModernCommandDialog: React.FC = () => {
 					</Field>
 				</div>
 				<div className={styles.row}>
-					<Field
-						label="Name"
-						hint="Commands with the same name override each other: an entity's wins over a global one."
-						className={styles.grow}
-					>
-						<Input
-							value={draft.name}
-							disabled={!!(dialog.kind === "create" && dialog.overrides)}
-							onChange={(_, d) => {
-								setNameEdited(true);
-								set({ name: d.value });
-							}}
-						/>
-					</Field>
+					{!customise && (
+						<Field
+							label="Name"
+							hint="Commands with the same name override each other: an entity's wins over a global one."
+							className={styles.grow}
+						>
+							<Input
+								value={draft.name}
+								disabled={!!(dialog.kind === "create" && dialog.overrides)}
+								onChange={(_, d) => {
+									setNameEdited(true);
+									set({ name: d.value });
+								}}
+							/>
+						</Field>
+					)}
+					{customise?.migrated && (
+						<Field
+							label="Classic button"
+							hint="Turns the modern command off, so Unified Interface shows the classic button it was migrated from."
+							className={styles.grow}
+						>
+							<Switch
+								checked={draft.disabled}
+								label={
+									draft.disabled
+										? "The classic button shows instead"
+										: "The modern command shows"
+								}
+								onChange={(_, d) => set({ disabled: d.checked })}
+							/>
+						</Field>
+					)}
 					<Field label="Visible" className={styles.grow}>
 						<Switch
 							checked={!draft.hidden}

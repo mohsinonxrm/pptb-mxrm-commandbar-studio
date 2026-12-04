@@ -42,6 +42,9 @@ const BUSY_PATTERNS = [
 	/\b80071151\b/i,
 	/Cannot start (?:the requested operation \[\w+\]|another \[\w+\]) because there is (?:another|a previous) \[\w+\] running/i,
 	/installation or removal of another solution at the same time/i,
+	// Reverting a modern command while another metadata job runs (#209, seen live).
+	/0x8004f077/i,
+	/failed to acquire customization lock/i,
 ];
 
 /** True for the "another solution operation is running" error (0x80071151). */
@@ -132,6 +135,8 @@ export async function findRunningSolutionOperations(
 }
 
 export interface BusyWaitOptions {
+	/** What keeps it busy, for the messages (default: another solution operation). */
+	cause?: string;
 	onProgress?: (msg: string) => void;
 	/** Total time to keep waiting / retrying before giving up (default 10 minutes). */
 	timeoutMs?: number;
@@ -184,15 +189,15 @@ export async function withBusyRetry<T>(
 		} catch (err) {
 			if (!isEnvironmentBusyError(err)) throw err;
 			const delay = Math.min(60_000, 15_000 * 2 ** attempt);
+			const cause =
+				options.cause ?? "another solution operation is running in the environment";
 			if (now() + delay > deadline) {
 				throw new Error(
-					`${what} kept failing because another solution operation is running in the environment ` +
+					`${what} kept failing because ${cause} ` +
 						`(${err instanceof Error ? err.message : String(err)}). Try again when it has finished.`,
 				);
 			}
-			options.onProgress?.(
-				`${what}: another solution operation is running in the environment — retrying in ${Math.round(delay / 1000)} s…`,
-			);
+			options.onProgress?.(`${what}: ${cause} — retrying in ${Math.round(delay / 1000)} s…`);
 			await sleep(delay);
 		}
 	}

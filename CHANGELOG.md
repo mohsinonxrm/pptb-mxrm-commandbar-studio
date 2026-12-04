@@ -11,6 +11,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### ✨ Added
 
+- **Customise Microsoft's modern commands (#209).** A managed command, Microsoft's or another
+  solution's, can now be changed the way Ribbon Workbench changes classic ones. The change goes
+  in a layer over it (the Active layer), and the command joins your solution with Publish.
+  - **Customise:** the label, tooltips, accessibility text, icon and order. Only what you change
+    is written, so the rest stays Microsoft's.
+  - **Hide or show it,** and for a migrated command, **Use the classic button**: the modern
+    command is turned off (`isdisabled`), so the classic button it came from shows instead.
+  - **Revert** removes your layer at Publish and takes the command out of your solution. CBS
+    waits while another metadata job holds Dataverse's customization lock.
+  - **Read-only:** Power Fx commands, and a migrated command's classic-rule visibility.
+  - **A classic button with a migrated modern command** now says that hiding it hides the modern
+    command too, and that it isn't known whether its other changes reach it.
+
 - **Modern-command changes go out with Publish (#210).** Creating, changing or deleting a modern
   command is now a pending change like a ribbon edit, not a write when you save.
   - **Undo, history and drafts:** they cover modern changes too. A draft brings them back after a

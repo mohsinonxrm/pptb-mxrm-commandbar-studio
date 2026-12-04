@@ -9,6 +9,7 @@
 import { useRuntimeLogStore } from "@/store/runtimeLogStore";
 import { assertWorkspaceConnection, type WriteGuard } from "@/services/hostConnection";
 import { fetchModernComponentTypes } from "@/services/dataverse/modernCommandService";
+import { withBusyRetry, type BusyWaitOptions } from "@/services/dataverse/environmentService";
 import { loadWebResourceByName } from "@/services/dataverse/webResourceService";
 import {
 	groupIdOf,
@@ -177,16 +178,29 @@ export async function createMenuGroup(
 	}
 }
 
-/** Saves a command's changes. Its scope, app, location and parent stay as they are. */
+/**
+ * Saves a command's changes. Its scope, app, location and parent stay as they are. With
+ * `original`, a managed command is customised (#209): only what differs is written, which puts an
+ * Active layer over it, and it joins the solution so the layer goes with it.
+ */
 export async function updateModernCommand(
 	id: string,
 	draft: ModernCommandDraft,
 	target: ModernWriteTarget,
 	guard: WriteGuard = assertWorkspaceConnection,
+	original?: ModernCommandDraft,
 ): Promise<ModernWriteResult> {
 	try {
+		// A customisation that keeps the library needn't look it up: both sides of the diff match.
+		const keepsLibrary = !!original && draft.library.trim() === original.library.trim();
 		const webResourceId =
-			draft.type === "dropdown" ? null : await resolveLibrary(draft.library);
+			draft.type === "dropdown"
+				? null
+				: keepsLibrary
+					? original!.library.trim()
+						? "unchanged"
+						: null
+					: await resolveLibrary(draft.library);
 		const record = appActionRecord(
 			draft,
 			{
@@ -194,10 +208,15 @@ export async function updateModernCommand(
 				entityMetadataId: target.entityMetadataId,
 				webResourceId,
 			},
-			{ create: false },
+			{ create: false, original },
 		);
-		await guard("Saving the modern command");
-		await api().update("appaction", id, record);
+		// Into the solution first: it doesn't change the row, so if the PATCH fails a retry still
+		// finds the version it was loaded at (#209 review).
+		if (original) await addToSolution(id, target, guard);
+		if (Object.keys(record).length > 0) {
+			await guard("Saving the modern command");
+			await api().update("appaction", id, record);
+		}
 		useRuntimeLogStore
 			.getState()
 			.logInfo("dataverse", `Saved modern command ${draft.label} (${id}).`);
@@ -227,6 +246,74 @@ export async function deleteModernCommand(
 		useRuntimeLogStore
 			.getState()
 			.logWarn("dataverse", `Deleting modern command ${label} failed: ${errorText(err)}`);
+		return { ok: false, error: errorText(err), written: [] };
+	}
+}
+
+const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Reverts a customised managed command (#209): RemoveActiveCustomizations removes its Active layer,
+ * then it leaves the solution. The function takes a Guid that PPTB's execute would send as a
+ * string, so it's called by its URL. While another metadata job holds the customization lock it's
+ * tried again (withBusyRetry).
+ */
+export async function revertModernCommand(
+	id: string,
+	label: string,
+	target: ModernWriteTarget,
+	guard: WriteGuard = assertWorkspaceConnection,
+	busy: BusyWaitOptions = {},
+	signal?: AbortSignal,
+): Promise<ModernWriteResult> {
+	try {
+		if (!GUID.test(id)) throw new Error(`${id} isn't a command id.`);
+		// Out of the solution first: it doesn't change the row, so if the revert fails a retry
+		// still finds the version it was loaded at (#209 review).
+		const types = await fetchModernComponentTypes(target.connection);
+		const solution = (await api().queryData(
+			`solutions?$select=solutionid&$filter=uniquename eq '${target.solutionUniqueName.replace(/'/g, "''")}'`,
+		)) as { value?: { solutionid?: string }[] };
+		const solutionId = solution.value?.[0]?.solutionid;
+		if (types && solutionId) {
+			const member = (await api().queryData(
+				`solutioncomponents?$select=solutioncomponentid&$filter=_solutionid_value eq ${solutionId} and objectid eq ${id}`,
+			)) as { value?: unknown[] };
+			if ((member.value?.length ?? 0) > 0) {
+				await guard("Taking the modern command out of the solution");
+				await api().execute({
+					operationName: "RemoveSolutionComponent",
+					operationType: "action",
+					parameters: {
+						SolutionComponent: {
+							"@odata.type": "Microsoft.Dynamics.CRM.solutioncomponent",
+							solutioncomponentid: id,
+						},
+						ComponentType: types.appaction,
+						SolutionUniqueName: target.solutionUniqueName,
+					},
+				});
+			}
+		}
+		await withBusyRetry(
+			`Reverting ${label}`,
+			async () => {
+				if (signal?.aborted) throw new Error("Not reverted: you cancelled the publish.");
+				await guard("Reverting the modern command");
+				await api().queryData(
+					`RemoveActiveCustomizations(SolutionComponentName='appaction',ComponentId=${id})`,
+				);
+			},
+			{ cause: "another metadata job holds Dataverse's customization lock", ...busy },
+		);
+		useRuntimeLogStore
+			.getState()
+			.logInfo("dataverse", `Reverted modern command ${label} (${id}).`);
+		return { ok: true, id };
+	} catch (err) {
+		useRuntimeLogStore
+			.getState()
+			.logWarn("dataverse", `Reverting modern command ${label} failed: ${errorText(err)}`);
 		return { ok: false, error: errorText(err), written: [] };
 	}
 }
@@ -335,7 +422,36 @@ export async function publishModernChanges(
 				} catch (err) {
 					return fail(errorText(err));
 				}
-				const result = await updateModernCommand(change.id, change.draft, target, guard);
+				const result = await updateModernCommand(
+					change.id,
+					change.draft,
+					target,
+					guard,
+					change.original,
+				);
+				if (!result.ok) return fail(`${change.label}: ${result.error}`);
+				updated.set(change.id, change.version);
+				done.push(key);
+				break;
+			}
+			case "revert": {
+				opts.progress?.(`Reverting modern command ${change.label}…`);
+				try {
+					if (!(await checkModernVersion(change.id, change.version, change.label))) {
+						done.push(key);
+						break;
+					}
+				} catch (err) {
+					return fail(errorText(err));
+				}
+				const result = await revertModernCommand(
+					change.id,
+					change.label,
+					target,
+					guard,
+					{ onProgress: opts.progress },
+					opts.signal,
+				);
 				if (!result.ok) return fail(`${change.label}: ${result.error}`);
 				updated.set(change.id, change.version);
 				done.push(key);
