@@ -27,6 +27,7 @@ reimagined with React 18, Fluent UI v9, and live Dataverse integration via
 - **List view** — sortable data grid of all buttons with inline visibility toggle
 - **Modern commands** (`appaction`) show read-only beside the classic buttons. A migrated command is matched to its classic button by name, and an entity's command hides a global one with the same name. Properties shows each command's scope, its layer and whether your solution holds it ([#207](https://github.com/mohsinonxrm/pptb-mxrm-commandbar-studio/issues/207))
 - **Create, edit and delete JavaScript modern commands** in your solution. A command can be a button, a dropdown or a split button, for this entity or every entity, in one app or all. It runs a JavaScript function with parameters. **Override for this entity** replaces a global command for the entity. They go out with Publish, with your ribbon changes, and undo and drafts cover them. Publish checks nobody changed a command since you loaded it. Unified Interface can take up to about 25 minutes to show them ([#208](https://github.com/mohsinonxrm/pptb-mxrm-commandbar-studio/issues/208), [#210](https://github.com/mohsinonxrm/pptb-mxrm-commandbar-studio/issues/210))
+- **Customise Microsoft's modern commands:** relabel, hide, fall back to the classic button, or revert. Changes go in a layer over the managed command, which joins your solution with Publish ([#209](https://github.com/mohsinonxrm/pptb-mxrm-commandbar-studio/issues/209))
 - All 4 ribbon locations: **Home Grid**, **Sub Grid**, **Form**, **Application**
 - Built-in buttons show their captions (managed solutions' label texts; a platform key shows its last segment, e.g. "New") and icons (out-of-the-box `ModernImage` names, `$webresource:` images)
 - Tab drag-to-reorder, inline rename (double-click), `+ Add tab`
@@ -383,7 +384,7 @@ What's planned is on the [milestones](https://github.com/mohsinonxrm/pptb-mxrm-c
 
 - [x] ~~ClassicRibbon drag migration to `@dnd-kit` with `DragOverlay` ghost~~ ✅ shipped in 0.5.0
 - [ ] `QueueUpdateRibbonClientMetadata` for targeted ribbon-only publish (vs. broad `publishCustomizations`)
-- [ ] Modern commands with JavaScript actions (v1.1.0, in progress: #207, #208 and #210 done; Power Fx stays out of scope)
+- [ ] Modern commands with JavaScript actions (v1.1.0, in progress: #207, #208, #209 and #210 done; Power Fx stays out of scope)
 - [ ] Import error line highlighting in Monaco
 - [ ] Accessibility audit — verify full WCAG 2.1 AA compliance against spec §28
 - [ ] ClassicRibbon button drag: migrate from `useDraggable` to `useSortable` for live in-place reordering animation

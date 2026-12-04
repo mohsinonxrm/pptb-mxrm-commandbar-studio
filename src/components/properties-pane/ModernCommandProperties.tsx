@@ -25,7 +25,9 @@ import { describeModernCommand, layerLabel } from "@/services/modernCommands";
 import {
 	draftOfCommand,
 	emptyModernDraft,
+	modernCustomisability,
 	modernEditability,
+	type ModernCommandDraft,
 	nextModernSequence,
 	overrideBlocker,
 	writableLocationsFor,
@@ -150,6 +152,52 @@ export function ModernCommandProperties({
 		const { draft, parametersReadable } = draftOfCommand(command);
 		openDialog({ kind: "edit", id: command.id, draft, parametersReadable });
 	};
+	// Microsoft's or another solution's command: customised in an Active layer over it (#209).
+	const loaded = useModernCommandStore((s) => s.commands.find((c) => c.id === command.id));
+	const canCustomise =
+		writable && modernCustomisability(command).customisable && command.pending !== "revert";
+	const migrated = command.origin !== "default";
+	const customise = (patch?: Partial<ModernCommandDraft>) => {
+		const original = loaded ? draftOfCommand(loaded).draft : undefined;
+		const { draft, parametersReadable } = draftOfCommand(command);
+		if (!patch) {
+			openDialog({
+				kind: "edit",
+				id: command.id,
+				draft,
+				parametersReadable,
+				customise: { original: original ?? draft, migrated },
+			});
+			return;
+		}
+		stage(
+			{
+				kind: "update",
+				id: command.id,
+				draft: { ...draft, ...patch },
+				label: loaded?.label ?? command.label,
+				version: loaded?.version,
+				original: original ?? draft,
+			},
+			{ op: "Customise modern command", target: command.label },
+		);
+	};
+	const canRevert =
+		writable &&
+		command.layer !== "unmanaged" &&
+		command.pending !== "revert" &&
+		(command.layer === "customised" || command.pending === "update");
+	const revert = () =>
+		stage(
+			{
+				kind: "revert",
+				id: command.id,
+				label: loaded?.label ?? command.label,
+				version: loaded?.version,
+				layered: loaded?.layer === "customised",
+			},
+			{ op: "Revert modern command", target: command.label },
+		);
 	const addItem = () => {
 		// A menu without its group (a create elsewhere that stopped half way): saving the item
 		// adds the group too.
@@ -189,6 +237,8 @@ export function ModernCommandProperties({
 					useSessionStore.getState().activeEntity?.logicalName ?? "",
 				),
 				scope: "entity",
+				// A new command is on, whatever the global one is (#209 review).
+				disabled: false,
 				// Never wider than the global command: its app, else the app being viewed.
 				appModuleId: command.appModuleId ?? (appFilter === "all" ? null : appFilter),
 				parentId: null,
@@ -211,7 +261,11 @@ export function ModernCommandProperties({
 				)}
 				{command.pending && (
 					<Badge appearance="filled" color="warning">
-						{created ? "New, unpublished" : "Changed, unpublished"}
+						{created
+							? "New, unpublished"
+							: command.pending === "revert"
+								? "Revert, unpublished"
+								: "Changed, unpublished"}
 					</Badge>
 				)}
 				{inSolution && solutionName && (
@@ -227,6 +281,15 @@ export function ModernCommandProperties({
 						Unified Interface can take up to about 25 minutes to show them.
 					</MessageBarBody>
 				</MessageBar>
+			) : canCustomise || command.pending === "revert" ? (
+				<MessageBar intent="info">
+					<MessageBarBody>
+						{command.pending === "revert"
+							? "Publish removes your layer over this managed command, and takes it out of your solution."
+							: `It's a managed command. Customise puts your changes in a layer over it, in ${solutionName ?? "your solution"}, when you publish. Revert removes the layer again.`}{" "}
+						Unified Interface can take up to about 25 minutes to show it.
+					</MessageBarBody>
+				</MessageBar>
 			) : (
 				<MessageBar intent="info">
 					<MessageBarBody>
@@ -237,8 +300,31 @@ export function ModernCommandProperties({
 					</MessageBarBody>
 				</MessageBar>
 			)}
-			{(canEdit || canAddToSolution || canOverride) && (
+			{(canEdit || canAddToSolution || canOverride || canCustomise || canRevert) && (
 				<div className={styles.title}>
+					{canCustomise && (
+						<Button size="small" icon={<EditRegular />} onClick={() => customise()}>
+							Customise
+						</Button>
+					)}
+					{canCustomise && (
+						<Button size="small" onClick={() => customise({ hidden: !command.hidden })}>
+							{command.hidden ? "Show" : "Hide"}
+						</Button>
+					)}
+					{canCustomise && migrated && (
+						<Button
+							size="small"
+							onClick={() => customise({ disabled: !command.disabled })}
+						>
+							{command.disabled ? "Use the modern command" : "Use the classic button"}
+						</Button>
+					)}
+					{canRevert && (
+						<Button size="small" onClick={revert}>
+							Revert
+						</Button>
+					)}
 					{canEdit && (
 						<Button size="small" icon={<EditRegular />} onClick={edit}>
 							Edit

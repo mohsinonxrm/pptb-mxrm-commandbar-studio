@@ -5,7 +5,11 @@
  * Pure: the store keeps the list (`modernChanges`), the publish dialog writes it
  * (`publishModernChanges`), and the canvas draws the loaded commands with it applied.
  */
-import { serializeModernParameters, type ModernCommandDraft } from "@/services/modernCommandDraft";
+import {
+	sameCustomisation,
+	serializeModernParameters,
+	type ModernCommandDraft,
+} from "@/services/modernCommandDraft";
 import type { PublishChange } from "@/services/publishSummary";
 import type { ModernCommand } from "@/types/modernCommand";
 
@@ -20,6 +24,20 @@ export type ModernChange =
 			label: string;
 			/** `versionnumber` when it was loaded: a different one at Publish means someone changed it. */
 			version?: string;
+			/**
+			 * A managed command's values as loaded (#209): the change is a customisation, an Active
+			 * layer with only what differs from these, and the command joins the solution.
+			 */
+			original?: ModernCommandDraft;
+	  }
+	/** Removes a managed command's Active layer, then takes it out of the solution (#209). */
+	| {
+			kind: "revert";
+			id: string;
+			label: string;
+			version?: string;
+			/** It has an Active layer to remove; without one, only its pending customisations go. */
+			layered: boolean;
 	  }
 	| {
 			kind: "delete";
@@ -97,6 +115,11 @@ export function stageModernChange(
 					: c,
 			) as ModernChange[];
 		const earlier = changes.find((c) => c.kind === "update" && c.id === change.id);
+		// A customisation back to what the command was is no change (#209 review).
+		const original =
+			(earlier?.kind === "update" ? earlier.original : undefined) ?? change.original;
+		if (original && sameCustomisation(change.draft, original))
+			return changes.filter((c) => c !== earlier);
 		if (earlier && earlier.kind === "update")
 			return changes.map((c) =>
 				c === earlier
@@ -104,10 +127,19 @@ export function stageModernChange(
 							...change,
 							label: earlier.label,
 							version: change.version ?? earlier.version,
+							// What it was before the first customisation.
+							original: earlier.original ?? change.original,
 						}
 					: c,
 			);
 		return [...changes, change];
+	}
+	if (change.kind === "revert") {
+		// The pending customisations go; the revert itself only when there's a layer to remove.
+		const without = changes.filter((c) => !(c.kind === "update" && c.id === change.id));
+		if (!change.layered || without.some((c) => c.kind === "revert" && c.id === change.id))
+			return without;
+		return [...without, change];
 	}
 	if (change.kind === "delete") {
 		if (isPendingId(change.id)) {
@@ -193,11 +225,15 @@ export function applyModernChanges(
 	}
 	const updates = new Map<string, ModernCommandDraft>();
 	for (const c of changes) if (c.kind === "update") updates.set(c.id, c.draft);
+	const reverted = new Set<string>();
+	for (const c of changes) if (c.kind === "revert") reverted.add(c.id);
 	const out: ModernCommand[] = loaded
 		.filter((cmd) => !deleted.has(cmd.id))
 		.map((cmd) => {
 			const draft = updates.get(cmd.id);
-			return draft ? { ...applyDraft(cmd, draft), pending: "update" as const } : cmd;
+			if (draft) return { ...applyDraft(cmd, draft), pending: "update" as const };
+			// What Microsoft's layer holds isn't known until Publish reverts it.
+			return reverted.has(cmd.id) ? { ...cmd, pending: "revert" as const } : cmd;
 		});
 	for (const c of changes) {
 		if (c.kind === "create") {
@@ -224,6 +260,7 @@ function applyDraft(cmd: ModernCommand, draft: ModernCommandDraft): ModernComman
 		fontIcon: text(draft.fontIcon),
 		sequence: draft.sequence,
 		hidden: draft.hidden,
+		disabled: draft.disabled,
 		action: action ? "javascript" : "none",
 		jsWebResourceName: action ? draft.library.trim() : undefined,
 		jsWebResourceId:
@@ -296,11 +333,30 @@ export function pendingSolutionIds(changes: readonly ModernChange[]): Set<string
 			ids.add(groupIdOf(c.id));
 		} else if (c.kind === "createGroup") ids.add(c.id);
 		else if (c.kind === "addToSolution") for (const id of c.ids) ids.add(id);
+		// A customised managed command joins it with its layer (#209).
+		else if (c.kind === "update" && c.original) ids.add(c.id);
 	}
 	return ids;
 }
 
 const TYPE_WORD = { button: "button", dropdown: "dropdown", split: "split button" } as const;
+
+/** What a customisation changes, in a few words (#209). */
+function customisationText(was: ModernCommandDraft, now: ModernCommandDraft): string | undefined {
+	const parts: string[] = [];
+	if (now.label.trim() !== was.label.trim()) parts.push(`to “${now.label.trim()}”`);
+	if (now.hidden !== was.hidden) parts.push(now.hidden ? "hidden" : "shown");
+	if (now.disabled !== was.disabled)
+		parts.push(now.disabled ? "the classic button instead" : "the modern command again");
+	const appearance =
+		now.tooltipTitle.trim() !== was.tooltipTitle.trim() ||
+		now.tooltipDescription.trim() !== was.tooltipDescription.trim() ||
+		now.accessibilityText.trim() !== was.accessibilityText.trim() ||
+		now.fontIcon.trim() !== was.fontIcon.trim() ||
+		now.sequence !== was.sequence;
+	if (appearance) parts.push(parts.length ? "and more" : "its appearance or order");
+	return parts.length ? parts.join(", ") : undefined;
+}
 
 /** The publish list's rows for the modern changes (#210): one per change. */
 export function summarizeModernChanges(changes: readonly ModernChange[]): PublishChange[] {
@@ -316,14 +372,28 @@ export function summarizeModernChanges(changes: readonly ModernChange[]): Publis
 					detail: c.draft.scope === "all" ? "for every entity" : undefined,
 				};
 			case "update":
+				return c.original
+					? {
+							kind: "change",
+							action: "Customise modern command",
+							name: c.label,
+							detail: customisationText(c.original, c.draft),
+						}
+					: {
+							kind: "change",
+							action: "Change modern command",
+							name: c.label,
+							detail:
+								c.draft.label.trim() !== c.label
+									? `to “${c.draft.label.trim()}”`
+									: undefined,
+						};
+			case "revert":
 				return {
 					kind: "change",
-					action: "Change modern command",
+					action: "Revert modern command",
 					name: c.label,
-					detail:
-						c.draft.label.trim() !== c.label
-							? `to “${c.draft.label.trim()}”`
-							: undefined,
+					detail: "to its managed layer",
 				};
 			case "delete":
 				return { kind: "delete", action: "Delete modern command", name: c.label };

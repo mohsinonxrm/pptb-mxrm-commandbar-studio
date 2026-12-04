@@ -18,7 +18,14 @@ export type ModernCommandDialogState =
 			/** A loaded menu without its group: the item's save adds it too (#210 review). */
 			needsGroup?: { menuId: string; menu: ModernCommandDraft };
 	  }
-	| { kind: "edit"; id: string; draft: ModernCommandDraft; parametersReadable: boolean };
+	| {
+			kind: "edit";
+			id: string;
+			draft: ModernCommandDraft;
+			parametersReadable: boolean;
+			/** A managed command (#209): its values as loaded, and whether it's migrated. */
+			customise?: { original: ModernCommandDraft; migrated: boolean };
+	  };
 
 /**
  * Modern commands (`appaction`, #32) for the active table as loaded — a store of its own,

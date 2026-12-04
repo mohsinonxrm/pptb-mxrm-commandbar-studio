@@ -108,6 +108,11 @@ export interface ModernCommandDraft {
 	location: number;
 	sequence: number;
 	hidden: boolean;
+	/**
+	 * `isdisabled`: the modern command is off and its classic button shows instead (#209). Only a
+	 * migrated command has one.
+	 */
+	disabled: boolean;
 	/** The JavaScript web resource's name; empty for no action. */
 	library: string;
 	functionName: string;
@@ -200,6 +205,7 @@ export function emptyModernDraft(input: {
 		location: input.location,
 		sequence: input.sequence,
 		hidden: false,
+		disabled: false,
 		library: "",
 		functionName: "",
 		parameters: [],
@@ -230,6 +236,7 @@ export function draftOfCommand(cmd: ModernCommand): {
 			location: cmd.location,
 			sequence: cmd.sequence,
 			hidden: cmd.hidden,
+			disabled: cmd.disabled,
 			library: cmd.action === "javascript" ? (cmd.jsWebResourceName ?? "") : "",
 			functionName: cmd.jsFunctionName ?? "",
 			parameters: parameters ?? [],
@@ -244,7 +251,12 @@ export function draftOfCommand(cmd: ModernCommand): {
  * What a draft needs before it can be saved, in a few words; empty when it can be. A name the
  * command already has is kept as it is, whatever it holds.
  */
-export function draftProblems(draft: ModernCommandDraft, existingName?: string): string[] {
+export function draftProblems(
+	draft: ModernCommandDraft,
+	existingName?: string,
+	/** A customisation's original (#209): its action isn't edited, so it isn't checked. */
+	original?: ModernCommandDraft,
+): string[] {
 	const problems: string[] = [];
 	if (!draft.label.trim()) problems.push("Enter a label.");
 	if (!draft.name.trim()) problems.push("Enter a name.");
@@ -252,10 +264,35 @@ export function draftProblems(draft: ModernCommandDraft, existingName?: string):
 		problems.push("The name can have letters, digits, dots, hyphens and underscores only.");
 	if (!Number.isFinite(draft.sequence) || draft.sequence < 0)
 		problems.push("Enter an order of 0 or more.");
-	const action = draft.type !== "dropdown";
+	const action =
+		draft.type !== "dropdown" &&
+		!(
+			original &&
+			draft.library.trim() === original.library.trim() &&
+			draft.functionName.trim() === original.functionName.trim()
+		);
 	if (action && !!draft.library.trim() !== !!draft.functionName.trim())
 		problems.push("Enter both the library and the function, or neither.");
 	return problems;
+}
+
+/** Whether a customisation changes nothing: Hide then Show, say (#209 review). */
+export function sameCustomisation(a: ModernCommandDraft, b: ModernCommandDraft): boolean {
+	const key = (d: ModernCommandDraft) =>
+		JSON.stringify([
+			d.label.trim(),
+			d.tooltipTitle.trim(),
+			d.tooltipDescription.trim(),
+			d.accessibilityText.trim(),
+			d.fontIcon.trim(),
+			d.sequence,
+			d.hidden,
+			d.disabled,
+			d.library.trim(),
+			d.functionName.trim(),
+			d.parametersLocked ? "locked" : d.parameters,
+		]);
+	return key(a) === key(b);
 }
 
 /** Where a new command's rows come from: the entity and the web resource, resolved. */
@@ -275,8 +312,23 @@ const bind = (set: string, id: string) => `/${set}(${id})`;
 export function appActionRecord(
 	draft: ModernCommandDraft,
 	ctx: ModernWriteContext,
-	opts: { create: boolean; uniqueName?: string },
+	opts: {
+		create: boolean;
+		uniqueName?: string;
+		/**
+		 * The command as it was (#209): an update sends only what differs from it, so a customised
+		 * managed command's layer holds just the changes and the rest stays Microsoft's.
+		 */
+		original?: ModernCommandDraft;
+	},
 ): Record<string, unknown> {
+	if (!opts.create && opts.original) {
+		const was = appActionRecord(opts.original, ctx, { create: false });
+		const now = appActionRecord(draft, ctx, { create: false });
+		return Object.fromEntries(
+			Object.entries(now).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(was[k])),
+		);
+	}
 	const text = (s: string) => (s.trim() ? s.trim() : null);
 	const withAction = draft.type !== "dropdown" && !!ctx.webResourceId;
 	const record: Record<string, unknown> = {
@@ -288,6 +340,7 @@ export function appActionRecord(
 		fonticon: text(draft.fontIcon),
 		sequence: draft.sequence,
 		hidden: draft.hidden,
+		isdisabled: draft.disabled,
 		onclickeventtype: withAction ? 2 : 0,
 		onclickeventjavascriptfunctionname: withAction ? draft.functionName.trim() : null,
 	};
@@ -307,6 +360,7 @@ export function appActionRecord(
 	record.type = TYPE_CODE[draft.type];
 	record.uniquename = opts.uniqueName;
 	record.location = draft.location;
+	// A new command is on: Override copies a command that may be turned off (#209 review).
 	record.isdisabled = false;
 	record.context = draft.scope === "all" ? 0 : 1;
 	if (draft.scope === "entity") {
@@ -364,6 +418,28 @@ export function overrideBlocker(cmd: ModernCommand): string | null {
 	return null;
 }
 
+/**
+ * Whether CBS can customise a managed command (#209): an Active layer over Microsoft's or another
+ * solution's command, which Revert removes. Not Power Fx, and not a menu's group.
+ */
+export function modernCustomisability(
+	cmd: ModernCommand,
+): { customisable: true } | { customisable: false; reason: string } {
+	if (cmd.layer === "unmanaged")
+		return { customisable: false, reason: "It's an unmanaged command: edit it." };
+	if (cmd.action === "formula" || cmd.visibility === "formula")
+		return {
+			customisable: false,
+			reason: "It uses Power Fx. Customise it in the command designer.",
+		};
+	if (cmd.type === "group")
+		return {
+			customisable: false,
+			reason: "It's a menu's group. Customise the menu or its items.",
+		};
+	return { customisable: true };
+}
+
 /** Whether CBS can change a command, and if not, why (#208). */
 export function modernEditability(
 	cmd: ModernCommand,
@@ -378,7 +454,7 @@ export function modernEditability(
 	if (cmd.layer !== "unmanaged")
 		return {
 			editable: false,
-			reason: "It's a managed command, from Microsoft or another solution. Command Bar Studio doesn't change those yet.",
+			reason: "It's a managed command, from Microsoft or another solution: customise it instead.",
 		};
 	if (cmd.type === "group")
 		return { editable: false, reason: "It's a menu's group. Edit the menu or its items." };

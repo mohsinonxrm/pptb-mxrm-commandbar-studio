@@ -257,7 +257,10 @@ export function ButtonNotices({
 					))}
 					<Caption1>
 						Matched by the migrated command&apos;s name, which is this button&apos;s id.
-						Unified Interface may show the modern command instead of this button.
+						Unified Interface may show the modern command instead of this button. Hiding
+						this button hides the modern command too. Whether its other changes (rules,
+						an override) reach the modern command isn&apos;t known: check it in Unified
+						Interface, or customise the modern command (View).
 					</Caption1>
 				</div>
 			),
