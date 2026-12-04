@@ -9,12 +9,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### 🔒 Security
-
-- **DOMPurify 3.5.1 in the Monaco editor.** A new advisory (rated high) affects the DOMPurify that
-  Monaco uses before 3.5.0. CBS's override now resolves it to 3.5.1, and
-  `npm audit --omit=dev` reports 0 again.
-
 ### ✨ Added
 
 - **Modern-command changes go out with Publish (#210).** Creating, changing or deleting a modern
@@ -62,6 +56,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     it (the Active layer).
   - **Your solution:** Properties marks a command your working solution holds. CBS looks up the
     org's component types for this, since they differ between orgs.
+
+## [1.0.0-beta.4] - 2026-12-04
+
+A security fix to 1.0.0-beta.3 (npm `beta`), for a new DOMPurify advisory (#318).
+
+### 🔒 Security
+
+- **DOMPurify 3.5.1 in the Monaco editor.** A new advisory (rated high) affects the DOMPurify that
+  Monaco uses before 3.5.0. CBS's override now resolves it to 3.5.1, and
+  `npm audit --omit=dev` reports 0 again.
 
 ## [1.0.0-beta.3] - 2026-12-01
 
