@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### 🔒 Security
+
+- **DOMPurify 3.5.1 in the Monaco editor.** A new advisory (rated high) affects the DOMPurify that
+  Monaco uses before 3.5.0. CBS's override now resolves it to 3.5.1, and
+  `npm audit --omit=dev` reports 0 again.
+
 ## [1.0.0-beta.3] - 2026-12-01
 
 A fix to 1.0.0-beta.2 (npm `beta`), found in its smoke test (#318).
