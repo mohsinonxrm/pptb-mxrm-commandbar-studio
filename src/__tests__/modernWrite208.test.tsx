@@ -712,6 +712,7 @@ describe("#208 in the properties pane and the dialog", () => {
 				id: "cccccccc-0000-0000-0000-000000000001",
 				label: "Approve",
 				version: undefined,
+				inside: [],
 			},
 		]);
 		expect(useRibbonStore.getState().past.at(-1)).toMatchObject({

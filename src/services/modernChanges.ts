@@ -21,7 +21,14 @@ export type ModernChange =
 			/** `versionnumber` when it was loaded: a different one at Publish means someone changed it. */
 			version?: string;
 	  }
-	| { kind: "delete"; id: string; label: string; version?: string }
+	| {
+			kind: "delete";
+			id: string;
+			label: string;
+			version?: string;
+			/** Loaded commands inside it (a menu's group and items): pending changes to them go with it. */
+			inside?: string[];
+	  }
 	| { kind: "addToSolution"; id: string; label: string; ids: string[] }
 	/** The group of a loaded menu that has none (a create elsewhere that stopped half way). */
 	| { kind: "createGroup"; id: string; menuId: string; menu: ModernCommandDraft };
@@ -39,7 +46,8 @@ export function groupIdOf(menuId: string): string {
 	return `${menuId}#group`;
 }
 
-export const isPendingId = (id: string) => id.startsWith(NEW_PREFIX);
+/** Not in Dataverse yet: a new command, or a group Publish adds (`groupIdOf`). */
+export const isPendingId = (id: string) => id.startsWith(NEW_PREFIX) || id.endsWith("#group");
 
 /** A key for a change, unique in the list: one change per command and kind. */
 export function modernChangeKey(change: ModernChange): string {
@@ -70,7 +78,8 @@ function pendingFamily(changes: readonly ModernChange[], id: string): Set<string
 /**
  * The list with one more change, folded into what's there: editing a command that isn't created
  * yet changes its create, deleting it drops the create and its items, and a second edit of a
- * loaded command replaces the first (keeping the version it was loaded at).
+ * loaded command replaces the first. The version is the one the command was loaded at for the
+ * latest edit: after a conflict, reloading the entity and editing again takes the new one.
  */
 export function stageModernChange(
 	changes: readonly ModernChange[],
@@ -90,7 +99,13 @@ export function stageModernChange(
 		const earlier = changes.find((c) => c.kind === "update" && c.id === change.id);
 		if (earlier && earlier.kind === "update")
 			return changes.map((c) =>
-				c === earlier ? { ...change, label: earlier.label, version: earlier.version } : c,
+				c === earlier
+					? {
+							...change,
+							label: earlier.label,
+							version: change.version ?? earlier.version,
+						}
+					: c,
 			);
 		return [...changes, change];
 	}
@@ -102,25 +117,59 @@ export function stageModernChange(
 			);
 		}
 		const earlier = changes.find((c) => c.kind === "update" && c.id === change.id);
+		// It and what's inside it: its group (loaded, or one Publish would add) and its items.
+		const gone = new Set([change.id, groupIdOf(change.id), ...(change.inside ?? [])]);
+		for (const c of changes) if (c.kind === "createGroup" && gone.has(c.menuId)) gone.add(c.id);
+		let grew = true;
+		while (grew) {
+			grew = false;
+			for (const c of changes)
+				if (
+					c.kind === "create" &&
+					c.draft.parentId &&
+					gone.has(c.draft.parentId) &&
+					!gone.has(c.id)
+				) {
+					gone.add(c.id);
+					gone.add(groupIdOf(c.id));
+					grew = true;
+				}
+		}
 		return [
-			...changes.filter(
-				(c) =>
-					c.id !== change.id &&
-					// Items about to be added to it go with it.
-					!(
-						c.kind === "create" &&
-						c.draft.parentId &&
-						c.draft.parentId === groupIdOf(change.id)
-					) &&
-					!(c.kind === "createGroup" && c.menuId === change.id),
-			),
-			earlier && earlier.kind === "update"
-				? { ...change, version: earlier.version ?? change.version }
+			...changes.filter((c) => !gone.has(c.id)),
+			earlier && earlier.kind === "update" && change.version === undefined
+				? { ...change, version: earlier.version }
 				: change,
 		];
 	}
 	if (changes.some((c) => modernChangeKey(c) === modernChangeKey(change))) return [...changes];
 	return [...changes, change];
+}
+
+/**
+ * The pending changes after a Publish created some commands (#210 review): what still refers to
+ * them by their pending id (an item of a new menu, say) refers to their new id.
+ */
+export function remapModernChanges(
+	changes: readonly ModernChange[],
+	created: ReadonlyMap<string, string>,
+): ModernChange[] {
+	if (created.size === 0) return changes as ModernChange[];
+	const real = (id: string) => created.get(id) ?? id;
+	return changes.map((c): ModernChange => {
+		switch (c.kind) {
+			case "create":
+				return c.draft.parentId && created.has(c.draft.parentId)
+					? { ...c, draft: { ...c.draft, parentId: real(c.draft.parentId) } }
+					: c;
+			case "createGroup":
+				return created.has(c.menuId) ? { ...c, menuId: real(c.menuId) } : c;
+			case "addToSolution":
+				return c.ids.some((id) => created.has(id)) ? { ...c, ids: c.ids.map(real) } : c;
+			default:
+				return c;
+		}
+	});
 }
 
 /** The commands as Publish will leave them: the loaded ones with the pending changes applied. */

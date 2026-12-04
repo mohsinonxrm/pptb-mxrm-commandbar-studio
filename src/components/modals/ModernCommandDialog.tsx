@@ -197,13 +197,27 @@ export const ModernCommandDialog: React.FC = () => {
 		const stage = useRibbonStore.getState().stageModernChange;
 		if (create) {
 			const id = newPendingId();
-			stage(
-				{ kind: "create", id, draft },
-				{
-					op: draft.parentId ? "Add modern menu item" : "Create modern command",
-					target: draft.label.trim(),
-				},
-			);
+			const needsGroup = dialog.kind === "create" ? dialog.needsGroup : undefined;
+			// One undo step for the item and the group it needs.
+			useRibbonStore.getState().batch(() => {
+				if (needsGroup && draft.parentId)
+					stage(
+						{
+							kind: "createGroup",
+							id: draft.parentId,
+							menuId: needsGroup.menuId,
+							menu: needsGroup.menu,
+						},
+						{ op: "Add modern menu item", target: draft.label.trim() },
+					);
+				stage(
+					{ kind: "create", id, draft },
+					{
+						op: draft.parentId ? "Add modern menu item" : "Create modern command",
+						target: draft.label.trim(),
+					},
+				);
+			});
 			closeDialog();
 			useModernCommandStore.getState().selectCommand(id);
 			return;

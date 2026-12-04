@@ -17,6 +17,7 @@ import {
 	groupIdOf,
 	modernChangeKey,
 	pendingSolutionIds,
+	remapModernChanges,
 	stageModernChange,
 	summarizeModernChanges,
 	type ModernChange,
@@ -76,7 +77,7 @@ describe("#210 folding changes", () => {
 		]);
 	});
 
-	it("keeps one update per loaded command, with the version it was loaded at", () => {
+	it("keeps one update per loaded command, with the version of its latest edit (#210 review)", () => {
 		let list = stageModernChange([], {
 			kind: "update",
 			id: "x",
@@ -92,7 +93,8 @@ describe("#210 folding changes", () => {
 			version: "8",
 		});
 		expect(list).toHaveLength(1);
-		expect(list[0]).toMatchObject({ draft: { label: "Two" }, label: "Old", version: "7" });
+		// After a conflict, reloading and editing again takes the version as loaded now.
+		expect(list[0]).toMatchObject({ draft: { label: "Two" }, label: "Old", version: "8" });
 	});
 
 	it("drops a new menu with its group and items when it's deleted before Publish", () => {
@@ -129,7 +131,61 @@ describe("#210 folding changes", () => {
 			draft: draft({ parentId: groupIdOf("x") }),
 		});
 		list = stageModernChange(list, { kind: "delete", id: "x", label: "X", version: "9" });
-		expect(list).toEqual([{ kind: "delete", id: "x", label: "X", version: "7" }]);
+		expect(list).toEqual([{ kind: "delete", id: "x", label: "X", version: "9" }]);
+	});
+
+	it("drops what's pending inside a loaded menu when it's deleted (#210 review)", () => {
+		let list = stageModernChange([], {
+			kind: "create",
+			id: "new:i",
+			draft: draft({ label: "Item", parentId: "group-guid" }),
+		});
+		list = stageModernChange(list, {
+			kind: "update",
+			id: "item-guid",
+			draft: draft(),
+			label: "Old item",
+		});
+		list = stageModernChange(list, {
+			kind: "create",
+			id: "new:other",
+			draft: draft({ label: "Other" }),
+		});
+		list = stageModernChange(list, {
+			kind: "delete",
+			id: "menu-guid",
+			label: "Menu",
+			inside: ["group-guid", "item-guid"],
+		});
+		expect(list.map((c) => `${c.kind}:${c.id}`)).toEqual([
+			"create:new:other",
+			"delete:menu-guid",
+		]);
+	});
+
+	it("points what's left at the commands Publish created (#210 review)", () => {
+		const left: ModernChange[] = [
+			{
+				kind: "create",
+				id: "new:i2",
+				draft: draft({ label: "Item 2", parentId: groupIdOf("new:m") }),
+			},
+			{ kind: "createGroup", id: groupIdOf("new:x"), menuId: "new:x", menu: draft() },
+			{ kind: "addToSolution", id: "a", label: "A", ids: ["a", "new:m"] },
+			{ kind: "update", id: "u", draft: draft(), label: "U" },
+		];
+		const created = new Map([
+			["new:m", "menu-guid"],
+			[groupIdOf("new:m"), "group-guid"],
+			["new:x", "x-guid"],
+		]);
+		expect(remapModernChanges(left, created)).toEqual([
+			{ ...left[0], draft: { ...draft({ label: "Item 2" }), parentId: "group-guid" } },
+			{ ...left[1], menuId: "x-guid" },
+			{ ...left[2], ids: ["a", "menu-guid"] },
+			left[3],
+		]);
+		expect(remapModernChanges(left, new Map())).toBe(left);
 	});
 });
 
@@ -372,7 +428,7 @@ describe("#210 writing them at Publish", () => {
 		expect(del).not.toHaveBeenCalled();
 	});
 
-	it("counts a delete of a command that's gone as done, and an update of one as failed", async () => {
+	it("counts a delete or an update of a command that's gone as done (#210 review)", async () => {
 		versions = {};
 		const result = await publishModernChanges(
 			[
@@ -382,9 +438,63 @@ describe("#210 writing them at Publish", () => {
 			target,
 			guard,
 		);
-		expect(result.done).toEqual(["delete:y"]);
-		expect(result.error?.message).toBe("X isn't in Dataverse any more.");
+		expect(result.done).toEqual(["delete:y", "update:x"]);
+		expect(result.error).toBeUndefined();
 		expect(del).not.toHaveBeenCalled();
+		expect(update).not.toHaveBeenCalled();
+	});
+
+	it("reports each update's earlier version, so the read back waits for it (#210 review)", async () => {
+		const result = await publishModernChanges(
+			[{ kind: "update", id: "x", draft: draft(), label: "X", version: "7" }],
+			target,
+			guard,
+		);
+		expect(result.updated).toEqual(new Map([["x", "7"]]));
+	});
+
+	it("finishes a new menu's items on a later Publish after a run stopped half way (#210 review)", async () => {
+		const store = () => useRibbonStore.getState();
+		store().resetWorkspace();
+		const stage = (c: ModernChange) => store().stageModernChange(c, { op: "x", target: "x" });
+		stage({
+			kind: "create",
+			id: "new:m",
+			draft: draft({ type: "dropdown", library: "", functionName: "" }),
+		});
+		stage({
+			kind: "create",
+			id: "new:i1",
+			draft: draft({ label: "One", parentId: groupIdOf("new:m") }),
+		});
+		stage({
+			kind: "create",
+			id: "new:i2",
+			draft: draft({ label: "Two", parentId: groupIdOf("new:m") }),
+		});
+		// The menu and its group are created, then item one fails.
+		create
+			.mockResolvedValueOnce({ id: "MENU0000-0000-0000-0000-000000000001" })
+			.mockResolvedValueOnce({ id: "GROUP000-0000-0000-0000-000000000001" })
+			.mockRejectedValueOnce(new Error("busy"));
+		const first = await publishModernChanges(store().modernChanges, target, guard);
+		expect(first.error?.key).toBe("create:new:i1");
+		store().markModernPublished(first.done, first.created);
+		expect(
+			store().modernChanges.map((c) => (c.kind === "create" ? c.draft.parentId : "")),
+		).toEqual(["group000-0000-0000-0000-000000000001", "group000-0000-0000-0000-000000000001"]);
+		// Publish again: both items go in the group created the first time.
+		create.mockReset();
+		create.mockImplementation(() =>
+			Promise.resolve({ id: "ITEM0000-0000-0000-0000-000000000001" }),
+		);
+		const second = await publishModernChanges(store().modernChanges, target, guard);
+		expect(second.error).toBeUndefined();
+		expect(create.mock.calls.map((c) => c[1]["ParentAppActionId@odata.bind"])).toEqual([
+			"/appactions(group000-0000-0000-0000-000000000001)",
+			"/appactions(group000-0000-0000-0000-000000000001)",
+		]);
+		store().resetWorkspace();
 	});
 
 	it("doesn't create a command twice when adding it to the solution failed", async () => {
@@ -464,6 +574,46 @@ describe("#210 in the dialog and the properties pane", () => {
 		container.remove();
 		useModernCommandStore.getState().closeDialog();
 		useSessionStore.setState({ activeSolution: null, activeEntity: null });
+	});
+
+	it("adds a loaded menu's missing group with its first item, as one undo step (#210 review)", async () => {
+		useRibbonStore.setState({ modernChanges: [], past: [] });
+		act(() =>
+			root.render(
+				<FluentProvider theme={webLightTheme}>
+					<ModernCommandDialog />
+				</FluentProvider>,
+			),
+		);
+		act(() =>
+			useModernCommandStore.getState().openDialog({
+				kind: "create",
+				locations: [1],
+				menu: "Menu",
+				needsGroup: {
+					menuId: "menu-guid",
+					menu: draft({ type: "dropdown", label: "Menu" }),
+				},
+				draft: draft({
+					label: "Item",
+					parentId: groupIdOf("menu-guid"),
+					library: "",
+					functionName: "",
+				}),
+			}),
+		);
+		await act(async () => {
+			[...document.querySelectorAll("button")]
+				.find((b) => b.textContent === "Add command")!
+				.click();
+			await new Promise((r) => setTimeout(r, 0));
+		});
+		expect(useRibbonStore.getState().modernChanges.map((c) => c.kind)).toEqual([
+			"createGroup",
+			"create",
+		]);
+		expect(useRibbonStore.getState().past).toHaveLength(1);
+		useRibbonStore.setState({ modernChanges: [] });
 	});
 
 	it("adds a new command as a pending change, shown as new and unpublished", async () => {

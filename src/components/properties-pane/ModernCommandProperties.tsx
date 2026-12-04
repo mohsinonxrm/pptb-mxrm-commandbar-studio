@@ -151,25 +151,17 @@ export function ModernCommandProperties({
 		openDialog({ kind: "edit", id: command.id, draft, parametersReadable });
 	};
 	const addItem = () => {
-		let groupId = menuGroup?.id;
-		if (!groupId) {
-			// A menu without its group (a create elsewhere that stopped half way): Publish adds it.
-			groupId = groupIdOf(command.id);
-			stage(
-				{
-					kind: "createGroup",
-					id: groupId,
-					menuId: command.id,
-					menu: draftOfCommand(command).draft,
-				},
-				{ op: "Add the group of modern menu", target: command.label },
-			);
-		}
+		// A menu without its group (a create elsewhere that stopped half way): saving the item
+		// adds the group too.
+		const groupId = menuGroup?.id ?? groupIdOf(command.id);
 		const items = commands.filter((c) => c.parentId === groupId);
 		openDialog({
 			kind: "create",
 			locations: [command.location],
 			menu: command.label,
+			...(menuGroup
+				? {}
+				: { needsGroup: { menuId: command.id, menu: draftOfCommand(command).draft } }),
 			draft: {
 				...emptyModernDraft({
 					prefix: prefix(),
@@ -311,6 +303,10 @@ export function ModernCommandProperties({
 							id: command.id,
 							label: command.label,
 							version: command.version,
+							// Its group and items: pending changes to them go with it.
+							inside: withDescendants(command.id)
+								.slice(1)
+								.filter((id) => !isPendingId(id)),
 						},
 						{ op: "Delete modern command", target: command.label },
 					);

@@ -392,6 +392,28 @@ const isScopeRuleLists = (v: unknown) =>
 		return !!lists && isArray(lists.enable) && isArray(lists.display);
 	});
 
+/** Pending modern-command changes (#210) as a draft holds them: enough to list and publish. */
+function isModernChangeList(x: unknown): boolean {
+	const kinds = ["create", "update", "delete", "addToSolution", "createGroup"];
+	const label = (d: unknown) =>
+		typeof d === "object" && d !== null && typeof (d as { label?: unknown }).label === "string";
+	return (
+		Array.isArray(x) &&
+		x.every((c) => {
+			if (typeof c !== "object" || c === null) return false;
+			const change = c as Record<string, unknown>;
+			if (typeof change.id !== "string" || !kinds.includes(change.kind as string))
+				return false;
+			if (change.kind === "create" || change.kind === "update") return label(change.draft);
+			if (change.kind === "createGroup")
+				return label(change.menu) && typeof change.menuId === "string";
+			if (change.kind === "addToSolution")
+				return typeof change.label === "string" && Array.isArray(change.ids);
+			return typeof change.label === "string";
+		})
+	);
+}
+
 /** Whether `d` has everything a delta needs (a damaged or hand-edited draft is not restored). */
 function isDelta(d: unknown): d is WorkspaceDelta {
 	if (!d || typeof d !== "object") return false;
@@ -420,7 +442,7 @@ function isDelta(d: unknown): d is WorkspaceDelta {
 		) &&
 		(!("customisedCommandIds" in other) || isArray(other.customisedCommandIds)) &&
 		(!("uncustomisedRuleIds" in other) || isScopeRuleLists(other.uncustomisedRuleIds)) &&
-		(!("modernChanges" in other) || isArray(other.modernChanges))
+		(!("modernChanges" in other) || isModernChangeList(other.modernChanges))
 	);
 }
 

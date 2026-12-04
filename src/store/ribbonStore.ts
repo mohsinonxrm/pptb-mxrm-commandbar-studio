@@ -68,7 +68,12 @@ import {
 	openRecordCommandUsers,
 } from "@/utils/openRecordItem";
 import { plural } from "@/utils/plural";
-import { modernChangeKey, stageModernChange, type ModernChange } from "@/services/modernChanges";
+import {
+	modernChangeKey,
+	remapModernChanges,
+	stageModernChange,
+	type ModernChange,
+} from "@/services/modernChanges";
 
 /** A ribbon scope with its own unmanaged layer: the table, or the application ribbon. */
 export type LayerScope = "entity" | "application";
@@ -480,7 +485,7 @@ export interface RibbonStore extends RibbonStoreState {
 	 * Drops the modern changes Publish wrote (by `modernChangeKey`), from the workspace and from
 	 * history, so undo can't bring a written one back as pending.
 	 */
-	markModernPublished(keys: string[]): void;
+	markModernPublished(keys: string[], created?: ReadonlyMap<string, string>): void;
 	setConflicts(entries: ConflictEntry[]): void;
 	/**
 	 * Applies an imported RibbonDiffXml (ribbonDiffImport.ts) as ONE session
@@ -3554,11 +3559,15 @@ export const useRibbonStore = create<RibbonStore>()(
 			);
 		},
 
-		markModernPublished(keys) {
-			if (keys.length === 0) return;
+		markModernPublished(keys, created = new Map()) {
+			if (keys.length === 0 && created.size === 0) return;
 			const done = new Set(keys);
+			// What's left refers to the commands Publish created by their new ids (#210 review).
 			const without = (list: ModernChange[] | undefined) =>
-				(list ?? []).filter((c) => !done.has(modernChangeKey(c)));
+				remapModernChanges(
+					(list ?? []).filter((c) => !done.has(modernChangeKey(c))),
+					created,
+				);
 			set((state) => {
 				const drop = (e: HistoryEntry): HistoryEntry => ({
 					...e,

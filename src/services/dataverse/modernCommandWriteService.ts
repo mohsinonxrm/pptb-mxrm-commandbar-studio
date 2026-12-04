@@ -259,6 +259,8 @@ export interface ModernPublishResult {
 	done: string[];
 	/** Commands created, by the id they had while pending. */
 	created: Map<string, string>;
+	/** Commands updated, with the version they had: a read back shows the write once it's newer. */
+	updated: Map<string, string | undefined>;
 	/** The change that failed: it and the ones after it stay pending. */
 	error?: { key: string; message: string };
 	cancelled?: boolean;
@@ -278,13 +280,15 @@ export async function publishModernChanges(
 ): Promise<ModernPublishResult> {
 	const done: string[] = [];
 	const created = new Map<string, string>();
+	const updated = new Map<string, string | undefined>();
 	const real = (id: string) => created.get(id) ?? id;
 	for (const change of changes) {
 		const key = modernChangeKey(change);
-		if (opts.signal?.aborted) return { done, created, cancelled: true };
+		if (opts.signal?.aborted) return { done, created, updated, cancelled: true };
 		const fail = (message: string): ModernPublishResult => ({
 			done,
 			created,
+			updated,
 			error: { key, message },
 		});
 		switch (change.kind) {
@@ -317,13 +321,23 @@ export async function publishModernChanges(
 			case "update": {
 				opts.progress?.(`Saving modern command ${change.label}…`);
 				try {
-					if (!(await checkModernVersion(change.id, change.version, change.label)))
-						return fail(`${change.label} isn't in Dataverse any more.`);
+					if (!(await checkModernVersion(change.id, change.version, change.label))) {
+						// Deleted elsewhere: there's nothing to change, and it mustn't hold up the rest.
+						useRuntimeLogStore
+							.getState()
+							.logWarn(
+								"publish",
+								`${change.label} isn't in Dataverse any more, so its changes weren't written.`,
+							);
+						done.push(key);
+						break;
+					}
 				} catch (err) {
 					return fail(errorText(err));
 				}
 				const result = await updateModernCommand(change.id, change.draft, target, guard);
 				if (!result.ok) return fail(`${change.label}: ${result.error}`);
+				updated.set(change.id, change.version);
 				done.push(key);
 				break;
 			}
@@ -367,7 +381,7 @@ export async function publishModernChanges(
 			}
 		}
 	}
-	return { done, created };
+	return { done, created, updated };
 }
 
 /** Adds an unmanaged command that's elsewhere to the working solution, so CBS can edit it. */

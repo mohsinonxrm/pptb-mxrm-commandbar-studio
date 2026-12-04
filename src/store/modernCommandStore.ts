@@ -15,6 +15,8 @@ export type ModernCommandDialogState =
 			overrides?: string;
 			/** The menu a new item goes in, by label. */
 			menu?: string;
+			/** A loaded menu without its group: the item's save adds it too (#210 review). */
+			needsGroup?: { menuId: string; menu: ModernCommandDraft };
 	  }
 	| { kind: "edit"; id: string; draft: ModernCommandDraft; parametersReadable: boolean };
 

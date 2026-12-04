@@ -892,7 +892,11 @@ export const BulkPublishModal: React.FC = () => {
 			}
 
 			// The modern commands (#210): written in order; a failure leaves it and the rest pending.
-			let modernWritten: { created: Map<string, string>; deleted: string[] } | null = null;
+			let modernWritten: {
+				created: Map<string, string>;
+				updated: Map<string, string | undefined>;
+				deleted: string[];
+			} | null = null;
 			if (scopes.includes(MODERN_SCOPE) && activeEntity) {
 				const scope = MODERN_SCOPE;
 				if (signal.aborted) skipCancelled(scope);
@@ -912,10 +916,11 @@ export const BulkPublishModal: React.FC = () => {
 						{ signal, progress },
 					);
 					if (!switched()) {
-						markModernPublished(result.done);
+						markModernPublished(result.done, result.created);
 						const done = new Set(result.done);
 						modernWritten = {
 							created: result.created,
+							updated: result.updated,
 							deleted: pending
 								.filter((c) => c.kind === "delete" && done.has(modernChangeKey(c)))
 								.map((c) => c.id),
@@ -982,13 +987,19 @@ export const BulkPublishModal: React.FC = () => {
 			}
 			// Read the modern commands back (#210): Dataverse returns a write a few seconds late.
 			if (modernWritten) {
-				const { created, deleted } = modernWritten;
+				const { created, updated, deleted } = modernWritten;
 				const selected = useModernCommandStore.getState().selectedCommandId;
 				const shown = await reloadModernCommands(
 					selected ? (created.get(selected) ?? undefined) : undefined,
 					(rows) =>
 						[...created.values()].every((id) => rows.some((r) => r.id === id)) &&
-						deleted.every((id) => !rows.some((r) => r.id === id)),
+						deleted.every((id) => !rows.some((r) => r.id === id)) &&
+						// An updated row reads back with a version other than the one it had.
+						[...updated].every(([id, was]) =>
+							rows.some(
+								(r) => r.id === id && (was === undefined || r.version !== was),
+							),
+						),
 				);
 				if (!shown)
 					logs.logInfo(

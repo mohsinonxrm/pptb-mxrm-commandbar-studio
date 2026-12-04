@@ -11,6 +11,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### ✨ Added
 
+- **Modern-command changes go out with Publish (#210).** Creating, changing or deleting a modern
+  command is now a pending change like a ribbon edit, not a write when you save.
+  - **Undo, history and drafts:** they cover modern changes too. A draft brings them back after a
+    reload.
+  - **On the canvas:** a new or changed command shows with **New, unpublished** or **Changed,
+    unpublished** until Publish writes it.
+  - **Publish:** the dialog lists modern changes with the ribbon's, and Publish writes them after
+    the ribbons, in order. Unified Interface can take up to about 25 minutes to show them.
+  - **Conflicts:** before changing or deleting a command, Publish checks it's as it was loaded
+    (its `versionnumber`). If someone changed it, Publish stops and asks you to reload the entity.
+    PPTB asks the user to consent to custom headers, so this stands in for If-Match.
+  - **Failures:** a failed change and the ones after it stay pending: publish again to try them.
+    A command that was created before a later step failed isn't created twice.
+  - **Another entity's draft** with modern changes isn't published from here: open that entity to
+    publish it.
+
 - **Create, edit and delete JavaScript modern commands (#208).** **Modern command** in the location
   row creates a command in your solution, on the current grid or form.
   - **Kinds:** a button, a dropdown or a split button. A menu gets its group, and **Add item** puts
@@ -22,10 +38,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     offered.
   - **Override:** **Override for this entity** on a global command makes an entity command with
     the same name, which Unified Interface shows instead.
-  - **Writing:** changes are written to Dataverse when you save them, not with Publish, and the
-    command joins your solution through AddSolutionComponent (no custom headers, so PPTB asks
-    nothing). CBS reads the rows again until the change shows, since Dataverse can return the old
-    rows for a few seconds.
+  - **Writing:** Publish writes them (#210), and the command joins your solution through
+    AddSolutionComponent (no custom headers, so PPTB asks nothing). CBS reads the rows again until
+    the change shows, since Dataverse can return the old rows for a few seconds.
   - **What can be edited:** only unmanaged commands in your solution. **Add to <solution>** brings
     one in. Microsoft's managed commands stay read-only (#209).
 
