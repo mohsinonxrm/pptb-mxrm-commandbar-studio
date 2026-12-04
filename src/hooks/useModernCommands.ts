@@ -18,6 +18,7 @@ import {
 	type ModernLocationModel,
 	type ModernPlacement,
 } from "@/services/modernCommands";
+import { applyModernChanges, pendingSolutionIds } from "@/services/modernChanges";
 import type { RibbonLocation, RibbonTab } from "@/types/ribbon";
 import type {
 	ClassicModernOverride,
@@ -87,18 +88,19 @@ export async function reloadModernCommands(
 	select?: string,
 	until?: ModernReloadUntil,
 	waits: readonly number[] = MODERN_RELOAD_WAITS_MS,
-): Promise<void> {
+): Promise<boolean> {
 	const session = useSessionStore.getState();
 	const entity = session.activeEntity;
-	if (!entity || typeof window.dataverseAPI === "undefined") return;
+	if (!entity || typeof window.dataverseAPI === "undefined") return false;
 	const token = useModernCommandStore.getState().beginRefresh();
 	const solutionId = session.activeSolution?.id;
 	const key = solutionId ? `${session.connectionUrl}|${solutionId}` : null;
 	let data: Awaited<ReturnType<typeof loadModernCommandData>> | undefined;
 	let ids: Set<string> | undefined;
+	let shown = !until;
 	for (const wait of until ? waits : [0]) {
 		if (wait > 0) await new Promise((r) => setTimeout(r, wait));
-		if (useModernCommandStore.getState().loadToken !== token) return;
+		if (useModernCommandStore.getState().loadToken !== token) return false;
 		[data, ids] = await Promise.all([
 			loadModernCommandData({
 				logicalName: entity.logicalName,
@@ -108,13 +110,17 @@ export async function reloadModernCommands(
 				? fetchSolutionModernCommandIds(solutionId, session.connectionUrl)
 				: Promise.resolve(undefined),
 		]);
-		if (!until || until(data.commands, ids)) break;
+		if (!until || until(data.commands, ids)) {
+			shown = true;
+			break;
+		}
 	}
 	const now = useModernCommandStore.getState();
-	if (!data || now.loadToken !== token) return;
+	if (!data || now.loadToken !== token) return false;
 	now.finishLoad(token, data);
 	if (key && now.solutionKey === key) now.setSolutionCommandIds(key, ids ?? null);
 	if (select) useModernCommandStore.getState().selectCommand(select);
+	return shown;
 }
 
 /** App id → name, from the app list and the commands' own formatted values. */
@@ -141,9 +147,38 @@ export interface ModernCommandsAt {
 
 const NO_COMMANDS: ModernCommandsAt = { shown: [], overriddenBy: new Map(), all: [] };
 
+/**
+ * The entity's modern commands as Publish will leave them (#210): the loaded ones with the
+ * pending changes applied. What the canvas, Simulate and the properties pane show.
+ */
+export function useEffectiveModernCommands(): ModernCommand[] {
+	const loaded = useModernCommandStore((s) => s.commands);
+	const changes = useRibbonStore((s) => s.modernChanges);
+	const logicalName = useSessionStore((s) => s.activeEntity?.logicalName);
+	const metadataId = useSessionStore((s) => s.activeEntity?.metadataId);
+	return useMemo(
+		() =>
+			logicalName ? applyModernChanges(loaded, changes, { logicalName, metadataId }) : loaded,
+		[loaded, changes, logicalName, metadataId],
+	);
+}
+
+/**
+ * Whether the working solution holds a command, or will once Publish writes the pending changes
+ * (#210). Only ids read for this connection and solution count.
+ */
+export function useInModernSolution(id: string): boolean {
+	const key = useSessionStore((s) => `${s.connectionUrl}|${s.activeSolution?.id ?? ""}`);
+	const loaded = useModernCommandStore(
+		(s) => s.solutionKey === key && (s.solutionCommandIds?.has(id) ?? false),
+	);
+	const pending = useRibbonStore((s) => pendingSolutionIds(s.modernChanges).has(id));
+	return loaded || pending;
+}
+
 /** Modern commands for a canvas location under the current App filter, with scope overrides (#207). */
 export function useModernCommandsAt(location: RibbonLocation): ModernCommandsAt {
-	const commands = useModernCommandStore((s) => s.commands);
+	const commands = useEffectiveModernCommands();
 	const appFilter = useModernCommandStore((s) => s.appFilter);
 	const logicalName = useSessionStore((s) => s.activeEntity?.logicalName);
 	const metadataId = useSessionStore((s) => s.activeEntity?.metadataId);

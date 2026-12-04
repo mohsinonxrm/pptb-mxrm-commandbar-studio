@@ -22,7 +22,9 @@ import { AddRegular, DeleteRegular } from "@fluentui/react-icons";
 import { AppDialog } from "@/components/shared/AppDialog";
 import { useModernCommandStore } from "@/store/modernCommandStore";
 import { useSessionStore } from "@/store/sessionStore";
-import { reloadModernCommands } from "@/hooks/useModernCommands";
+import { useEffectiveModernCommands } from "@/hooks/useModernCommands";
+import { useRibbonStore } from "@/store/ribbonStore";
+import { newPendingId } from "@/services/modernChanges";
 import {
 	MODERN_PARAMETER_KINDS,
 	defaultModernName,
@@ -32,11 +34,7 @@ import {
 	type ModernCommandDraft,
 	type ModernJsParameter,
 } from "@/services/modernCommandDraft";
-import {
-	createModernCommand,
-	updateModernCommand,
-	type ModernWriteTarget,
-} from "@/services/dataverse/modernCommandWriteService";
+import { resolveLibrary } from "@/services/dataverse/modernCommandWriteService";
 import { loadWebResources } from "@/services/dataverse/webResourceService";
 import { APP_ACTION_LOCATION_LABELS } from "@/types/modernCommand";
 
@@ -144,14 +142,11 @@ export const ModernCommandDialog: React.FC = () => {
 	const dialog = useModernCommandStore((s) => s.dialog);
 	const closeDialog = useModernCommandStore((s) => s.closeDialog);
 	const apps = useModernCommandStore((s) => s.apps);
-	const commands = useModernCommandStore((s) => s.commands);
+	const commands = useEffectiveModernCommands();
 	const entity = useSessionStore((s) => s.activeEntity);
 	const solution = useSessionStore((s) => s.activeSolution);
-	const connection = useSessionStore((s) => s.connectionUrl);
 	const [draft, setDraft] = useState<ModernCommandDraft | null>(null);
 	const [busy, setBusy] = useState(false);
-	// A create that wrote rows and then failed: another Create would make a second command.
-	const [partial, setPartial] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 	const [touched, setTouched] = useState(false);
 	// A new command's name follows its label until it's edited.
@@ -163,7 +158,6 @@ export const ModernCommandDialog: React.FC = () => {
 		setDraft(dialog?.draft ?? null);
 		setError(null);
 		setBusy(false);
-		setPartial(false);
 		setTouched(false);
 		setNameEdited(dialog?.kind !== "create" || !!dialog.overrides);
 		setLibraryQuery(dialog?.draft.library ?? "");
@@ -187,55 +181,59 @@ export const ModernCommandDialog: React.FC = () => {
 	const save = async () => {
 		setTouched(true);
 		if (problems.length > 0 || !entity || !solution) return;
-		const target: ModernWriteTarget = {
-			entityLogicalName: entity.logicalName,
-			entityMetadataId: entity.metadataId,
-			solutionUniqueName: solution.uniqueName,
-			publisherPrefix: solution.publisherPrefix,
-			connection,
-		};
-		setBusy(true);
-		setError(null);
-		const result = create
-			? await createModernCommand(draft, target)
-			: await updateModernCommand(dialog.id, draft, target);
-		setBusy(false);
-		if (!result.ok) {
-			if (result.written.length > 0) {
-				// Not offered again: it would create a second command.
-				setPartial(true);
-				setError(
-					`The command was created, but then this failed: ${result.error} Close this, then select the command: Add to ${solution.friendlyName} or Add item finishes it, or Delete removes it.`,
+		// The library is checked now, so a name typed wrong shows here rather than at Publish.
+		if (draft.type !== "dropdown" && draft.library.trim()) {
+			setBusy(true);
+			setError(null);
+			try {
+				await resolveLibrary(draft.library);
+			} catch (err) {
+				setBusy(false);
+				setError(err instanceof Error ? err.message : String(err));
+				return;
+			}
+			setBusy(false);
+		}
+		const stage = useRibbonStore.getState().stageModernChange;
+		if (create) {
+			const id = newPendingId();
+			const needsGroup = dialog.kind === "create" ? dialog.needsGroup : undefined;
+			// One undo step for the item and the group it needs.
+			useRibbonStore.getState().batch(() => {
+				if (needsGroup && draft.parentId)
+					stage(
+						{
+							kind: "createGroup",
+							id: draft.parentId,
+							menuId: needsGroup.menuId,
+							menu: needsGroup.menu,
+						},
+						{ op: "Add modern menu item", target: draft.label.trim() },
+					);
+				stage(
+					{ kind: "create", id, draft },
+					{
+						op: draft.parentId ? "Add modern menu item" : "Create modern command",
+						target: draft.label.trim(),
+					},
 				);
-				void reloadModernCommands(result.written[0], (commands) =>
-					commands.some((c) => c.id === result.written[0]),
-				);
-			} else setError(result.error);
+			});
+			closeDialog();
+			useModernCommandStore.getState().selectCommand(id);
 			return;
 		}
-		closeDialog();
-		const saved = draft;
-		await reloadModernCommands(
-			result.id,
-			create
-				? (commands, ids) =>
-						commands.some((c) => c.id === result.id) && (!ids || ids.has(result.id))
-				: (commands) =>
-						commands.some(
-							(c) =>
-								c.id === result.id &&
-								c.label === saved.label.trim() &&
-								c.sequence === saved.sequence &&
-								c.hidden === saved.hidden &&
-								(c.tooltipTitle ?? "") === saved.tooltipTitle.trim() &&
-								(c.tooltipDescription ?? "") === saved.tooltipDescription.trim() &&
-								(c.fontIcon ?? "") === saved.fontIcon.trim() &&
-								(c.jsFunctionName ?? "") ===
-									(saved.type === "dropdown" || !saved.library.trim()
-										? ""
-										: saved.functionName.trim()),
-						),
+		const was = commands.find((c) => c.id === dialog.id);
+		stage(
+			{
+				kind: "update",
+				id: dialog.id,
+				draft,
+				label: dialog.draft.label,
+				version: was?.pending === "create" ? undefined : was?.version,
+			},
+			{ op: "Change modern command", target: draft.label.trim() },
 		);
+		closeDialog();
 	};
 
 	const title = create
@@ -255,26 +253,24 @@ export const ModernCommandDialog: React.FC = () => {
 			actions={
 				<>
 					<Button appearance="secondary" disabled={busy} onClick={closeDialog}>
-						{partial ? "Close" : "Cancel"}
+						Cancel
 					</Button>
 					<Button
 						appearance="primary"
-						disabled={busy || partial || (touched && problems.length > 0)}
+						disabled={busy || (touched && problems.length > 0)}
 						icon={busy ? <Spinner size="tiny" /> : undefined}
 						onClick={() => void save()}
 					>
-						{create ? "Create command" : "Save command"}
+						{create ? "Add command" : "Save command"}
 					</Button>
 				</>
 			}
 		>
 			<div className={styles.form}>
 				<Caption1 className={styles.note}>
-					{create
-						? "The command is created in Dataverse right away, without publishing, in "
-						: "Changes are saved in Dataverse right away, without publishing. The command is in "}
-					{solution?.friendlyName ?? "your solution"}. Unified Interface can take up to
-					about 25 minutes to show it.
+					{create ? "Publish creates it in " : "Publish saves the changes in "}
+					{solution?.friendlyName ?? "your solution"}, with your ribbon changes. Unified
+					Interface can take up to about 25 minutes to show it.
 				</Caption1>
 				{error && (
 					<MessageBar intent="error">

@@ -13,6 +13,7 @@ import {
 } from "@fluentui/react-components";
 import { ChevronDownRegular } from "@fluentui/react-icons";
 import { useModernCommandStore } from "@/store/modernCommandStore";
+import { useEffectiveModernCommands } from "@/hooks/useModernCommands";
 
 const useStyles = makeStyles({
 	popover: { overflowY: "auto" },
@@ -32,7 +33,8 @@ export function ModernAppFilter() {
 	const apps = useModernCommandStore((s) => s.apps);
 	const appFilter = useModernCommandStore((s) => s.appFilter);
 	const setAppFilter = useModernCommandStore((s) => s.setAppFilter);
-	const count = useModernCommandStore((s) => s.commands.length);
+	// With the pending changes (#210 review).
+	const count = useEffectiveModernCommands().length;
 	const error = useModernCommandStore((s) => s.error);
 
 	if (status === "idle") return null;
@@ -62,7 +64,7 @@ export function ModernAppFilter() {
 		>
 			<MenuTrigger disableButtonEnhancement>
 				<Tooltip
-					content={`${count} modern command${count === 1 ? "" : "s"} for this entity (read-only). Pick an app to see its command bar.`}
+					content={`${count} modern command${count === 1 ? "" : "s"} for this entity. Pick an app to see its command bar.`}
 					relationship="description"
 				>
 					<Button

@@ -129,6 +129,11 @@ export async function prepareDraftPublish(
 		...loaded,
 		...restoredChange(loaded, draftWorkspace(saved, loaded)),
 	};
+	// Modern commands are written from the entity's own workspace (#210).
+	if (state.modernChanges.length > 0)
+		throw new DraftNotPublishableError(
+			"Its draft also changes modern commands. Open the entity to publish it.",
+		);
 	const appPlan = planForScope(
 		state,
 		["Application"],

@@ -11,6 +11,12 @@ import { assertWorkspaceConnection, type WriteGuard } from "@/services/hostConne
 import { fetchModernComponentTypes } from "@/services/dataverse/modernCommandService";
 import { loadWebResourceByName } from "@/services/dataverse/webResourceService";
 import {
+	groupIdOf,
+	isPendingId,
+	modernChangeKey,
+	type ModernChange,
+} from "@/services/modernChanges";
+import {
 	appActionRecord,
 	groupRecord,
 	newModernUniqueName,
@@ -74,7 +80,7 @@ const idOf = (result: unknown): string => {
 
 /** The new rows, or the step that failed and what was written before it. */
 export type ModernWriteResult =
-	{ ok: true; id: string } | { ok: false; error: string; written: string[] };
+	{ ok: true; id: string; groupId?: string } | { ok: false; error: string; written: string[] };
 
 /**
  * Creates a command and adds it to the solution. A dropdown or split button gets its group too.
@@ -125,7 +131,7 @@ export async function createModernCommand(
 		useRuntimeLogStore
 			.getState()
 			.logInfo("dataverse", `Created modern command ${draft.label} (${id}).`);
-		return { ok: true, id };
+		return { ok: true, id, groupId: written[1] };
 	} catch (err) {
 		useRuntimeLogStore
 			.getState()
@@ -223,6 +229,159 @@ export async function deleteModernCommand(
 			.logWarn("dataverse", `Deleting modern command ${label} failed: ${errorText(err)}`);
 		return { ok: false, error: errorText(err), written: [] };
 	}
+}
+
+/**
+ * Checks a command is as it was loaded (#210): its `versionnumber` is read again right before the
+ * write. PPTB asks the user to consent to custom headers, so this stands in for If-Match. Returns
+ * false when the row is gone.
+ */
+export async function checkModernVersion(
+	id: string,
+	version: string | undefined,
+	label: string,
+): Promise<boolean> {
+	const r = (await api().queryData(
+		`appactions?$select=versionnumber&$filter=appactionid eq ${id}`,
+	)) as { value?: { versionnumber?: unknown }[] };
+	const row = r.value?.[0];
+	if (!row) return false;
+	if (version !== undefined && String(row.versionnumber) !== version)
+		throw new Error(
+			`${label} was changed in Dataverse after it was loaded. Reload the entity to see that change, then make yours again.`,
+		);
+	return true;
+}
+
+/** What Publish wrote of the modern changes (#210). */
+export interface ModernPublishResult {
+	/** Keys (`modernChangeKey`) of the changes written. */
+	done: string[];
+	/** Commands created, by the id they had while pending. */
+	created: Map<string, string>;
+	/** Commands updated, with the version they had: a read back shows the write once it's newer. */
+	updated: Map<string, string | undefined>;
+	/** The change that failed: it and the ones after it stay pending. */
+	error?: { key: string; message: string };
+	cancelled?: boolean;
+}
+
+/**
+ * Writes the pending modern changes in order (#210). A failure stops the run: the changes after
+ * it stay pending, and publishing again retries them. A command created whose next step failed
+ * (adding it to the solution, its menu's group) counts as written, so a retry doesn't create it
+ * twice: Add to solution or Add item finishes it.
+ */
+export async function publishModernChanges(
+	changes: readonly ModernChange[],
+	target: ModernWriteTarget,
+	guard: WriteGuard,
+	opts: { signal?: AbortSignal; progress?: (message: string) => void } = {},
+): Promise<ModernPublishResult> {
+	const done: string[] = [];
+	const created = new Map<string, string>();
+	const updated = new Map<string, string | undefined>();
+	const real = (id: string) => created.get(id) ?? id;
+	for (const change of changes) {
+		const key = modernChangeKey(change);
+		if (opts.signal?.aborted) return { done, created, updated, cancelled: true };
+		const fail = (message: string): ModernPublishResult => ({
+			done,
+			created,
+			updated,
+			error: { key, message },
+		});
+		switch (change.kind) {
+			case "create": {
+				const parentId = change.draft.parentId ? real(change.draft.parentId) : null;
+				if (parentId && isPendingId(parentId))
+					return fail(`${change.draft.label}: its menu wasn't created.`);
+				opts.progress?.(`Creating modern command ${change.draft.label}…`);
+				const result = await createModernCommand(
+					{ ...change.draft, parentId },
+					target,
+					guard,
+				);
+				if (result.ok) {
+					created.set(change.id, result.id);
+					if (result.groupId) created.set(groupIdOf(change.id), result.groupId);
+					done.push(key);
+					break;
+				}
+				if (result.written.length > 0) {
+					created.set(change.id, result.written[0]);
+					if (result.written[1]) created.set(groupIdOf(change.id), result.written[1]);
+					done.push(key);
+					return fail(
+						`${change.draft.label} was created, but then this failed: ${result.error} Select it, then use Add to ${target.solutionUniqueName} or Add item to finish it.`,
+					);
+				}
+				return fail(`${change.draft.label}: ${result.error}`);
+			}
+			case "update": {
+				opts.progress?.(`Saving modern command ${change.label}…`);
+				try {
+					if (!(await checkModernVersion(change.id, change.version, change.label))) {
+						// Deleted elsewhere: there's nothing to change, and it mustn't hold up the rest.
+						useRuntimeLogStore
+							.getState()
+							.logWarn(
+								"publish",
+								`${change.label} isn't in Dataverse any more, so its changes weren't written.`,
+							);
+						done.push(key);
+						break;
+					}
+				} catch (err) {
+					return fail(errorText(err));
+				}
+				const result = await updateModernCommand(change.id, change.draft, target, guard);
+				if (!result.ok) return fail(`${change.label}: ${result.error}`);
+				updated.set(change.id, change.version);
+				done.push(key);
+				break;
+			}
+			case "delete": {
+				opts.progress?.(`Deleting modern command ${change.label}…`);
+				try {
+					// Already gone: nothing to delete.
+					if (!(await checkModernVersion(change.id, change.version, change.label))) {
+						done.push(key);
+						break;
+					}
+				} catch (err) {
+					return fail(errorText(err));
+				}
+				const result = await deleteModernCommand(change.id, change.label, guard);
+				if (!result.ok) return fail(`${change.label}: ${result.error}`);
+				done.push(key);
+				break;
+			}
+			case "addToSolution": {
+				opts.progress?.(`Adding modern command ${change.label} to the solution…`);
+				for (const id of change.ids) {
+					const result = await addModernCommandToSolution(real(id), target, guard);
+					if (!result.ok) return fail(`${change.label}: ${result.error}`);
+				}
+				done.push(key);
+				break;
+			}
+			case "createGroup": {
+				opts.progress?.(`Adding the group of modern menu ${change.menu.label}…`);
+				const result = await createMenuGroup(
+					real(change.menuId),
+					change.menu,
+					target,
+					guard,
+				);
+				if (!result.ok) return fail(`${change.menu.label}: ${result.error}`);
+				created.set(change.id, result.id);
+				done.push(key);
+				break;
+			}
+		}
+	}
+	return { done, created, updated };
 }
 
 /** Adds an unmanaged command that's elsewhere to the working solution, so CBS can edit it. */

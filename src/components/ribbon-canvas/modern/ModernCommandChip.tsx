@@ -64,7 +64,7 @@ export function ModernCommandTooltip({
 		<div className={styles.tooltip}>
 			<Text weight="semibold">{cmd.label}</Text>
 			<Text className={styles.tooltipRow}>
-				Modern command — read-only in CBS; edit it in the command designer.
+				Modern command. Select it to see it, and change it when it's yours.
 			</Text>
 			{describeModernCommand(cmd, appNames).map((r) => (
 				<Text key={r.label} className={styles.tooltipRow}>
@@ -83,7 +83,7 @@ export function ModernCommandTooltip({
 /**
  * A modern command (`appaction`) on the command bar: distinct dashed berry
  * styling, a "Modern" badge, not draggable and without a context menu.
- * Clicking selects it so the properties pane shows it read-only.
+ * Clicking selects it for the properties pane.
  */
 export function ModernCommandChip({
 	node,
@@ -131,7 +131,7 @@ export function ModernCommandChip({
 					cmd.hidden && styles.hidden,
 				)}
 				aria-pressed={isSelected}
-				aria-label={`${cmd.label} — modern command (read-only), ${appLabel(cmd, appNames)}${status}`}
+				aria-label={`${cmd.label} — modern command, ${appLabel(cmd, appNames)}${status}`}
 				onClick={() => selectCommand(cmd.id)}
 				onDragStart={(e) => e.preventDefault()}
 				onDragOver={rejectDrag}

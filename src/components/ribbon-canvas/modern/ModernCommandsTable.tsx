@@ -107,19 +107,12 @@ export function ModernCommandsTable({
 						Modern commands ({rows.length})
 					</Text>
 				</Button>
-				<Badge style={{ flexShrink: 0 }} size="medium" appearance="tint" color="important">
-					read-only
-				</Badge>
 				<Text size={200} truncate wrap={false} className={styles.note}>
-					Built with the command designer (appaction). Edit them there.
+					Commands of the command designer (appaction). Select one to see or change it.
 				</Text>
 			</div>
 			{open && (
-				<Table
-					size="small"
-					className={styles.table}
-					aria-label="Modern commands (read-only)"
-				>
+				<Table size="small" className={styles.table} aria-label="Modern commands">
 					<TableHeader>
 						<TableRow>
 							<TableHeaderCell style={{ width: 52 }}>#</TableHeaderCell>

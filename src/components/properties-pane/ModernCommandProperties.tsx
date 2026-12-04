@@ -14,11 +14,13 @@ import { useModernCommandStore } from "@/store/modernCommandStore";
 import { useSelectionStore } from "@/store/selectionStore";
 import { useSessionStore } from "@/store/sessionStore";
 import {
-	reloadModernCommands,
+	useEffectiveModernCommands,
+	useInModernSolution,
 	useModernAppNames,
 	useModernCommandsAt,
-	type ModernReloadUntil,
 } from "@/hooks/useModernCommands";
+import { useRibbonStore } from "@/store/ribbonStore";
+import { groupIdOf, isPendingId } from "@/services/modernChanges";
 import { describeModernCommand, layerLabel } from "@/services/modernCommands";
 import {
 	draftOfCommand,
@@ -28,11 +30,6 @@ import {
 	overrideBlocker,
 	writableLocationsFor,
 } from "@/services/modernCommandDraft";
-import {
-	addModernCommandToSolution,
-	createMenuGroup,
-	deleteModernCommand,
-} from "@/services/dataverse/modernCommandWriteService";
 import { ConfirmDialog } from "@/components/modals/ConfirmDialog";
 import { useState } from "react";
 import { Button } from "@fluentui/react-components";
@@ -102,17 +99,14 @@ export function ModernCommandProperties({
 	const styles = useStyles();
 	const appNames = useModernAppNames();
 	const selectCommand = useModernCommandStore((s) => s.selectCommand);
-	const parent = useModernCommandStore((s) =>
-		command.parentId ? s.commands.find((c) => c.id === command.parentId) : undefined,
-	);
+	const commands = useEffectiveModernCommands();
+	const parent = command.parentId ? commands.find((c) => c.id === command.parentId) : undefined;
 	const usesFormula = command.visibility === "formula" || command.action === "formula";
-	const commands = useModernCommandStore((s) => s.commands);
 	const appFilter = useModernCommandStore((s) => s.appFilter);
 	const openDialog = useModernCommandStore((s) => s.openDialog);
 	const entityName = useSessionStore((s) => s.activeEntity?.displayName);
 	const [confirmDelete, setConfirmDelete] = useState(false);
-	const [busy, setBusy] = useState(false);
-	const [writeError, setWriteError] = useState<string | null>(null);
+	const stage = useRibbonStore((s) => s.stageModernChange);
 	// Global commands this entity's command is shown instead of (#207).
 	const location = useSelectionStore((s) => s.location);
 	const { all, overriddenBy } = useModernCommandsAt(location);
@@ -123,11 +117,9 @@ export function ModernCommandProperties({
 	);
 	const solution = useSessionStore((s) => s.activeSolution);
 	const solutionName = solution?.friendlyName;
-	const solutionKey = useSessionStore((s) => `${s.connectionUrl}|${s.activeSolution?.id ?? ""}`);
-	// Only the ids read for this connection and solution (a switch reads them again).
-	const inSolution = useModernCommandStore(
-		(s) => s.solutionKey === solutionKey && (s.solutionCommandIds?.has(command.id) ?? false),
-	);
+	// In the solution, or will be once Publish writes the pending changes.
+	const inSolution = useInModernSolution(command.id);
+	const created = command.pending === "create";
 	// What CBS can do with it (#208).
 	const writable = !!solution && !solution.isManaged;
 	const editability = modernEditability(command, inSolution, solutionName);
@@ -150,55 +142,29 @@ export function ModernCommandProperties({
 		command.type === "dropdown" || command.type === "split"
 			? commands.find((c) => c.parentId === command.id && c.type === "group")
 			: undefined;
-	const target = () => {
+	const prefix = () => {
 		const session = useSessionStore.getState();
-		return {
-			entityLogicalName: session.activeEntity?.logicalName ?? "",
-			entityMetadataId: session.activeEntity?.metadataId ?? "",
-			solutionUniqueName: session.activeSolution?.uniqueName ?? "",
-			publisherPrefix: session.activeSolution?.publisherPrefix ?? session.publisherPrefix,
-			connection: session.connectionUrl,
-		};
-	};
-	const run = async (
-		write: () => Promise<{ ok: boolean; error?: string }>,
-		select: string | undefined,
-		until: ModernReloadUntil,
-	) => {
-		setBusy(true);
-		setWriteError(null);
-		const result = await write();
-		setBusy(false);
-		if (!result.ok) setWriteError(result.error ?? "It failed.");
-		else await reloadModernCommands(select, until);
+		return session.activeSolution?.publisherPrefix ?? session.publisherPrefix;
 	};
 	const edit = () => {
 		const { draft, parametersReadable } = draftOfCommand(command);
 		openDialog({ kind: "edit", id: command.id, draft, parametersReadable });
 	};
-	const addItem = async () => {
-		let groupId = menuGroup?.id;
-		if (!groupId) {
-			// A menu without its group (a create that stopped half way): make it first.
-			setBusy(true);
-			setWriteError(null);
-			const made = await createMenuGroup(command.id, draftOfCommand(command).draft, target());
-			setBusy(false);
-			if (!made.ok) {
-				setWriteError(made.error);
-				return;
-			}
-			groupId = made.id;
-			void reloadModernCommands(command.id, (cs) => cs.some((c) => c.id === made.id));
-		}
+	const addItem = () => {
+		// A menu without its group (a create elsewhere that stopped half way): saving the item
+		// adds the group too.
+		const groupId = menuGroup?.id ?? groupIdOf(command.id);
 		const items = commands.filter((c) => c.parentId === groupId);
 		openDialog({
 			kind: "create",
 			locations: [command.location],
 			menu: command.label,
+			...(menuGroup
+				? {}
+				: { needsGroup: { menuId: command.id, menu: draftOfCommand(command).draft } }),
 			draft: {
 				...emptyModernDraft({
-					prefix: target().publisherPrefix,
+					prefix: prefix(),
 					location: command.location,
 					sequence: items.length ? Math.max(...items.map((c) => c.sequence)) + 10 : 10,
 					appModuleId: command.appModuleId,
@@ -243,6 +209,11 @@ export function ModernCommandProperties({
 						{command.layer === "customised" ? "Managed · customised" : "Managed"}
 					</Badge>
 				)}
+				{command.pending && (
+					<Badge appearance="filled" color="warning">
+						{created ? "New, unpublished" : "Changed, unpublished"}
+					</Badge>
+				)}
 				{inSolution && solutionName && (
 					<Badge appearance="outline" color="success">
 						In {solutionName}
@@ -252,8 +223,8 @@ export function ModernCommandProperties({
 			{canEdit ? (
 				<MessageBar intent="info">
 					<MessageBarBody>
-						Changes to modern commands are saved in Dataverse right away, without
-						publishing. Unified Interface can take up to about 25 minutes to show them.
+						Changes to modern commands go out with Publish, with your ribbon changes.
+						Unified Interface can take up to about 25 minutes to show them.
 					</MessageBarBody>
 				</MessageBar>
 			) : (
@@ -266,25 +237,15 @@ export function ModernCommandProperties({
 					</MessageBarBody>
 				</MessageBar>
 			)}
-			{writeError && (
-				<MessageBar intent="error">
-					<MessageBarBody>{writeError}</MessageBarBody>
-				</MessageBar>
-			)}
 			{(canEdit || canAddToSolution || canOverride) && (
 				<div className={styles.title}>
 					{canEdit && (
-						<Button size="small" icon={<EditRegular />} disabled={busy} onClick={edit}>
+						<Button size="small" icon={<EditRegular />} onClick={edit}>
 							Edit
 						</Button>
 					)}
 					{canEdit && (command.type === "dropdown" || command.type === "split") && (
-						<Button
-							size="small"
-							icon={<AddRegular />}
-							disabled={busy}
-							onClick={() => void addItem()}
-						>
+						<Button size="small" icon={<AddRegular />} onClick={addItem}>
 							Add item
 						</Button>
 					)}
@@ -292,7 +253,6 @@ export function ModernCommandProperties({
 						<Button
 							size="small"
 							icon={<DeleteRegular />}
-							disabled={busy}
 							onClick={() => setConfirmDelete(true)}
 						>
 							Delete
@@ -301,21 +261,21 @@ export function ModernCommandProperties({
 					{canAddToSolution && (
 						<Button
 							size="small"
-							disabled={busy}
 							onClick={() =>
-								void run(
-									async () => {
-										for (const id of withDescendants(command.id)) {
-											const result = await addModernCommandToSolution(
-												id,
-												target(),
-											);
-											if (!result.ok) return result;
-										}
-										return { ok: true };
+								stage(
+									{
+										kind: "addToSolution",
+										id: command.id,
+										label: command.label,
+										// A menu's group and items go with it.
+										ids: withDescendants(command.id).filter(
+											(id) => !isPendingId(id),
+										),
 									},
-									command.id,
-									(_, ids) => !ids || ids.has(command.id),
+									{
+										op: "Add modern command to the solution",
+										target: command.label,
+									},
 								)
 							}
 						>
@@ -323,12 +283,7 @@ export function ModernCommandProperties({
 						</Button>
 					)}
 					{canOverride && (
-						<Button
-							size="small"
-							icon={<CopyRegular />}
-							disabled={busy}
-							onClick={override}
-						>
+						<Button size="small" icon={<CopyRegular />} onClick={override}>
 							Override for {entityName ?? "this entity"}
 						</Button>
 					)}
@@ -342,19 +297,26 @@ export function ModernCommandProperties({
 				onCancel={() => setConfirmDelete(false)}
 				onConfirm={() => {
 					setConfirmDelete(false);
-					void run(
-						async () => {
-							const result = await deleteModernCommand(command.id, command.label);
-							if (result.ok) useModernCommandStore.getState().selectCommand(null);
-							return result;
+					stage(
+						{
+							kind: "delete",
+							id: command.id,
+							label: command.label,
+							version: command.version,
+							// Its group and items: pending changes to them go with it.
+							inside: withDescendants(command.id)
+								.slice(1)
+								.filter((id) => !isPendingId(id)),
 						},
-						undefined,
-						(commands) => !commands.some((c) => c.id === command.id),
+						{ op: "Delete modern command", target: command.label },
 					);
+					useModernCommandStore.getState().selectCommand(null);
 				}}
 			>
-				It&apos;s deleted from Dataverse now
-				{items.length > 0 ? ", with its menu's items" : ""}. This can&apos;t be undone.
+				{created
+					? "It's removed from your unpublished changes"
+					: "Publish deletes it from Dataverse"}
+				{items.length > 0 ? ", with its menu's items" : ""}. Undo brings it back until then.
 			</ConfirmDialog>
 
 			<Text as="h3" weight="semibold" className={styles.heading}>

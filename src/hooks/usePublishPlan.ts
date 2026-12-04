@@ -1,3 +1,4 @@
+import { summarizeModernChanges } from "@/services/modernChanges";
 import { useCallback, useMemo } from "react";
 import { useDisplayText } from "@/hooks/useDisplayText";
 import { planScope, type ScopePlan } from "@/services/publishPlan";
@@ -95,6 +96,9 @@ export function entityCommandIds(ribbons: PlanState["ribbons"]): Set<string> {
 	return ids;
 }
 
+/** The publish run's step for the modern commands (#210). */
+export const MODERN_SCOPE = "Modern commands";
+
 export interface PublishPlan {
 	/** The table's three locations; null without a table. */
 	entityPlan: ScopePlan | null;
@@ -102,7 +106,7 @@ export interface PublishPlan {
 	/** Whether the solution has the Application Ribbons component the application ribbon's import needs. */
 	solutionSupportsAppRibbon: boolean;
 	includeApplicationRibbon: boolean;
-	/** What is imported: the table's logical name and / or "Application ribbon". */
+	/** What is published: the table's logical name, "Application ribbon" and / or "Modern commands". */
 	scopes: string[];
 	unsupported: string[];
 	warnings: string[];
@@ -137,6 +141,7 @@ export function usePublishPlan(): PublishPlan {
 	const reloadRequiredRuleIds = useRibbonStore((s) => s.reloadRequiredRuleIds);
 	const removedOverrideIds = useRibbonStore((s) => s.removedOverrideIds);
 	const reloadRequiredOverrideIds = useRibbonStore((s) => s.reloadRequiredOverrideIds);
+	const modernChanges = useRibbonStore((s) => s.modernChanges);
 	const activeEntity = useSessionStore((s) => s.activeEntity);
 	const solutionRibbonComponentIds = useSessionStore((s) => s.solutionRibbonComponentIds);
 	const captionOf = useDisplayText();
@@ -237,8 +242,12 @@ export function usePublishPlan(): PublishPlan {
 		return [
 			...(entityPlan?.hasChanges ? summarize(ENTITY_LOCATIONS, entityPlan) : []),
 			...(includeApplicationRibbon ? summarize(["Application"], appPlan) : []),
+			// After the ribbons, as Publish writes them (#210).
+			...(activeEntity ? summarizeModernChanges(modernChanges) : []),
 		];
 	}, [
+		modernChanges,
+		activeEntity,
 		entityPlan,
 		appPlan,
 		includeApplicationRibbon,
@@ -259,6 +268,7 @@ export function usePublishPlan(): PublishPlan {
 		scopes: [
 			...(activeEntity && entityPlan?.hasChanges ? [activeEntity.logicalName] : []),
 			...(includeApplicationRibbon ? ["Application ribbon"] : []),
+			...(activeEntity && modernChanges.length > 0 ? [MODERN_SCOPE] : []),
 		],
 		unsupported: [...(entityPlan?.unsupported ?? []), ...appPlan.unsupported],
 		warnings: [...(entityPlan?.warnings ?? []), ...appPlan.warnings],

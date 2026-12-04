@@ -618,7 +618,7 @@ describe("#208 in the properties pane and the dialog", () => {
 		);
 		select("cccccccc-0000-0000-0000-000000000001");
 		expect(buttons()).toEqual(expect.arrayContaining(["Edit", "Delete"]));
-		expect(container.textContent).toContain("saved in Dataverse right away");
+		expect(container.textContent).toContain("go out with Publish");
 		const edit = [...container.querySelectorAll("button")].find(
 			(b) => b.textContent === "Edit",
 		)!;
@@ -691,82 +691,35 @@ describe("#208 in the properties pane and the dialog", () => {
 		});
 	});
 
-	it("doesn't create again after a create stopped half way (#208 review)", async () => {
-		const create = vi.fn().mockResolvedValue({ id: "EEEEEEEE-0000-0000-0000-000000000001" });
-		const execute = vi.fn().mockRejectedValue(new Error("no privilege"));
-		const queryData = vi.fn((url: string) =>
-			Promise.resolve(
-				url.startsWith("solutioncomponentdefinitions")
-					? { value: [{ primaryentityname: "appaction", solutioncomponenttype: 10348 }] }
-					: { value: [] },
-			),
+	it("asks before deleting, then stages the delete for Publish (#210)", () => {
+		useRibbonStore.setState({ modernChanges: [], past: [] });
+		render(<PropertiesPane />);
+		select("cccccccc-0000-0000-0000-000000000001");
+		act(() =>
+			[...container.querySelectorAll("button")]
+				.find((b) => b.textContent === "Delete")!
+				.click(),
 		);
-		(window as { dataverseAPI?: unknown }).dataverseAPI = { create, execute, queryData };
-		try {
-			render(<ModernCommandDialog />);
-			act(() =>
-				useModernCommandStore.getState().openDialog({
-					kind: "create",
-					locations: [1],
-					draft: {
-						...emptyModernDraft({
-							prefix: "cbstest",
-							location: 1,
-							sequence: 10,
-							appModuleId: null,
-						}),
-						label: "Half",
-					},
-				}),
-			);
-			const createButton = () =>
-				[...document.querySelectorAll("button")].find(
-					(b) => b.textContent === "Create command",
-				)!;
-			await act(async () => {
-				createButton().click();
-				await new Promise((r) => setTimeout(r, 0));
-			});
-			expect(document.body.textContent).toContain(
-				"The command was created, but then this failed: no privilege",
-			);
-			expect(createButton().disabled).toBe(true);
-			expect(
-				[...document.querySelectorAll("button")].some((b) => b.textContent === "Close"),
-			).toBe(true);
-			expect(create).toHaveBeenCalledTimes(1);
-		} finally {
-			delete (window as { dataverseAPI?: unknown }).dataverseAPI;
-		}
-	});
-
-	it("asks before deleting, then deletes and reloads", async () => {
-		const del = vi.fn().mockResolvedValue(undefined);
-		const queryData = vi.fn().mockResolvedValue({ value: [] });
-		(window as { dataverseAPI?: unknown }).dataverseAPI = { delete: del, queryData };
-		try {
-			render(<PropertiesPane />);
-			select("cccccccc-0000-0000-0000-000000000001");
-			act(() =>
-				[...container.querySelectorAll("button")]
-					.find((b) => b.textContent === "Delete")!
-					.click(),
-			);
-			expect(document.body.textContent).toContain("Delete Approve?");
-			const confirm = [...document.querySelectorAll("button")].find(
-				(b) => b.textContent === "Delete command",
-			)!;
-			await act(async () => {
-				confirm.click();
-				await new Promise((r) => setTimeout(r, 0));
-			});
-			expect(del).toHaveBeenCalledWith("appaction", "cccccccc-0000-0000-0000-000000000001");
-			expect(queryData.mock.calls.some((c) => String(c[0]).startsWith("appactions"))).toBe(
-				true,
-			);
-		} finally {
-			delete (window as { dataverseAPI?: unknown }).dataverseAPI;
-		}
+		expect(document.body.textContent).toContain("Delete Approve?");
+		expect(document.body.textContent).toContain("Publish deletes it from Dataverse");
+		const confirm = [...document.querySelectorAll("button")].find(
+			(b) => b.textContent === "Delete command",
+		)!;
+		act(() => confirm.click());
+		expect(useRibbonStore.getState().modernChanges).toEqual([
+			{
+				kind: "delete",
+				id: "cccccccc-0000-0000-0000-000000000001",
+				label: "Approve",
+				version: undefined,
+				inside: [],
+			},
+		]);
+		expect(useRibbonStore.getState().past.at(-1)).toMatchObject({
+			op: "Delete modern command",
+			target: "Approve",
+		});
+		useRibbonStore.setState({ modernChanges: [] });
 	});
 
 	it("warns before creating a global command, and checks the draft on Create", () => {
@@ -792,7 +745,7 @@ describe("#208 in the properties pane and the dialog", () => {
 			"A global command shows on every entity's main grid in every app.",
 		);
 		const createButton = [...document.querySelectorAll("button")].find(
-			(b) => b.textContent === "Create command",
+			(b) => b.textContent === "Add command",
 		)!;
 		const label = document.querySelector("input[data-autofocus]") as HTMLInputElement;
 		act(() => {
