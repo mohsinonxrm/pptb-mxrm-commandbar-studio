@@ -11,6 +11,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### ✨ Added
 
+- **Power Fx commands are shown read-only, with a link to edit them (#211).** A Power Fx command's
+  formulas live in its app's command component library, compiled by Power Apps Studio, so CBS
+  never writes them.
+  - **Properties:** a **Power Fx (edit in the command designer)** section names the functions
+    for OnSelect and Visible.
+  - **The link:** **Open <app> in the app designer** opens the app's modern app designer, from
+    which the command designer is opened (Pages › the entity's view › … › Edit command bar).
+    Microsoft documents no direct link to the command designer, so the link is the one the maker
+    portal's own Apps › Edit opens. A command of no app opens the environment's apps instead.
+    The link uses the connection's cloud (GCC, GCC High, DoD and China have their own maker
+    portals; only the commercial one was checked live), and it shows only where the host can
+    open links.
+  - **Never written:** CBS doesn't edit, customise, revert or override a Power Fx command, nor add
+    one to a solution without its command component library, and no record it sends has a
+    formula column. Dataverse itself refuses a Power Fx command scoped to an
+    entity but no app.
+
 - **Customise Microsoft's modern commands (#209).** A managed command, Microsoft's or another
   solution's, can now be changed the way Ribbon Workbench changes classic ones. The change goes
   in a layer over it (the Active layer), and the command joins your solution with Publish.

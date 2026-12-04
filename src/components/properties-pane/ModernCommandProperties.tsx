@@ -21,7 +21,8 @@ import {
 } from "@/hooks/useModernCommands";
 import { useRibbonStore } from "@/store/ribbonStore";
 import { groupIdOf, isPendingId } from "@/services/modernChanges";
-import { describeModernCommand, layerLabel } from "@/services/modernCommands";
+import { describeFormula, describeModernCommand, layerLabel } from "@/services/modernCommands";
+import { commandDesignerUrl, fetchEnvironmentId } from "@/services/dataverse/makerPortal";
 import {
 	draftOfCommand,
 	emptyModernDraft,
@@ -90,6 +91,90 @@ function Row({ label, value, mono }: { label: string; value: string | undefined;
 	);
 }
 
+/**
+ * A Power Fx command (#211): its formulas live in the app's command component library, compiled by
+ * Power Apps Studio, so CBS shows which functions it uses and links to where it's edited. It never
+ * writes them.
+ */
+function PowerFxSection({ command, appName }: { command: ModernCommand; appName?: string }) {
+	const styles = useStyles();
+	const connection = useSessionStore((s) => s.connectionUrl);
+	const [opening, setOpening] = useState(false);
+	const [unreadable, setUnreadable] = useState(false);
+	// Only where the host opens links (PPTB; not every host has it, #211 review).
+	const canOpen = typeof window.toolboxAPI?.utils?.openInConnectionBrowser === "function";
+	const formulas = [
+		command.action === "formula"
+			? { label: "OnSelect", value: describeFormula(command.onSelectFormula) }
+			: null,
+		command.visibility === "formula"
+			? { label: "Visible", value: describeFormula(command.visibilityFormula) }
+			: null,
+	].filter((f): f is { label: string; value: string | undefined } => f !== null);
+	const open = async () => {
+		setOpening(true);
+		setUnreadable(false);
+		try {
+			const env = await fetchEnvironmentId(connection);
+			if (!env) {
+				setUnreadable(true);
+				return;
+			}
+			await window.toolboxAPI?.utils
+				?.openInConnectionBrowser(
+					commandDesignerUrl(env, command.appModuleId, connection),
+					"primary",
+				)
+				.catch(() => undefined);
+		} finally {
+			setOpening(false);
+		}
+	};
+	return (
+		<>
+			<Divider />
+			<Text as="h3" weight="semibold" className={styles.heading}>
+				Power Fx (edit in the command designer)
+			</Text>
+			<div className={styles.grid}>
+				{formulas.map((f) => (
+					<Row key={f.label} label={f.label} value={f.value ?? "Power Fx formula"} mono />
+				))}
+			</div>
+			<Caption1>
+				Its formulas are in the app&apos;s command component library, not on the command, so
+				only the functions are shown. Command Bar Studio doesn&apos;t change Power Fx
+				commands.
+			</Caption1>
+			{canOpen ? (
+				<Caption1>
+					<Link inline disabled={opening} onClick={() => void open()}>
+						{command.appModuleId
+							? `Open ${appName ?? "the app"} in the app designer`
+							: "Open the environment's apps"}
+					</Link>{" "}
+					in the browser,{" "}
+					{command.appModuleId
+						? "then under Pages"
+						: "then edit the app, and under Pages"}
+					, open the entity&apos;s view and choose … › Edit command bar.
+				</Caption1>
+			) : (
+				<Caption1>
+					Edit it in the app&apos;s app designer in Power Apps: under Pages, open the
+					entity&apos;s view and choose … › Edit command bar.
+				</Caption1>
+			)}
+			{unreadable && (
+				<Caption1>
+					The environment couldn&apos;t be read, so the app designer can&apos;t be opened
+					from here. Open the app in Power Apps instead.
+				</Caption1>
+			)}
+		</>
+	);
+}
+
 /** Read-only properties of a modern command (`appaction`, #32). */
 export function ModernCommandProperties({
 	command,
@@ -126,8 +211,13 @@ export function ModernCommandProperties({
 	const writable = !!solution && !solution.isManaged;
 	const editability = modernEditability(command, inSolution, solutionName);
 	const canEdit = writable && editability.editable;
+	// Not a Power Fx command: its command component library would be left out (#211 review).
 	const canAddToSolution =
-		writable && command.layer === "unmanaged" && !inSolution && command.type !== "group";
+		writable &&
+		command.layer === "unmanaged" &&
+		!inSolution &&
+		command.type !== "group" &&
+		!usesFormula;
 	const canOverride =
 		writable &&
 		command.scope === "all" &&
@@ -182,9 +272,10 @@ export function ModernCommandProperties({
 			{ op: "Customise modern command", target: command.label },
 		);
 	};
+	// Not a Power Fx command: CBS doesn't change those, a maker's layer included (#211 review).
 	const canRevert =
 		writable &&
-		command.layer !== "unmanaged" &&
+		modernCustomisability(command).customisable &&
 		command.pending !== "revert" &&
 		(command.layer === "customised" || command.pending === "update");
 	const revert = () =>
@@ -431,10 +522,10 @@ export function ModernCommandProperties({
 			</div>
 
 			{usesFormula && (
-				<Caption1>
-					Power Fx formulas are stored in the app&apos;s command component library, not on
-					the command, so only the function reference is shown here.
-				</Caption1>
+				<PowerFxSection
+					command={command}
+					appName={command.appModuleId ? appNames.get(command.appModuleId) : undefined}
+				/>
 			)}
 
 			{overrides.length > 0 && (
