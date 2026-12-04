@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.0-beta.4] - 2026-12-04
+
+A security fix to 1.0.0-beta.3 (npm `beta`), for a new DOMPurify advisory (#318).
+
 ### 🔒 Security
 
 - **DOMPurify 3.5.1 in the Monaco editor.** A new advisory (rated high) affects the DOMPurify that
