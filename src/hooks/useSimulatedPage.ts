@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { useRibbonStore } from "@/store/ribbonStore";
 import { DEFAULT_SIMULATION, useUIStore, type Simulation } from "@/store/uiStore";
 import { useModernLocation } from "@/hooks/useModernCommands";
+import { useModernCommandStore } from "@/store/modernCommandStore";
 import { useEntityProperties } from "@/hooks/useEntityProperties";
 import { useEntityDashboard } from "@/hooks/useEntityDashboard";
 import {
@@ -52,6 +53,7 @@ export function useSimulatedPage(location: RibbonLocation): SimulatedPage {
 	const displayRules = useRibbonStore((s) => s.displayRules);
 	const enableRules = useRibbonStore((s) => s.enableRules);
 	const modern = useModernLocation(location);
+	const appFilter = useModernCommandStore((s) => s.appFilter);
 	// An entity's properties; the application ribbon has none (its name is {!EntityLogicalName}).
 	const properties = useEntityProperties(
 		location === "Application" ? undefined : ribbon?.entityLogicalName || undefined,
@@ -78,8 +80,9 @@ export function useSimulatedPage(location: RibbonLocation): SimulatedPage {
 			tabs: ribbon?.tabs ?? [],
 			modern: modern.nodes.map((n) => n.command),
 			overrides: modern.overrides,
+			allApps: appFilter === "all",
 		}),
-		[ribbon, modern],
+		[ribbon, modern, appFilter],
 	);
 	const entries = useMemo(() => {
 		if (!context || !ribbon) return [];

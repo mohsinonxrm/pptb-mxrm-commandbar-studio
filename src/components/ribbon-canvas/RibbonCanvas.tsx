@@ -9,7 +9,7 @@ import { ClassicRibbon } from "./ClassicRibbon";
 import { GroupCards } from "./GroupCards";
 import { UsersBar } from "./UsersBar";
 import { SimulateCanvas } from "./SimulateCanvas";
-import { ModernCommandBar } from "./ModernCommandBar";
+import { CommandDesigner } from "./designer/CommandDesigner";
 import { RibbonListView } from "./RibbonListView";
 import { FlyoutMenuPanel } from "./FlyoutMenuPanel";
 import { LocationRow } from "./CanvasHeader";
@@ -219,7 +219,7 @@ export function RibbonCanvas({
 						) : ribbonViewStyle === "classic" ? (
 							<ClassicRibbon tab={currentTab} location={location} />
 						) : ribbonViewStyle === "modern" ? (
-							<ModernCommandBar tab={currentTab} location={location} />
+							<CommandDesigner location={location} />
 						) : (
 							<RibbonListView tab={currentTab} location={location} />
 						)}

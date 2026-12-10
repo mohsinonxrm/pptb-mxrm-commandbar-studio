@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { FluentProvider, webLightTheme } from "@fluentui/react-components";
-import { ModernCommandBar } from "@/components/ribbon-canvas/ModernCommandBar";
+import { CommandDesigner } from "@/components/ribbon-canvas/designer/CommandDesigner";
 import { PropertiesPane } from "@/components/properties-pane/PropertiesPane";
 import { ModernCommandsTable } from "@/components/ribbon-canvas/modern/ModernCommandsTable";
 import { useModernCommandStore } from "@/store/modernCommandStore";
@@ -181,55 +181,52 @@ describe("modern commands on the canvas", () => {
 	});
 
 	const tab = () => useRibbonStore.getState().ribbons.HomepageGrid.tabs[0];
+	// The designer's bar: each command's text, and why it isn't on the bar, if it isn't.
 	const labels = () =>
-		[...container.querySelectorAll("button")]
-			.map((b) => b.getAttribute("aria-label") ?? "")
-			.filter((l) => l && !l.startsWith("Add"));
+		[...container.querySelectorAll<HTMLElement>("[data-simulated]")].map((b) =>
+			[b.textContent, b.getAttribute("aria-description")].filter(Boolean).join(" — "),
+		);
 
-	it("interleaves read-only modern chips by sequence and flags the classic button a migrated command hides", () => {
-		render(<ModernCommandBar tab={tab()} location="HomepageGrid" />);
-		expect(labels()).toEqual([
-			"New — modern (migrated)",
-			"Send survey — modern command, Sales Hub",
-			"Refresh — hidden by modern command Refresh in Sales Hub",
-			"Tail command — modern command, All apps",
-		]);
-		const chip = [...container.querySelectorAll("button")].find((b) =>
-			b.textContent?.includes("Send survey"),
-		)!;
-		expect(chip.getAttribute("draggable")).toBe("false");
-		expect(chip.textContent).toContain("Modern");
-		expect(chip.textContent).toContain("Sales Hub");
-		expect(
-			container.querySelector('[aria-label="Hidden by modern command Refresh in Sales Hub"]'),
-		).not.toBeNull();
-		// The migrated New is a note on the classic New, not a second "New" chip.
-		expect(
-			container.querySelector(
-				'[aria-label="Rendered as modern command New in all apps (migrated)"]',
-			)?.textContent,
-		).toBe("Modern (migrated)");
+	it("draws modern commands in the bar's order; one app's hide doesn't strike a classic button with All apps (#303)", () => {
+		render(<CommandDesigner location="HomepageGrid" />);
+		// Modern sequences that name no group close the bar, as Unified Interface draws them.
+		expect(labels()).toEqual(["New", "Refresh", "Send survey", "Tail command"]);
+		const bar = (text: string) =>
+			[...container.querySelectorAll<HTMLElement>("[data-simulated]")].find(
+				(b) => b.textContent === text,
+			)!;
+		// A modern command isn't dragged on the bar; it's changed in Properties.
+		expect(bar("Send survey").getAttribute("draggable")).toBeNull();
+		// The migrated New is the classic New, not a second "New".
+		expect(labels().filter((l) => l === "New")).toHaveLength(1);
 		expect(container.textContent).not.toContain("disabled copy");
+		// The commands list has them too, in the same order, the modern ones badged.
+		const rows = [...container.querySelectorAll('[aria-label="Commands"] [role="treeitem"]')];
+		expect(rows.map((r) => r.querySelector("span")?.textContent ?? "")).toHaveLength(4);
+		expect(rows[2].textContent).toContain("Modern");
+		expect(rows[1].textContent).not.toContain("Hidden");
+
+		// Sales Hub picked: its hide takes Refresh off that app's bar, struck and saying why.
+		act(() => useModernCommandStore.getState().setAppFilter(SALES));
+		expect(labels()).toContain(
+			"Refresh — A migrated modern command hides it, so it isn't on the bar.",
+		);
 	});
 
 	it("hides other apps' commands when an app is picked, and shows the selection read-only", () => {
 		useModernCommandStore.getState().setAppFilter("33333333-3333-3333-3333-333333333333");
-		render(<ModernCommandBar tab={tab()} location="HomepageGrid" />);
-		expect(labels()).toEqual([
-			"New — modern (migrated)",
-			"Refresh",
-			"Tail command — modern command, All apps",
-		]);
+		render(<CommandDesigner location="HomepageGrid" />);
+		expect(labels()).toEqual(["New", "Refresh", "Tail command"]);
 
 		useModernCommandStore.getState().setAppFilter("all");
 		render(
 			<>
-				<ModernCommandBar tab={tab()} location="HomepageGrid" />
+				<CommandDesigner location="HomepageGrid" />
 				<PropertiesPane />
 			</>,
 		);
-		const chip = [...container.querySelectorAll("button")].find((b) =>
-			b.textContent?.includes("Send survey"),
+		const chip = [...container.querySelectorAll<HTMLElement>("[data-simulated]")].find(
+			(b) => b.textContent === "Send survey",
 		)!;
 		act(() => chip.click());
 		const pane = container.querySelector('[aria-label="Modern command properties"]');
@@ -239,7 +236,7 @@ describe("modern commands on the canvas", () => {
 		expect(useRibbonStore.getState().mutationsSincePublish).toBe(0);
 	});
 
-	it("draws no chips on the Charts tab and badges a chart control matched from another tab's command", () => {
+	it("leaves the chart designer's tab off the bar (#303)", () => {
 		const grid = ribbon("HomepageGrid");
 		grid.tabs.unshift({
 			id: "Mscrm.HomepageGrid.AllEntities.VisualizationTab",
@@ -289,23 +286,9 @@ describe("modern commands on the canvas", () => {
 				]),
 			],
 		});
-		const [charts, main] = useRibbonStore.getState().ribbons.HomepageGrid.tabs;
-
-		render(<ModernCommandBar tab={charts} location="HomepageGrid" />);
-		expect(labels()).toEqual(["Edit Chart — modern (migrated)"]);
-		expect(
-			container.querySelector(
-				'[aria-label="Rendered as modern command Edit Chart in all apps (migrated)"]',
-			),
-		).not.toBeNull();
-
-		render(<ModernCommandBar tab={main} location="HomepageGrid" />);
-		expect(labels()).toEqual([
-			"New — modern (migrated)",
-			"Send survey — modern command, Sales Hub",
-			"Refresh — hidden by modern command Refresh in Sales Hub",
-			"Tail command — modern command, All apps",
-		]);
+		render(<CommandDesigner location="HomepageGrid" />);
+		expect(labels()).toEqual(["New", "Refresh", "Send survey", "Tail command"]);
+		expect(container.textContent).not.toContain("Edit Chart");
 	});
 
 	it("logs unmatched migrated commands only once the classic ribbon is loaded, and nothing when all match", () => {
@@ -315,7 +298,6 @@ describe("modern commands on the canvas", () => {
 				.entries.filter((e) => e.message.includes("without a classic control"))
 				.map((e) => e.message);
 		useRuntimeLogStore.getState().clear();
-		const loadedTab = tab();
 		const loadedRibbons = useRibbonStore.getState().ribbons;
 		const s = useModernCommandStore.getState();
 		const designerAndMatched = s.commands;
@@ -349,7 +331,7 @@ describe("modern commands on the canvas", () => {
 			enableRules: [],
 			locLabels: [],
 		});
-		render(<ModernCommandBar tab={loadedTab} location="HomepageGrid" />);
+		render(<CommandDesigner location="HomepageGrid" />);
 		expect(diagnostics()).toEqual([]);
 
 		// Ribbon loaded: only the command without a classic control is reported, once.
@@ -362,7 +344,7 @@ describe("modern commands on the canvas", () => {
 				locLabels: [],
 			}),
 		);
-		render(<ModernCommandBar tab={tab()} location="HomepageGrid" />);
+		render(<CommandDesigner location="HomepageGrid" />);
 		expect(diagnostics()).toEqual([
 			"Migrated modern commands without a classic control in contact HomepageGrid: msdyn_Mscrm.HomepageGrid.{!EntityLogicalName}.NotInRibbon!1",
 		]);
@@ -370,15 +352,15 @@ describe("modern commands on the canvas", () => {
 		// Every migrated command matched: nothing more is logged.
 		useRuntimeLogStore.getState().clear();
 		act(() => s.finishLoad(s.beginLoad("contact"), { apps: [], commands: designerAndMatched }));
-		render(<ModernCommandBar tab={tab()} location="HomepageGrid" />);
+		render(<CommandDesigner location="HomepageGrid" />);
 		expect(diagnostics()).toEqual([]);
 	});
 
-	it("a drop on a modern chip changes nothing (it never reaches the command bar lane)", () => {
-		render(<ModernCommandBar tab={tab()} location="HomepageGrid" />);
+	it("a classic button dragged from the old canvases changes nothing on the designer's bar", () => {
+		render(<CommandDesigner location="HomepageGrid" />);
 		const before = JSON.stringify(useRibbonStore.getState().ribbons);
-		const chip = [...container.querySelectorAll("button")].find((b) =>
-			b.textContent?.includes("Send survey"),
+		const target = [...container.querySelectorAll<HTMLElement>("[data-simulated]")].find(
+			(b) => b.textContent === "Send survey",
 		)!;
 		const dataTransfer = {
 			types: ["application/x-rw-btn"],
@@ -395,11 +377,11 @@ describe("modern commands on the canvas", () => {
 			const ev = new Event(type, { bubbles: true, cancelable: true });
 			Object.defineProperty(ev, "dataTransfer", { value: dataTransfer });
 			act(() => {
-				chip.dispatchEvent(ev);
+				target.dispatchEvent(ev);
 			});
-			expect(ev.defaultPrevented).toBe(true);
+			// Not a drop place: nothing started a drag on this bar.
+			expect(ev.defaultPrevented).toBe(false);
 		}
-		expect(dataTransfer.dropEffect).toBe("none");
 		expect(JSON.stringify(useRibbonStore.getState().ribbons)).toBe(before);
 		expect(useRibbonStore.getState().mutationsSincePublish).toBe(0);
 	});
@@ -418,10 +400,10 @@ describe("modern commands on the canvas", () => {
 		const s = useModernCommandStore.getState();
 		const loaded = s.commands;
 		s.finishLoad(s.beginLoad("account"), { apps: [], commands: loaded });
-		render(<ModernCommandBar tab={tab()} location="HomepageGrid" />);
-		// The global Refresh command would loosely match contact's control; no
-		// badge and no chips until account's own ribbon is loaded.
-		expect(labels()).toEqual(["New", "Refresh"]);
+		render(<CommandDesigner location="HomepageGrid" />);
+		// The global Refresh command would loosely match contact's control: it doesn't, so the
+		// classic Refresh isn't marked hidden by it until account's own ribbon is loaded.
+		expect(labels().slice(0, 2)).toEqual(["New", "Refresh"]);
 	});
 
 	it("the list view's modern commands are a collapsible section that doesn't scroll sideways (#183)", () => {

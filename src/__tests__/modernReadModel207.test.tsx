@@ -7,7 +7,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { FluentProvider, webLightTheme } from "@fluentui/react-components";
-import { ModernCommandBar } from "@/components/ribbon-canvas/ModernCommandBar";
+import { CommandDesigner } from "@/components/ribbon-canvas/designer/CommandDesigner";
 import { PropertiesPane } from "@/components/properties-pane/PropertiesPane";
 import { useModernCommandStore } from "@/store/modernCommandStore";
 import { useRibbonStore } from "@/store/ribbonStore";
@@ -327,10 +327,9 @@ describe("#207 on the canvas", () => {
 	});
 
 	it("draws the entity's command only, and says what it overrides and that it's in the solution", () => {
-		const tab = useRibbonStore.getState().ribbons.HomepageGrid.tabs[0];
 		render(
 			<>
-				<ModernCommandBar tab={tab} location="HomepageGrid" />
+				<CommandDesigner location="HomepageGrid" />
 				<PropertiesPane />
 			</>,
 		);

@@ -11,6 +11,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### ✨ Added
 
+- **The command designer view (#303).** Edit's **Modern command bar** view is now the
+  **Command designer**, laid out like the Power Apps command designer.
+  - **The bar:** every command of the location, classic and modern, in Unified Interface's order,
+    drawn as Simulate draws it and wrapped onto rows, so none is under ⋮. Commands that aren't on
+    the bar (hidden, switched off, hidden by a modern command) stay, struck through, saying why.
+    A button is moved by dragging it or with Alt+←/→, and added with the + between two commands,
+    with the Sequence Unified Interface's merge needs, as in Simulate. A button dragged from
+    Solution elements goes in as your copy where it's dropped.
+  - **Commands:** a searchable list of the same commands, in the same order. Menus open to their
+    items, and a classic button has its usual menu (right-click, Shift+F10 or ⋯).
+  - **The toolbar:** **New** (a button after the selected command, or a JavaScript modern
+    command), **Duplicate**, **Hide** / **Show**, **Delete** (asks first; Microsoft's buttons hide
+    through the display-rule warning instead) and **Switch command bar**.
+  - The Classic ribbon view is still where tabs and groups are laid out.
+
 - **Power Fx commands are shown read-only, with a link to edit them (#211).** A Power Fx command's
   formulas live in its app's command component library, compiled by Power Apps Studio, so CBS
   never writes them.
@@ -86,6 +101,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     it (the Active layer).
   - **Your solution:** Properties marks a command your working solution holds. CBS looks up the
     org's component types for this, since they differ between orgs.
+
+### 🐛 Fixed
+
+- **With All apps, one app's modern hide no longer hides a classic button everywhere (#303).**
+  Simulate, Why it shows and the command designer took a classic button off the bar when a
+  migrated modern command hid it in one app only. Now only a hide in every app does, unless that
+  app is picked in the App filter.
+
+---
 
 ## [1.0.0-beta.4] - 2026-12-04
 

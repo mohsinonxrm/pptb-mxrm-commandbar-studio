@@ -96,7 +96,11 @@ export function UsersBar({ tab, location }: { tab: RibbonTab; location: RibbonLo
 	const locationTabs = useRibbonStore((s) => s.ribbons[location]?.tabs);
 	const arrowKeys = useArrowNavigationGroup({ axis: "horizontal", memorizeCurrent: true });
 
-	const items = usersBar(tab, modern.nodes, modern.overrides, { tabs: locationTabs });
+	const appFilter = useModernCommandStore((st) => st.appFilter);
+	const items = usersBar(tab, modern.nodes, modern.overrides, {
+		tabs: locationTabs,
+		allApps: appFilter === "all",
+	});
 	const tabText = idCaption(
 		tab.id,
 		captionOf(tab.label, locLabels, lang, tab.source?.titleToken),

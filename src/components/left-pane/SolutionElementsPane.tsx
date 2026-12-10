@@ -47,7 +47,7 @@ import { newButtonBlockedReason } from "@/utils/globalTab";
  * and the templates, as one tree with a branch each and a count, searched
  * together. A row shows the distinguishing part of its id (the full id is its
  * description) and how much it's used. A button is reused in another group
- * with Add to group… (its menu) or by dragging it onto the Modern command bar.
+ * with Add to group… (its menu) or by dragging it onto the command designer's bar.
  */
 
 const DRAG_SE_MIME = "application/x-rw-se";

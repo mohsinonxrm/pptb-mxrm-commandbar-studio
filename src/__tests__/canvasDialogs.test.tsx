@@ -4,7 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { FluentProvider, webLightTheme } from "@fluentui/react-components";
 import { ClassicRibbon } from "@/components/ribbon-canvas/ClassicRibbon";
 import { RibbonListView } from "@/components/ribbon-canvas/RibbonListView";
-import { ModernCommandBar } from "@/components/ribbon-canvas/ModernCommandBar";
+import { CommandDesigner } from "@/components/ribbon-canvas/designer/CommandDesigner";
 import { RibbonCanvas } from "@/components/ribbon-canvas/RibbonCanvas";
 import { CommandProvenanceBar } from "@/components/shared/CommandProvenanceBar";
 import { useRibbonStore } from "@/store/ribbonStore";
@@ -288,14 +288,13 @@ describe("canvas labels and dialogs (#75, #18)", () => {
 			expect(moveToGroups()).toEqual(["Management"]);
 		});
 
-		it("the modern bar's Move to items are resolved and leave out the button's own group", () => {
-			render(
-				<ModernCommandBar
-					tab={useRibbonStore.getState().ribbons.HomepageGrid.tabs[0]}
-					location="HomepageGrid"
-				/>,
-			);
-			const tile = container.querySelector<HTMLElement>('[aria-label^="Edit"]');
+		it("the command designer's Move to items are resolved and leave out the button's own group", () => {
+			render(<CommandDesigner location="HomepageGrid" />);
+			const tile = [
+				...container.querySelectorAll<HTMLElement>(
+					'[aria-label="Commands"] [role="treeitem"]',
+				),
+			].find((r) => r.textContent?.startsWith("Edit"));
 			expect(tile).not.toBeNull();
 			act(() => {
 				tile!.dispatchEvent(
@@ -319,12 +318,7 @@ describe("canvas labels and dialogs (#75, #18)", () => {
 		});
 
 		it("the modern bar's accessible names are resolved", () => {
-			render(
-				<ModernCommandBar
-					tab={useRibbonStore.getState().ribbons.HomepageGrid.tabs[0]}
-					location="HomepageGrid"
-				/>,
-			);
+			render(<CommandDesigner location="HomepageGrid" />);
 			for (const v of namesAndTitles(container))
 				expect(v).not.toMatch(/\$(Resources|LocLabels):/);
 		});
@@ -579,18 +573,19 @@ describe("canvas labels and dialogs (#75, #18)", () => {
 				);
 			});
 
-		it("lists the same items in the same order on the Classic and Modern canvases", () => {
+		it("lists the same items in the same order on the Classic canvas and the command designer's list", () => {
 			render(<Classic />);
 			openOn(container.querySelector('[data-ribbon-btn-id="mxrm.Own.Button"]')!);
 			const classic = menuItems();
 			act(() => root.render(<FluentProvider theme={webLightTheme}>{null}</FluentProvider>));
-			render(
-				<ModernCommandBar
-					tab={useRibbonStore.getState().ribbons.HomepageGrid.tabs[0]}
-					location="HomepageGrid"
-				/>,
+			render(<CommandDesigner location="HomepageGrid" />);
+			openOn(
+				[
+					...container.querySelectorAll<HTMLElement>(
+						'[aria-label="Commands"] [role="treeitem"]',
+					),
+				].find((r) => r.textContent?.startsWith("My Button"))!,
 			);
-			openOn(container.querySelector('[aria-label^="My Button"]')!);
 			expect(menuItems()).toEqual(classic);
 			expect(classic.at(-1)).toBe("Delete…");
 			expect(classic).toContain("Move to");

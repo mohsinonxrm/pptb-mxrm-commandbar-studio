@@ -1,4 +1,3 @@
-import { useState } from "react";
 import {
 	Menu,
 	MenuDivider,
@@ -22,8 +21,7 @@ import {
 	TranslateRegular,
 } from "@fluentui/react-icons";
 import { CustomiseMenuItems } from "@/components/ribbon-canvas/CustomiseMenuItems";
-import { ConfirmDialog } from "@/components/modals/ConfirmDialog";
-import { HideOobWarningModal } from "@/components/modals/HideOobWarningModal";
+import { useButtonActions } from "@/hooks/useButtonActions";
 import { useDisplayText } from "@/hooks/useDisplayText";
 import { isOverrideLocked, useRibbonStore } from "@/store/ribbonStore";
 import { useSelectionStore } from "@/store/selectionStore";
@@ -68,20 +66,16 @@ export function ButtonContextMenu({ location, tab, target, onClose }: ButtonCont
 	const locLabels = useRibbonStore((s) => s.locLabels);
 	const lang = useRibbonStore((s) => s.baseLanguageCode);
 	const baseline = useRibbonStore((s) => s.baseline);
-	const setButtonProp = useRibbonStore((s) => s.setButtonProp);
 	const customizeOobButton = useRibbonStore((s) => s.customizeOobButton);
 	// Its override is being removed, or was (#324): no new one until the entity is reloaded.
 	const overrideLocked = useRibbonStore((s) => !!target && isOverrideLocked(s, target.button.id));
 	const duplicateButton = useRibbonStore((s) => s.duplicateButton);
 	const moveButton = useRibbonStore((s) => s.moveButton);
-	const deleteButton = useRibbonStore((s) => s.deleteButton);
-	const hideOobButton = useRibbonStore((s) => s.hideOobButton);
 	const selectButtonInContext = useSelectionStore((s) => s.selectButtonInContext);
 	const openIconPicker = useUIStore((s) => s.openIconPicker);
 	const openLocalizationEditor = useUIStore((s) => s.openLocalizationEditor);
 	// The dialogs outlive the menu, so they keep their own copy of the target.
-	const [hiding, setHiding] = useState<ButtonMenuTarget | null>(null);
-	const [deleting, setDeleting] = useState<ButtonMenuTarget | null>(null);
+	const actions = useButtonActions(location);
 
 	const textOf = (b: RibbonButton) =>
 		captionOf(b.label, locLabels, undefined, b.source?.labelToken);
@@ -155,9 +149,7 @@ export function ButtonContextMenu({ location, tab, target, onClose }: ButtonCont
 									icon={<EyeRegular />}
 									disabled={locked}
 									onClick={run(() =>
-										setButtonProp(location, tab.id, groupId, button.id, {
-											hidden: false,
-										}),
+										actions.show({ tabId: tab.id, groupId, button }),
 									)}
 								>
 									Show button
@@ -167,11 +159,7 @@ export function ButtonContextMenu({ location, tab, target, onClose }: ButtonCont
 									icon={<EyeOffRegular />}
 									disabled={locked}
 									onClick={run(() =>
-										button.oob
-											? setHiding(target)
-											: setButtonProp(location, tab.id, groupId, button.id, {
-													hidden: true,
-												}),
+										actions.hide({ tabId: tab.id, groupId, button }),
 									)}
 								>
 									{button.oob ? "Hide button…" : "Hide button"}
@@ -268,7 +256,13 @@ export function ButtonContextMenu({ location, tab, target, onClose }: ButtonCont
 										icon={<DeleteRegular className={styles.danger} />}
 										className={styles.danger}
 										disabled={locked}
-										onClick={run(() => setDeleting(target))}
+										onClick={run(() =>
+											actions.requestDelete({
+												tabId: tab.id,
+												groupId,
+												button,
+											}),
+										)}
 									>
 										Delete…
 									</MenuItem>
@@ -283,41 +277,7 @@ export function ButtonContextMenu({ location, tab, target, onClose }: ButtonCont
 	return (
 		<>
 			{menu}
-			{deleting && (
-				<ConfirmDialog
-					open
-					title="Delete button"
-					confirmLabel="Delete button"
-					destructive
-					onConfirm={() => {
-						deleteButton(location, tab.id, deleting.groupId, deleting.button.id);
-						setDeleting(null);
-					}}
-					onCancel={() => setDeleting(null)}
-				>
-					Delete &ldquo;{textOf(deleting.button)}&rdquo;? You can undo this until you
-					publish.
-				</ConfirmDialog>
-			)}
-			{hiding && (
-				<HideOobWarningModal
-					open
-					buttonLabel={textOf(hiding.button)}
-					buttonId={hiding.button.id}
-					commandId={hiding.button.commandId}
-					onConfirmHide={() => {
-						hideOobButton(location, tab.id, hiding.groupId, hiding.button.id);
-						setHiding(null);
-					}}
-					onConfirmDisplayRule={() => {
-						// Reversible hide: display rules on the button's command (not the hidden
-						// flag, which publishes a HideCustomAction).
-						useRibbonStore.getState().hideWithDisplayRules(hiding.button.commandId);
-						setHiding(null);
-					}}
-					onCancel={() => setHiding(null)}
-				/>
-			)}
+			{actions.dialogs}
 		</>
 	);
 }
