@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.0-beta.5] - 2026-12-09
+
+UX fixes to 1.0.0-beta.4 (npm `beta`), from a review of 1.1's command designer that applies to 1.0 too (#318).
+
 ### 🐛 Fixed
 
 - **Icons on Simulate's bar in the dark theme.** Dynamics 365's bar is white, and built-in glyphs
