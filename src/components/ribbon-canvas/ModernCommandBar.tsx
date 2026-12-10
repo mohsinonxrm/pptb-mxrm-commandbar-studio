@@ -26,6 +26,7 @@ import {
 	UNRENDERED_IN_UCI_NOTE,
 } from "@/utils/controlKinds";
 import { newButtonBlockedReason } from "@/utils/globalTab";
+import { isMenuNotYours } from "@/utils/ribbonMenu";
 
 const DRAG_MIME = "application/x-rw-btn";
 // Drag-source MIME emitted by SolutionElementsPane when the user drags an
@@ -327,7 +328,11 @@ export function ModernCommandBar({ tab, location }: ModernCommandBarProps) {
 										selectButtonInContext(location, tab.id, groupId, button.id);
 										setBtnMenu({ button, groupId, anchor: e.currentTarget });
 									}}
-									draggable={!button.managed && !isGlobalOobReadOnly(button)}
+									draggable={
+										!button.managed &&
+										!isGlobalOobReadOnly(button) &&
+										!isMenuNotYours(button)
+									}
 									onDragStart={(e) => onDragStart(e, groupId, button.id)}
 									onDragEnd={onDragEnd}
 									onDragOver={(e) => onDragOverBtn(e, button.id)}

@@ -1467,6 +1467,17 @@ export const useRibbonStore = create<RibbonStore>()(
 			// sets it on load).
 			const loadedOrigin = loadedButton(state, src.location, original.id)?.origin;
 			const notYours = loadedOrigin !== undefined && loadedOrigin !== "unmanaged";
+			// A menu that isn't yours: neither in place (publish refuses it, naming a button the user
+			// may not have meant to drag, #336) nor as your copy (its items would be copied).
+			if (notYours && (original.menu || isMenuKind(original.kind))) {
+				useRuntimeLogStore
+					.getState()
+					.logWarn(
+						"ribbon",
+						`Can't move ${original.id}: it isn't yours and has a menu, which publish can't move. Hide it and add your own instead.`,
+					);
+				return null;
+			}
 			if (
 				notYours &&
 				!original.menu &&

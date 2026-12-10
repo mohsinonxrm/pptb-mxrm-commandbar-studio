@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### 🐛 Fixed
+
+- **Publish refused a "move" of a Microsoft flyout nobody meant to move (#336).** In Group
+  cards and the Classic ribbon, a flyout or split button that isn't yours could be dragged, and a
+  small slip while clicking it was enough. Its copy can't be made (its menu's items would be
+  copied into your customizations), so it was moved in place, and Publish then refused it:
+  "Moving or re-ordering … only your own unmanaged buttons can be moved". It can't be dragged now,
+  **Move to** is off for it, saying why, and the store refuses the move.
+
 ## [1.0.0-beta.5] - 2026-12-09
 
 UX fixes to 1.0.0-beta.4 (npm `beta`), from a review of 1.1's command designer that applies to 1.0 too (#318).

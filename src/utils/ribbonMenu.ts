@@ -22,6 +22,19 @@ import type {
 export const isMenuKind = (kind?: string) => kind === "flyout" || kind === "splitButton";
 
 /**
+ * A flyout or split button that isn't yours (#336): publish can't move or re-order it, and it
+ * can't be moved as your copy either (the copy would copy its items into your customizations).
+ */
+export const isMenuNotYours = (button: { origin?: string; kind?: string; menu?: unknown }) =>
+	button.origin !== undefined &&
+	button.origin !== "unmanaged" &&
+	(!!button.menu || isMenuKind(button.kind));
+
+/** Why a control can't be moved, if it can't (#336). */
+export const MENU_NOT_YOURS_NOTE =
+	"Its menu isn't yours, so it can't be moved. Hide it and add your own instead.";
+
+/**
  * The kinds a menu item can be (#154): RibbonWSS.xsd's MenuSectionControlsType
  * allows Button, FlyoutAnchor, ToggleButton, ColorPicker and InsertTable, and
  * CBS edits the first two. A check box, text box, combo box or split button in
