@@ -7,14 +7,23 @@ import type { SimulatedEntry } from "@/services/uciPreview/bar";
  * Alt+←/→). Gap `i` is before the `i`th command listed, `commands.length` after the last.
  */
 export interface BarEditing {
-	insertAt(gap: number): void;
+	/** Opens New button for the gap; false (and said, unless `quiet`) when nothing can go there. */
+	insertAt(gap: number, options?: { quiet?: boolean }): boolean;
 	moveTo(entryId: string, gap: number): void;
 	moveBy(entryId: string, direction: "earlier" | "later"): void;
 	/** Whether a command can be moved: a classic one, not a read-only global one. */
 	canMove(entry: SimulatedEntry): boolean;
 	/** Whether there's a place to move it to, earlier or later. */
 	canMoveBy(entryId: string, direction: "earlier" | "later"): boolean;
+	/**
+	 * A button dragged from Solution elements (`COPY_DRAG_TYPE`) and dropped at a gap: your copy
+	 * of it goes there (the command designer, #303). Absent where the bar doesn't take them.
+	 */
+	dropCopy?(gap: number, data: DataTransfer): void;
 }
+
+/** What Solution elements drags: a button to copy (SolutionElementsPane). */
+export const COPY_DRAG_TYPE = "application/x-rw-se";
 
 /** Simulate's editing; none on a bar drawn elsewhere. */
 export const BarEditingContext = createContext<BarEditing | null>(null);

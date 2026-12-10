@@ -13,12 +13,8 @@ import {
 import { useModernCommandStore } from "@/store/modernCommandStore";
 import { useSelectionStore } from "@/store/selectionStore";
 import { useSessionStore } from "@/store/sessionStore";
-import {
-	useEffectiveModernCommands,
-	useInModernSolution,
-	useModernAppNames,
-	useModernCommandsAt,
-} from "@/hooks/useModernCommands";
+import { useModernAppNames, useModernCommandsAt } from "@/hooks/useModernCommands";
+import { useModernCommandActions } from "@/hooks/useModernCommandActions";
 import { useRibbonStore } from "@/store/ribbonStore";
 import { groupIdOf, isPendingId } from "@/services/modernChanges";
 import { describeFormula, describeModernCommand, layerLabel } from "@/services/modernCommands";
@@ -27,8 +23,6 @@ import {
 	draftOfCommand,
 	emptyModernDraft,
 	modernCustomisability,
-	modernEditability,
-	type ModernCommandDraft,
 	nextModernSequence,
 	overrideBlocker,
 	writableLocationsFor,
@@ -186,7 +180,20 @@ export function ModernCommandProperties({
 	const styles = useStyles();
 	const appNames = useModernAppNames();
 	const selectCommand = useModernCommandStore((s) => s.selectCommand);
-	const commands = useEffectiveModernCommands();
+	const actions = useModernCommandActions(command);
+	const {
+		commands,
+		solutionName,
+		inSolution,
+		loaded,
+		writable,
+		editability,
+		canEdit,
+		canCustomise,
+		migrated,
+		withDescendants,
+		customise,
+	} = actions;
 	const parent = command.parentId ? commands.find((c) => c.id === command.parentId) : undefined;
 	const usesFormula = command.visibility === "formula" || command.action === "formula";
 	const appFilter = useModernCommandStore((s) => s.appFilter);
@@ -202,15 +209,7 @@ export function ModernCommandProperties({
 			overriddenBy.get(c.id)?.id === command.id &&
 			!(c.parentId && overriddenBy.has(c.parentId)),
 	);
-	const solution = useSessionStore((s) => s.activeSolution);
-	const solutionName = solution?.friendlyName;
-	// In the solution, or will be once Publish writes the pending changes.
-	const inSolution = useInModernSolution(command.id);
 	const created = command.pending === "create";
-	// What CBS can do with it (#208).
-	const writable = !!solution && !solution.isManaged;
-	const editability = modernEditability(command, inSolution, solutionName);
-	const canEdit = writable && editability.editable;
 	// Not a Power Fx command: its command component library would be left out (#211 review).
 	const canAddToSolution =
 		writable &&
@@ -225,11 +224,6 @@ export function ModernCommandProperties({
 		!command.parentId &&
 		overrideBlocker(command) === null &&
 		writableLocationsFor(location).includes(command.location);
-	// A menu's group and items join the solution with it.
-	const withDescendants = (id: string): string[] => [
-		id,
-		...commands.filter((c) => c.parentId === id).flatMap((c) => withDescendants(c.id)),
-	];
 	const menuGroup =
 		command.type === "dropdown" || command.type === "split"
 			? commands.find((c) => c.parentId === command.id && c.type === "group")
@@ -241,36 +235,6 @@ export function ModernCommandProperties({
 	const edit = () => {
 		const { draft, parametersReadable } = draftOfCommand(command);
 		openDialog({ kind: "edit", id: command.id, draft, parametersReadable });
-	};
-	// Microsoft's or another solution's command: customised in an Active layer over it (#209).
-	const loaded = useModernCommandStore((s) => s.commands.find((c) => c.id === command.id));
-	const canCustomise =
-		writable && modernCustomisability(command).customisable && command.pending !== "revert";
-	const migrated = command.origin !== "default";
-	const customise = (patch?: Partial<ModernCommandDraft>) => {
-		const original = loaded ? draftOfCommand(loaded).draft : undefined;
-		const { draft, parametersReadable } = draftOfCommand(command);
-		if (!patch) {
-			openDialog({
-				kind: "edit",
-				id: command.id,
-				draft,
-				parametersReadable,
-				customise: { original: original ?? draft, migrated },
-			});
-			return;
-		}
-		stage(
-			{
-				kind: "update",
-				id: command.id,
-				draft: { ...draft, ...patch },
-				label: loaded?.label ?? command.label,
-				version: loaded?.version,
-				original: original ?? draft,
-			},
-			{ op: "Customise modern command", target: command.label },
-		);
 	};
 	// Not a Power Fx command: CBS doesn't change those, a maker's layer included (#211 review).
 	const canRevert =
@@ -474,20 +438,7 @@ export function ModernCommandProperties({
 				onCancel={() => setConfirmDelete(false)}
 				onConfirm={() => {
 					setConfirmDelete(false);
-					stage(
-						{
-							kind: "delete",
-							id: command.id,
-							label: command.label,
-							version: command.version,
-							// Its group and items: pending changes to them go with it.
-							inside: withDescendants(command.id)
-								.slice(1)
-								.filter((id) => !isPendingId(id)),
-						},
-						{ op: "Delete modern command", target: command.label },
-					);
-					useModernCommandStore.getState().selectCommand(null);
+					actions.remove();
 				}}
 			>
 				{created

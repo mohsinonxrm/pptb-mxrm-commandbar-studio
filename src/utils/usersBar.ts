@@ -21,6 +21,8 @@ export function usersBar(
 	location: {
 		/** Every tab of the location: a modern command can name a group on another tab. */
 		tabs?: readonly RibbonTab[];
+		/** Every app's commands are shown (`BarInput.allApps`, #303). */
+		allApps?: boolean;
 	} = {},
 ): UsersBarItem[] {
 	// The tab as given (it may be newer than the store's), among the location's others.
@@ -31,6 +33,7 @@ export function usersBar(
 		tabs,
 		modern: modern.map((n) => n.command),
 		overrides,
+		allApps: location.allApps,
 	}).filter(
 		(e): e is UsersBarItem =>
 			(e.kind === "classic" && e.tabId === tab.id) ||

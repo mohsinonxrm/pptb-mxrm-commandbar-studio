@@ -44,6 +44,8 @@ export type BarEntry =
 			groupId: string;
 			/** The migrated modern command users see in the button's place (#32). */
 			replacedBy?: ModernCommand;
+			/** Why it isn't on the bar; only with `keepOffBar` (the command designer, #303). */
+			offBar?: OffBar;
 	  }
 	| {
 			kind: "modern";
@@ -51,6 +53,8 @@ export type BarEntry =
 			command: ModernCommand;
 			/** The classic group its sequence names; absent when it names none (then it closes the bar). */
 			groupId?: string;
+			/** Why it isn't on the bar; only with `keepOffBar` (the command designer, #303). */
+			offBar?: OffBar;
 	  }
 	| { kind: "system"; id: SystemItemId; label: string };
 
@@ -65,6 +69,11 @@ export interface BarInput {
 	modern?: readonly ModernCommand[];
 	/** Classic buttons a migrated modern command hides or replaces (#32). */
 	overrides?: ReadonlyMap<string, readonly ClassicModernOverride[]>;
+	/**
+	 * Every app's commands are shown (the App filter is All apps): a hide in one app doesn't take
+	 * a button off the bar, only one in every app does (#194 review, #303).
+	 */
+	allApps?: boolean;
 }
 
 const MODERN_BASE = 1_000_000_000;
@@ -154,11 +163,17 @@ export function classicOffBar(
 	overrides: readonly ClassicModernOverride[] = [],
 	/** Its tab or group is hidden (#323). */
 	containerHidden = false,
+	/** Every app's commands are shown: only a hide in every app counts (`BarInput.allApps`). */
+	allApps = false,
 ): OffBar | undefined {
 	if (CONTEXTUAL_TAB.test(tabId)) return "contextualTab";
 	if (button.hidden) return "hidden";
 	if (containerHidden) return "hiddenContainer";
-	if (overrides.length > 0 && overrides.every((x) => x.effect === "hidden"))
+	if (
+		overrides.length > 0 &&
+		overrides.every((x) => x.effect === "hidden") &&
+		(!allApps || overrides.some((x) => x.command.appModuleId === null))
+	)
 		return "hiddenByModern";
 	const replaced = overrides.some((x) => x.effect === "replaced");
 	if (isUnrenderedInUci(button.kind) && !replaced) return "unrendered";
@@ -186,8 +201,18 @@ export function inHiddenContainer(
 	);
 }
 
+export interface BarOrderOptions {
+	/**
+	 * Keep the controls and modern commands that aren't on the bar (hidden, switched off, not
+	 * drawn), where the ribbon puts them, with `offBar` saying why (the command designer, #303).
+	 * The chart designer's tab is left out all the same: it isn't the page's bar.
+	 */
+	keepOffBar?: boolean;
+}
+
 /** Every classic control and modern command of the bar, in order, before any rule. */
-export function barOrder(input: BarInput): BarEntry[] {
+export function barOrder(input: BarInput, options: BarOrderOptions = {}): BarEntry[] {
+	const keep = !!options.keepOffBar;
 	const tabs = input.tabs
 		.filter((t) => !CONTEXTUAL_TAB.test(t.id))
 		.sort((a, b) => a.sequence - b.sequence);
@@ -199,7 +224,7 @@ export function barOrder(input: BarInput): BarEntry[] {
 
 	// Modern commands by the group their sequence names (lowest sequence first).
 	const modern = [...(input.modern ?? [])]
-		.filter((c) => !modernOffBar(c))
+		.filter((c) => keep || !modernOffBar(c))
 		.sort((a, b) => a.sequence - b.sequence);
 	const groupBySlot = new Map<string, RibbonGroup>();
 	for (const tab of tabs)
@@ -217,12 +242,16 @@ export function barOrder(input: BarInput): BarEntry[] {
 		else modernByGroup.set(group.id, [...(modernByGroup.get(group.id) ?? []), c]);
 	}
 
-	const asModern = (command: ModernCommand, groupId?: string): BarEntry => ({
-		kind: "modern",
-		id: `modern:${command.id}`,
-		command,
-		...(groupId ? { groupId } : {}),
-	});
+	const asModern = (command: ModernCommand, groupId?: string): BarEntry => {
+		const offBar = keep ? modernOffBar(command) : undefined;
+		return {
+			kind: "modern",
+			id: `modern:${command.id}`,
+			command,
+			...(groupId ? { groupId } : {}),
+			...(offBar ? { offBar } : {}),
+		};
+	};
 	const out: BarEntry[] = [];
 	for (const tab of tabs)
 		for (const group of groupsOf(tab)) {
@@ -239,7 +268,14 @@ export function barOrder(input: BarInput): BarEntry[] {
 				for (const c of before.get(i) ?? []) out.push(asModern(c, group.id));
 				const o = input.overrides?.get(button.id) ?? [];
 				const replacedBy = o.find((x) => x.effect === "replaced")?.command;
-				if (!classicOffBar(button, tab.id, o, !!(tab.hidden || group.hidden)))
+				const offBar = classicOffBar(
+					button,
+					tab.id,
+					o,
+					!!(tab.hidden || group.hidden),
+					input.allApps,
+				);
+				if (!offBar || keep)
 					out.push({
 						kind: "classic",
 						id: button.id,
@@ -247,6 +283,7 @@ export function barOrder(input: BarInput): BarEntry[] {
 						tabId: tab.id,
 						groupId: group.id,
 						...(replacedBy ? { replacedBy } : {}),
+						...(offBar ? { offBar } : {}),
 					});
 			});
 			for (const c of before.get(controls.length) ?? []) out.push(asModern(c, group.id));
@@ -570,6 +607,31 @@ export function simulateBar(
 	return [...system.lead.map(sys), ...entries, ...system.trail.map(sys)];
 }
 
+/**
+ * The bar as the command designer draws it (#303): every classic control and modern command in
+ * Unified Interface's order, before any rule, the ones that aren't on the bar kept and marked
+ * (verdict false, with `offBar`). No system items: Unified Interface adds those, they aren't
+ * edited. The global command bar is GlobalTab's controls only, with no modern commands.
+ */
+export function designerBar(input: BarInput, global: boolean): SimulatedEntry[] {
+	const bar = global
+		? { ...input, tabs: input.tabs.filter((t) => t.id === GLOBAL_TAB), modern: [] }
+		: input;
+	return barOrder(bar, { keepOffBar: true }).map((entry): SimulatedEntry => {
+		const offBar = entry.kind === "system" ? undefined : entry.offBar;
+		const verdict: EntryVerdict = offBar ? { outcome: false, rules: [], offBar } : shown;
+		if (entry.kind !== "classic") return { ...entry, verdict };
+		const b = entry.button;
+		const drawn: DrawnAs =
+			b.kind === "splitButton" || b.kind === "mruSplitButton"
+				? "split"
+				: b.kind === "flyout" || b.menu
+					? "flyout"
+					: "plain";
+		return { ...entry, verdict, drawn };
+	});
+}
+
 /** The rule maps `simulateBar` needs, from the parsed ribbon's lists. */
 export function ribbonRules(parsed: {
 	commands: readonly CommandDefinition[];
@@ -663,7 +725,8 @@ export function planPlacement(input: BarInput, goal: PlacementGoal): PlacementPl
 	for (const { tabId, groupId } of goal.groups) {
 		const tab = input.tabs.find((t) => t.id === tabId);
 		const group = tab?.groups.find((g) => g.id === groupId);
-		if (!tab || !group) continue;
+		// Not into a hidden tab or group (#323): a button there isn't on the bar (#303 review).
+		if (!tab || !group || tab.hidden || group.hidden) continue;
 		const siblings = group.buttons.filter((b) => b.id !== probeId);
 		const used = new Set(siblings.map((b) => b.sequence));
 		const slots = (input.modern ?? []).flatMap((c) => {
@@ -704,7 +767,9 @@ export function planPlacement(input: BarInput, goal: PlacementGoal): PlacementPl
 						: { ...g, buttons };
 				}),
 			}));
-			const order = barOrder({ ...input, tabs })
+			// Off-bar entries kept: the command designer places beside hidden ones (#303). `shown`
+			// leaves out whatever the bar drawn doesn't list.
+			const order = barOrder({ ...input, tabs }, { keepOffBar: true })
 				.map((e) => e.id)
 				.filter((id) => id === probeId || goal.shown.has(id));
 			const at = order.indexOf(probeId);

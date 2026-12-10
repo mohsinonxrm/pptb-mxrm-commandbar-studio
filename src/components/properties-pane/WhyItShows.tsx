@@ -19,7 +19,6 @@ import {
 	modernEntryVerdict,
 	modernOffBar,
 	type EntryVerdict,
-	type OffBar,
 } from "@/services/uciPreview/bar";
 import {
 	allOf,
@@ -31,7 +30,7 @@ import {
 	type StepNote,
 } from "@/services/uciPreview/rules";
 import { summarizeStep } from "@/utils/ruleEngine";
-import { commandCheckerUrl, describeContext } from "@/utils/simulation";
+import { OFF_BAR, commandCheckerUrl, describeContext } from "@/utils/simulation";
 import { GLOBAL_TAB_ID } from "@/utils/globalTab";
 import { modernLabel, type EntityNames } from "@/services/uciPreview/labels";
 import type { RibbonButton, RuleStep } from "@/types/ribbon";
@@ -241,19 +240,6 @@ function RuleRow({
 	);
 }
 
-const OFF_BAR: Record<OffBar, string> = {
-	hidden: "A HideCustomAction hides it, so it isn't on the bar.",
-	hiddenContainer: "Its tab or group is hidden, so it isn't on the bar.",
-	hiddenByModern: "A migrated modern command hides it in every app, so it isn't on the bar.",
-	contextualTab:
-		"It's on the chart designer's tab, which Unified Interface shows while a chart is edited, not on the page's bar.",
-	unrendered: "Unified Interface doesn't draw this kind of control.",
-	modernHidden: "It's hidden in the command designer, so it isn't on the bar.",
-	modernDisabled: "It's switched off, so it isn't on the bar.",
-	notGlobalBar:
-		"It isn't on GlobalTab, so it isn't on the global command bar: Unified Interface shows only GlobalTab's buttons there. The application ribbon's other tabs are templates for every entity's command bars, or the classic web client's.",
-};
-
 /** Why the verdict is what it is, before the rules: the cases no single rule explains first. */
 function headline(verdict: EntryVerdict, standIn?: ModernCommand, names?: EntityNames): string[] {
 	const out: string[] = [];
@@ -308,7 +294,8 @@ function withParent(own: Outcome, parent: Outcome | undefined): Outcome {
 export function WhyItShows({ target }: { target: WhyTarget }) {
 	const styles = useStyles();
 	const location = useSelectionStore((s) => s.location);
-	const { simulation, page, context, rules, entries, overrides } = useSimulatedPage(location);
+	const { simulation, page, context, rules, entries, overrides, input } =
+		useSimulatedPage(location);
 	const connectionUrl = useSessionStore((s) => s.connectionUrl);
 	const entityLabel = useSessionStore((s) => s.activeEntity?.displayName);
 	const entityPlural = useSessionStore((s) => s.activeEntity?.collectionName);
@@ -339,6 +326,7 @@ export function WhyItShows({ target }: { target: WhyTarget }) {
 				tabId,
 				overrides.get(button.id),
 				inHiddenContainer(ribbons[location]?.tabs ?? [], tabId, button.id),
+				input.allApps,
 			);
 			if (off) return { verdict: { outcome: false, rules: [], offBar: off } };
 			return { verdict: classicEntryVerdict(button, rules, context).verdict };
@@ -365,7 +353,7 @@ export function WhyItShows({ target }: { target: WhyTarget }) {
 			own: modern(target.command),
 			parent: target.parent && modern(target.parent),
 		};
-	}, [target, entries, rules, context, overrides, page, ribbons, location]);
+	}, [target, entries, rules, context, overrides, page, ribbons, location, input.allApps]);
 
 	if (!page || !context || !judged)
 		return (

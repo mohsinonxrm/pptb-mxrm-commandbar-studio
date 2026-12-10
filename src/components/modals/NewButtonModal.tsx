@@ -129,7 +129,7 @@ export const NewButtonModal: React.FC = () => {
 					kind,
 					// Without a place, the store puts it after the group's last button; with one
 					// (Simulate's insert marker), the Sequence that draws it there.
-					...(place ? { sequence: place.sequence } : {}),
+					...(place?.sequence !== undefined ? { sequence: place.sequence } : {}),
 					templateAlias: "o1",
 					commandId,
 					hidden: false,

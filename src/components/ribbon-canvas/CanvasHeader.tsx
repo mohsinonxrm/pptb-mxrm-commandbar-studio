@@ -1,3 +1,4 @@
+import { LOCATION_ORDER, useSelectLocation } from "@/hooks/useSelectLocation";
 import React from "react";
 import {
 	Button,
@@ -32,7 +33,6 @@ import { useSelectionStore } from "@/store/selectionStore";
 import { useRibbonStore } from "@/store/ribbonStore";
 import { useSessionStore } from "@/store/sessionStore";
 import { useUIStore, type CanvasMode, type RibbonViewStyle } from "@/store/uiStore";
-import { defaultTabId } from "@/utils/defaultTab";
 import { LOCATION_INFO } from "@/constants/locationInfo";
 import { LocationInfo } from "@/components/shared/LocationInfo";
 import { UCI_TAB_NOTE } from "@/services/publishPlan";
@@ -131,7 +131,6 @@ const MODES: { value: CanvasMode; label: string; tip: string; icon: React.ReactE
 	},
 ];
 
-const LOCATION_ORDER: RibbonLocation[] = ["HomepageGrid", "Form", "SubGrid", "Application"];
 const LOCATION_ICON: Record<RibbonLocation, React.ReactElement> = {
 	HomepageGrid: <TableRegular />,
 	Form: <DocumentRegular />,
@@ -141,7 +140,7 @@ const LOCATION_ICON: Record<RibbonLocation, React.ReactElement> = {
 const VIEW_LABEL: Record<RibbonViewStyle, string> = {
 	groups: "Group cards",
 	classic: "Classic ribbon",
-	modern: "Modern command bar",
+	modern: "Command designer",
 	list: "List",
 };
 
@@ -150,8 +149,6 @@ const VIEW_LABEL: Record<RibbonViewStyle, string> = {
 export function LocationRow() {
 	const styles = useStyles();
 	const location = useSelectionStore((s) => s.location);
-	const setLocation = useSelectionStore((s) => s.setLocation);
-	const setTabId = useSelectionStore((s) => s.setTabId);
 	const tabId = useSelectionStore((s) => s.tabId);
 	const ribbons = useRibbonStore((s) => s.ribbons);
 	const customTab =
@@ -163,11 +160,7 @@ export function LocationRow() {
 	const mode = useUIStore((s) => s.canvasMode);
 	const setMode = useUIStore((s) => s.setCanvasMode);
 
-	const select = (loc: RibbonLocation) => {
-		setLocation(loc);
-		const first = defaultTabId(ribbons[loc].tabs);
-		if (first) setTabId(first);
-	};
+	const select = useSelectLocation();
 
 	return (
 		<div className={`${styles.row} ${styles.locationRow}`}>
@@ -247,7 +240,8 @@ export function LocationRow() {
 				</div>
 			</Overflow>
 			<ModernAppFilter />
-			{mode === "edit" && <NewModernCommandButton />}
+			{/* The command designer has New in its own toolbar (#303). */}
+			{mode === "edit" && view !== "modern" && <NewModernCommandButton />}
 			{mode === "edit" && (
 				<Menu
 					checkedValues={{ view: [view] }}

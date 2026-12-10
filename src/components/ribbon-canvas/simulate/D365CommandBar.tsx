@@ -25,7 +25,7 @@ import {
 import { RibbonButtonIcon } from "@/components/shared/RibbonButtonIcon";
 import type { SimulatedEntry } from "@/services/uciPreview/bar";
 import { D365 } from "./d365Theme";
-import { BarEditingContext, type BarEditing } from "./barEditing";
+import { BarEditingContext, COPY_DRAG_TYPE, type BarEditing } from "./barEditing";
 
 /**
  * A Dynamics 365 command bar (#191): a white card 44 px high with 8 px corners, 32 px commands
@@ -165,6 +165,9 @@ const useStyles = makeStyles({
 		whiteSpace: "nowrap",
 	},
 	fill: { display: "flex", alignItems: "center", flex: "1 1 0", minWidth: 0, overflow: "hidden" },
+	/** The command designer's bar (#303): every command, on as many rows as they take. */
+	wrapCard: { height: "auto", minHeight: "44px", padding: "6px" },
+	wrapFill: { flexWrap: "wrap", rowGap: "4px", overflow: "visible" },
 	/** A command's place on the bar: the insert marker and drop line sit on its edges. */
 	slot: { position: "relative", display: "inline-flex", flexShrink: 0 },
 	marker: {
@@ -241,6 +244,7 @@ export function D365CommandBar({
 	commands,
 	compact,
 	header,
+	wrap,
 }: {
 	label: string;
 	commands: BarCommandProps[];
@@ -248,6 +252,8 @@ export function D365CommandBar({
 	compact?: boolean;
 	/** The global command bar in the app header: icons only, on the dark header (#191 C3). */
 	header?: boolean;
+	/** Every command, wrapped onto rows, none under ⋮ (the command designer, #303). */
+	wrap?: boolean;
 }) {
 	const styles = useStyles();
 	const arrowKeys = useArrowNavigationGroup({ axis: "horizontal", memorizeCurrent: true });
@@ -255,6 +261,55 @@ export function D365CommandBar({
 	const [dragId, setDragId] = useState<string | null>(null);
 	const [dropGap, setDropGap] = useState<number | null>(null);
 	const drag: DragState = { dragId, setDragId, dropGap, setDropGap };
+	const onDragLeave = (e: React.DragEvent<HTMLDivElement>) => {
+		// Left the bar (not just moved between its commands): no drop place.
+		if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropGap(null);
+	};
+	const slots = commands.map((c, i) => (
+		<BarSlot
+			key={c.entry.id}
+			command={c}
+			index={i}
+			last={i === commands.length - 1}
+			compact={compact}
+			header={header}
+			editing={editing}
+			drag={drag}
+		/>
+	));
+	if (wrap) {
+		// A button from Solution elements dropped on the bar's blank space (an empty bar, the end
+		// of a row): it goes last (#303 review).
+		const copyHere = (e: React.DragEvent<HTMLDivElement>) =>
+			e.target === e.currentTarget &&
+			dragId === null &&
+			!!editing?.dropCopy &&
+			Array.from(e.dataTransfer.types ?? []).includes(COPY_DRAG_TYPE);
+		return (
+			<div className={mergeClasses(styles.card, styles.wrapCard)} onDragLeave={onDragLeave}>
+				<div
+					className={mergeClasses(styles.fill, styles.wrapFill)}
+					role="toolbar"
+					aria-label={label}
+					{...arrowKeys}
+					onDragOver={(e) => {
+						if (!copyHere(e)) return;
+						e.preventDefault();
+						e.dataTransfer.dropEffect = "copy";
+						setDropGap(commands.length);
+					}}
+					onDrop={(e) => {
+						if (!copyHere(e)) return;
+						e.preventDefault();
+						editing!.dropCopy!(commands.length, e.dataTransfer);
+						setDropGap(null);
+					}}
+				>
+					{slots}
+				</div>
+			</div>
+		);
+	}
 	return (
 		<div
 			className={mergeClasses(
@@ -262,10 +317,7 @@ export function D365CommandBar({
 				compact && styles.compact,
 				header && styles.headerCard,
 			)}
-			onDragLeave={(e) => {
-				// Left the bar (not just moved between its commands): no drop place.
-				if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropGap(null);
-			}}
+			onDragLeave={onDragLeave}
 		>
 			{/* Remounted when the order changes: Overflow measures items once, so a reordered bar
 			    would keep the old ones under ⋮. */}
@@ -283,15 +335,7 @@ export function D365CommandBar({
 							// The command chosen in CBS stays in view.
 							priority={c.selected ? 2 : 1}
 						>
-							<BarSlot
-								command={c}
-								index={i}
-								last={i === commands.length - 1}
-								compact={compact}
-								header={header}
-								editing={editing}
-								drag={drag}
-							/>
+							{slots[i]}
 						</OverflowItem>
 					))}
 					<MoreCommands commands={commands} compact={compact} header={header} />
@@ -327,14 +371,26 @@ const BarSlot = forwardRef<
 		const rect = e.currentTarget.getBoundingClientRect();
 		return e.clientX < rect.left + rect.width / 2 ? index : index + 1;
 	};
+	// A button from Solution elements, to copy here (#303).
+	const copying = (e: React.DragEvent) =>
+		!dragging &&
+		!!editing?.dropCopy &&
+		Array.from(e.dataTransfer.types ?? []).includes(COPY_DRAG_TYPE);
 	const onDragOver = (e: React.DragEvent<HTMLSpanElement>) => {
-		if (!editing || !dragging) return;
+		const copy = copying(e);
+		if (!editing || (!dragging && !copy)) return;
 		e.preventDefault();
-		e.dataTransfer.dropEffect = "move";
+		e.dataTransfer.dropEffect = copy ? "copy" : "move";
 		const gap = gapAt(e);
 		if (gap !== drag.dropGap) drag.setDropGap(gap);
 	};
 	const onDrop = (e: React.DragEvent<HTMLSpanElement>) => {
+		if (copying(e)) {
+			e.preventDefault();
+			editing!.dropCopy!(gapAt(e), e.dataTransfer);
+			drag.setDropGap(null);
+			return;
+		}
 		const id = drag.dragId ?? (e.dataTransfer.getData(DRAG_TYPE) || null);
 		if (!editing || id === null) return;
 		e.preventDefault();

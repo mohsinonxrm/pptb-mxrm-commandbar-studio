@@ -1,5 +1,5 @@
 import { RECORDED_RULES } from "@/services/uciPreview/recordedRules";
-import type { PlacementGoal, SimulatedEntry } from "@/services/uciPreview/bar";
+import type { OffBar, PlacementGoal, SimulatedEntry } from "@/services/uciPreview/bar";
 import type { SimulationContext, UciLocation } from "@/services/uciPreview/rules";
 import type { Simulation } from "@/store/uiStore";
 import type { EntityProperty, RibbonLocation } from "@/types/ribbon";
@@ -38,6 +38,7 @@ export function simulationContext(
 export function entryReason(entry: SimulatedEntry): string | undefined {
 	const v = entry.verdict;
 	if (v.outcome === true) return undefined;
+	if (v.offBar) return OFF_BAR[v.offBar];
 	if (v.hiddenBySelection) return "Rows are selected, and its command doesn't count them";
 	if (v.noCommand) return "Its command isn't in the ribbon";
 	if (v.replacedByPlatform)
@@ -111,6 +112,20 @@ export function commandCheckerUrl(
 	});
 	return `${connectionUrl.replace(/\/$/, "")}/main.aspx?${params}`;
 }
+
+/** Why a control or modern command isn't on the bar at all, in words. */
+export const OFF_BAR: Record<OffBar, string> = {
+	hidden: "A HideCustomAction hides it, so it isn't on the bar.",
+	hiddenContainer: "Its tab or group is hidden, so it isn't on the bar.",
+	hiddenByModern: "A migrated modern command hides it, so it isn't on the bar.",
+	contextualTab:
+		"It's on the chart designer's tab, which Unified Interface shows while a chart is edited, not on the page's bar.",
+	unrendered: "Unified Interface doesn't draw this kind of control.",
+	modernHidden: "It's hidden in the command designer, so it isn't on the bar.",
+	modernDisabled: "It's switched off, so it isn't on the bar.",
+	notGlobalBar:
+		"It isn't on GlobalTab, so it isn't on the global command bar: Unified Interface shows only GlobalTab's buttons there. The application ribbon's other tabs are templates for every entity's command bars, or the classic web client's.",
+};
 
 /**
  * What a gap in the bar as drawn asks of the ribbon (#191 C5): gap `i` is before the `i`th

@@ -11,7 +11,8 @@ export type CanvasMode = "edit" | "simulate";
 /** The page Simulate shows (#191): shared by both modes, remembered. */
 /** A new button's place on Simulate's bar (#191 C5). */
 export interface NewButtonPlace {
-	sequence: number;
+	/** Absent: after the group's last button (the command designer's fallback, #303). */
+	sequence?: number;
 	/** Where it goes, in words: before “Refresh”. */
 	where: string;
 }

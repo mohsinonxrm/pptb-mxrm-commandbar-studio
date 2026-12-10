@@ -202,7 +202,7 @@ export function useModernCommandsFor(location: RibbonLocation): ModernCommand[] 
 export interface ModernCanvasModel {
 	/** Top-level modern commands (with children) to draw as chips on this tab. */
 	nodes: ModernCommandNode[];
-	/** Where to draw them among the classic buttons (ModernCommandBar). */
+	/** Where to draw them among the classic buttons (the Users bar). */
 	placement: ModernPlacement;
 	/** Classic buttons (on any tab of the location) a migrated modern command hides or stands in for. */
 	overrides: Map<string, ClassicModernOverride[]>;
