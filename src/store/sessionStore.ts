@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import type { Solution } from "@/types/solution";
 import type { EntityMetadata } from "@/types/entity";
+import { setEntityNames } from "@/utils/displayText";
 import { setWorkspaceConnection } from "@/services/hostConnection";
 
 /** Shown after the tool's connection changed in Power Platform ToolBox (#120). */
@@ -211,3 +212,11 @@ export const useSessionStore = create<SessionStore>()((set, get) => ({
 	setCurrentUser: (id, name) => set({ currentUserId: id, currentUserName: name }),
 	setPublisherPrefix: (prefix) => set({ publisherPrefix: prefix }),
 }));
+
+// `{!EntityDisplayName:task}` in a label reads as that entity's name (#303 review).
+setEntityNames((name, plural) => {
+	const e = useSessionStore
+		.getState()
+		.entities.find((x) => x.logicalName.toLowerCase() === name.toLowerCase());
+	return e ? (plural ? (e.collectionName ?? e.displayName) : e.displayName) : undefined;
+});

@@ -102,10 +102,15 @@ export function ButtonNotices({
 			button.origin === "oob"
 				? "Out-of-the-box button"
 				: `From the managed solution${solutionName ? ` ${solutionName}` : ""}${publisher ? ` by ${publisher}` : ""}`;
+		// Your layer already overrides it (#112): its override is what's edited, not a new one, and
+		// Remove override is beside it ("Create override" read as a second override).
+		const overridden = !!loaded?.overridden;
 		const body =
 			readOnly || overrideRemoval
 				? undefined
-				: "You can't edit it directly: customise a copy, or create an override, to change it.";
+				: overridden
+					? "Your customizations override it: edit the override to change it."
+					: "You can't edit it directly: customise a copy, or create an override, to change it.";
 		const actions = (
 			<>
 				{!readOnly && canCustomise && (
@@ -128,7 +133,7 @@ export function ButtonNotices({
 						size="small"
 						onClick={() => customizeOobButton(location, tabId, groupId, button.id)}
 					>
-						Create override
+						{overridden ? "Edit override" : "Create override"}
 					</Button>
 				)}
 			</>

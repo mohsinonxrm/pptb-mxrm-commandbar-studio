@@ -9,6 +9,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### 🐛 Fixed
+
+- **Icons on Simulate's bar in the dark theme.** Dynamics 365's bar is white, and built-in glyphs
+  were drawn in the dark theme's white, so most commands showed no icon.
+- **A ⋯ button's menu opened in the window's top-left corner** (the Structure tree): choosing the
+  row re-rendered the ⋯ away. It opens at the row.
+- **Labels naming another entity** (`{!EntityDisplayName:task}`, the activity menus) read as the
+  entity's name, Task, Phone Call and so on, not as the placeholder.
+- **A button your layer already overrides** offers **Edit override**, not a second
+  **Create override** beside **Remove override**.
+- **Publish named the wrong location for an unhide** ("Show … again on the sub-grid" for a main
+  grid button): a hidden control isn't in its own location's ribbon, so another's copy was found.
+
 ## [1.0.0-beta.4] - 2026-12-04
 
 A security fix to 1.0.0-beta.3 (npm `beta`), for a new DOMPurify advisory (#318).
