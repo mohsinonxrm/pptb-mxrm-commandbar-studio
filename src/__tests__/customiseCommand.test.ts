@@ -1015,7 +1015,7 @@ describe("#26 / #31 — Customise Button", () => {
 			expect(collab().buttons.some((b) => b.id === EDIT)).toBe(false);
 		});
 
-		it("your own buttons still move in place, and flyouts are not copied", () => {
+		it("your own buttons still move in place; a flyout that isn't yours doesn't move (#336)", () => {
 			loadStore();
 			const s = useRibbonStore.getState();
 			s.moveButton(src("cbs.Mine"), {
@@ -1025,15 +1025,19 @@ describe("#26 / #31 — Customise Button", () => {
 			});
 			expect(collab().buttons.map((b) => b.id)).toContain("cbs.Mine");
 			expect(collab().buttons.some((b) => b.id.startsWith("cbs.cbs."))).toBe(false);
-			s.moveButton(src(`Mscrm.HomepageGrid.${T}.Flows`), {
-				groupId: COLLAB,
-				tabId: MAIN,
-				location: "HomepageGrid",
-			});
-			expect(collab().buttons.map((b) => b.id)).toContain(`Mscrm.HomepageGrid.${T}.Flows`);
-			expect(storePlan().unsupported).toEqual([
-				expect.stringMatching(/^Moving or re-ordering "Flow"/),
-			]);
+			// Neither copied nor moved in place: publish couldn't write either (#336).
+			expect(
+				s.moveButton(src(`Mscrm.HomepageGrid.${T}.Flows`), {
+					groupId: COLLAB,
+					tabId: MAIN,
+					location: "HomepageGrid",
+				}),
+			).toBeNull();
+			expect(collab().buttons.map((b) => b.id)).not.toContain(
+				`Mscrm.HomepageGrid.${T}.Flows`,
+			);
+			expect(collab().buttons.some((b) => b.id.endsWith(".Flows"))).toBe(false);
+			expect(storePlan().unsupported).toEqual([]);
 		});
 	});
 

@@ -35,6 +35,7 @@ import {
 } from "@/utils/controlKinds";
 import type { RibbonButton, RibbonGroup, RibbonTab, RibbonLocation } from "@/types/ribbon";
 import { idCaption } from "@/utils/displayText";
+import { isMenuNotYours } from "@/utils/ribbonMenu";
 import { newButtonBlockedReason, newGroupBlockedReason } from "@/utils/globalTab";
 
 // ---------------------------------------------------------------------------
@@ -634,7 +635,7 @@ const RibbonButtonTile = React.memo(function RibbonButtonTile({
 	const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
 		id: button.id,
 		data: { type: "button", button, groupId },
-		disabled: button.managed || isGlobalOobReadOnly,
+		disabled: button.managed || isGlobalOobReadOnly || isMenuNotYours(button),
 	});
 
 	const isBeingDragged = isDragging || activeId === button.id;
