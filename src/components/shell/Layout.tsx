@@ -138,8 +138,13 @@ export function Layout({ children, leftPane, rightPane, bottomPanel }: LayoutPro
 	const selectedGroupId = useSelectionStore((s) => s.selectedGroupId);
 	const activeTable = useSessionStore((s) => s.activeEntity?.logicalName ?? null);
 	const [leftOpen, setLeftOpen] = useState(false);
-	// Simulate gives the page the width: no Structure or Solution pane (#191).
-	const simulate = useUIStore((s) => s.canvasMode === "simulate");
+	// Simulate gives the page the width: no Structure or Solution pane (#191). Nor the command
+	// designer, whose Commands list is that pane, in the bar's order (#303 review).
+	const simulate = useUIStore(
+		(s) =>
+			s.canvasMode === "simulate" ||
+			(s.canvasMode === "edit" && s.ribbonViewStyle === "modern"),
+	);
 	const leftPaneTab = useUIStore((s) => s.leftPaneTab);
 	const setLeftPaneTab = useUIStore((s) => s.setLeftPaneTab);
 	const selectedModernId = useModernCommandStore((s) => s.selectedCommandId);

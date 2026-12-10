@@ -448,7 +448,22 @@ const BarSlot = forwardRef<
 				/>
 			)}
 			{drag.dropGap === index && <span className={styles.dropLine} data-drop-gap={index} />}
-			{editing && entry.kind === "classic" ? (
+			{editing?.contextMenu && entry.kind === "classic" ? (
+				// The surface's own menu (the command designer's full button menu).
+				<span
+					className={styles.slot}
+					onContextMenu={(e) => {
+						e.preventDefault();
+						editing.contextMenu!(
+							entry,
+							index,
+							e.currentTarget.firstElementChild as HTMLElement,
+						);
+					}}
+				>
+					{button}
+				</span>
+			) : editing && entry.kind === "classic" ? (
 				<Menu openOnContext>
 					<MenuTrigger disableButtonEnhancement>{button}</MenuTrigger>
 					<MenuPopover>

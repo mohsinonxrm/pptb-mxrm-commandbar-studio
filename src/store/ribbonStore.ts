@@ -30,24 +30,35 @@ import {
 	type RibbonDiffParts,
 } from "@/services/ribbonDiffMerge";
 import type { LayerOrphan } from "@/services/layerOrphans";
-import { defaultTabDisplayRules, newTabCommandId } from "@/services/xmlGenerator";
+import {
+	defaultTabDisplayRules,
+	menuSectionShape,
+	newTabCommandId,
+	overrideCarriesMenu,
+} from "@/services/xmlGenerator";
 import { generateRibbonId, newButtonIds } from "@/utils/idGenerator";
 import { jsonEqual } from "@/utils/jsonEqual";
 import {
 	copyControl,
 	findGroupControl,
+	isDynamicMenuValue,
 	isOtherSolutionLabel,
 	groupControls,
 	isMenuKind,
 	MENU_ITEM_KINDS,
 	menuItemPlace,
+	menuItemsOf,
 	newMenu,
 	newMenuSection,
 	removeMenuItem,
 } from "@/utils/ribbonMenu";
 import { buttonLabelId, buttonTooltipBodyId, buttonTooltipTitleId } from "@/utils/locLabelRef";
 import { isPlatformText, resolveDisplayLabel } from "@/utils/displayLabel";
-import { isReadOnlyControlKind, renameCommandInXml } from "@/utils/controlKinds";
+import {
+	CONTROL_KIND_LABELS,
+	isReadOnlyControlKind,
+	renameCommandInXml,
+} from "@/utils/controlKinds";
 import { useRuntimeLogStore } from "@/store/runtimeLogStore";
 import {
 	canDeleteControl,
@@ -235,6 +246,20 @@ type DragTarget = {
 	location: RibbonLocation;
 };
 
+/** Where a control is moved to (#350): before `beforeId` (else last) on the bar, or in a menu. */
+export type ControlDest = {
+	location: RibbonLocation;
+	tabId: string;
+	/** The group on the bar, or the group of the flyout whose menu it goes in. */
+	groupId: string;
+	/** Into this flyout or split button's menu section. */
+	menu?: { parentId: string; sectionId: string };
+	beforeId?: string;
+};
+
+/** How `moveControl` would move it: in place, as your copy, or not at all (and why). */
+export type ControlMovePlan = { how: "move" } | { how: "copy" } | { blocked: string };
+
 type NewButtonContext = {
 	tabId: string;
 	groupId: string;
@@ -298,6 +323,14 @@ export interface RibbonStore extends RibbonStoreState {
 		src: DragSource,
 		dst: { location: RibbonLocation; tabId: string; groupId: string; sequence: number },
 	): string | null;
+	/**
+	 * Moves a control into, out of or within a flyout or split button's menu (#350), or on the
+	 * bar (then as moveButton does). `controlMovePlan` says whether it can: your own moves; a
+	 * Microsoft item re-orders within its menu (published as the menu's override, #112);
+	 * anything else moves as your copy, the original hidden (#26). Returns the id moved (the
+	 * copy's, for a copy), or null when nothing moved.
+	 */
+	moveControl(src: DragSource, dst: ControlDest): string | null;
 	setButtonProp(
 		location: RibbonLocation,
 		tabId: string,
@@ -1030,6 +1063,158 @@ function loadedButton(
 	return undefined;
 }
 
+/** A control (a menu item too) with this id as loaded at the location, if it was. */
+function loadedControl(
+	state: RibbonStoreState,
+	location: RibbonLocation,
+	id: string,
+): RibbonButton | undefined {
+	for (const t of state.baseline[location].tabs)
+		for (const g of t.groups) {
+			const b = findGroupControl(g, id);
+			if (b) return b;
+		}
+	return undefined;
+}
+
+/** The group a control is in, by its place. */
+function locateGroup(
+	ribbons: Record<RibbonLocation, RibbonDefinition>,
+	ref: DragSource,
+): RibbonGroup | undefined {
+	return ribbons[ref.location].tabs
+		.find((t) => t.id === ref.tabId)
+		?.groups.find((g) => g.id === ref.groupId);
+}
+
+/**
+ * Whether and how `moveControl` moves a control (#350), as publish can write it:
+ * - **yours** (or added this session) moves anywhere: its own CustomAction is moved;
+ * - **not yours, within its own menu** (another section too): re-ordered in place, where the
+ *   menu is one publish writes whole as an override (#112);
+ * - **not yours, anywhere else:** your copy goes there and the original is hidden (#26). One
+ *   with a menu of its own doesn't: the copy would copy its items into your customizations.
+ */
+export function controlMovePlan(
+	state: RibbonStoreState,
+	src: DragSource,
+	dst: ControlDest,
+): ControlMovePlan {
+	const blocked = (why: string) => ({ blocked: why });
+	if (src.location !== dst.location) return blocked("it moves within one location's ribbon.");
+	const srcGroup = locateGroup(state.ribbons, src);
+	const control = findGroupControl(srcGroup, src.buttonId);
+	if (!srcGroup || !control) return blocked("it isn't there any more.");
+	if (isOverrideLocked(state, control.id))
+		return blocked("its override is being removed; reload the entity first.");
+	if (isReadOnlyGlobalOobButton(src.location, src.tabId, control))
+		return blocked("Microsoft's global command bar buttons can't be changed.");
+	const dstGroup = locateGroup(state.ribbons, { ...dst, buttonId: "" });
+	if (!dstGroup) return blocked("that group isn't there.");
+	const from = menuItemPlace(srcGroup, control.id);
+	const sameGroup = src.tabId === dst.tabId && src.groupId === dst.groupId;
+	const globalBlock = newButtonBlockedReason(dst.location, dst.tabId, dst.groupId);
+	if (globalBlock && (!sameGroup || !!dst.menu !== !!from)) return blocked(globalBlock);
+	let parent: RibbonButton | undefined;
+	if (dst.menu) {
+		parent = findGroupControl(dstGroup, dst.menu.parentId);
+		const section = parent?.menu?.sections.find((x) => x.id === dst.menu!.sectionId);
+		if (!parent || !section) return blocked("that menu isn't there.");
+		if (isDynamicMenuValue(parent.source?.attributes["PopulateDynamically"]))
+			return blocked("that menu is filled when it opens, so it takes no items.");
+		if (section.rawContent !== undefined)
+			return blocked("that menu section is a gallery CBS doesn't edit.");
+		if (parent.hidden) return blocked("that menu is hidden.");
+		if (!MENU_ITEM_KINDS.includes(control.kind))
+			return blocked(
+				`a ${CONTROL_KIND_LABELS[control.kind] ?? control.kind} can't go in a menu: only buttons and flyouts can.`,
+			);
+		if (parent.id === control.id || menuItemsOf(control).some((i) => i.id === parent!.id))
+			return blocked("a menu can't go inside itself.");
+		// Its override is being removed (#324): it stays as loaded until a reload (#350 review).
+		if (isOverrideLocked(state, parent.id))
+			return blocked("that menu's override is being removed; reload the entity first.");
+	}
+	if (from && isOverrideLocked(state, from.parent.id))
+		return blocked("its menu's override is being removed; reload the entity first.");
+	// Your own flyout whose sections change this session is replaced whole in place: the move
+	// and the section change can't go in one publish (#326, #350 review).
+	const sectionsChanged = (menu: RibbonButton | undefined) => {
+		if (!menu) return false;
+		const was = loadedControl(state, src.location, menu.id);
+		return (
+			!!was &&
+			was.origin === "unmanaged" &&
+			!was.overridden &&
+			JSON.stringify(menuSectionShape(was)) !== JSON.stringify(menuSectionShape(menu))
+		);
+	};
+	const sameMenu = !!from && !!dst.menu && sameGroup && from.parent.id === dst.menu.parentId;
+	if (!sameMenu && (sectionsChanged(from?.parent) || sectionsChanged(parent)))
+		return blocked("its menu's sections change; publish that first, then move it.");
+	const loaded = loadedControl(state, src.location, control.id);
+	const yours = !loaded || loaded.origin === undefined || loaded.origin === "unmanaged";
+	const loadedFrom = from ? loadedControl(state, src.location, from.parent.id) : undefined;
+	if (yours) {
+		// A published item into a flyout added this session: the new flyout is written whole with
+		// its items inline, so its own CustomAction would be left behind (#350 review).
+		if (loaded && parent && !loadedControl(state, src.location, parent.id))
+			return blocked("publish the new flyout first, then move this into it.");
+		// Out of a menu your layer overrides: that override still holds it, and Unified Interface
+		// draws the override, so it would show in both places (#350 review).
+		if (loaded && loadedFrom?.overridden && !sameMenu)
+			return blocked(
+				"its menu is one your layer overrides, which keeps it there; move it within that menu, or remove the override first.",
+			);
+		return { how: "move" };
+	}
+	// Microsoft's item, staying in its menu: the menu's override carries the new order (#112).
+	if (sameMenu && !from!.parent.hidden && loadedFrom && overrideCarriesMenu(loadedFrom))
+		return { how: "move" };
+	if (control.hidden) return blocked("it's hidden: move your copy of it instead.");
+	if (control.menu || isMenuKind(control.kind))
+		return blocked(
+			"it isn't yours and has a menu: a copy would copy its items into your customizations. Hide it and add your own instead.",
+		);
+	if (isReadOnlyControlKind(control.kind))
+		return blocked("it isn't yours, and this kind of control can't be copied.");
+	// Create override made it yours to edit, not to copy (#350 review).
+	if (!canCustomiseButton(src.location, src.tabId, control))
+		return blocked(
+			"it has an override made this session, so it can't be copied; undo that first.",
+		);
+	return { how: "copy" };
+}
+
+/**
+ * A move that leaves a control where it is: before itself, or before the one after it in the
+ * same list (#350 review). Simpler than a move that changes nothing: it records nothing.
+ */
+export function controlMoveInPlace(
+	state: RibbonStoreState,
+	src: DragSource,
+	dst: ControlDest,
+): boolean {
+	if (src.location !== dst.location || src.tabId !== dst.tabId || src.groupId !== dst.groupId)
+		return false;
+	const group = locateGroup(state.ribbons, src);
+	if (!group) return false;
+	const from = menuItemPlace(group, src.buttonId);
+	let list: RibbonButton[] | undefined;
+	if (dst.menu) {
+		if (!from || from.parent.id !== dst.menu.parentId || from.section.id !== dst.menu.sectionId)
+			return false;
+		list = from.section.controls;
+	} else {
+		if (from) return false;
+		list = group.buttons;
+	}
+	const sorted = [...list].sort((a, b) => a.sequence - b.sequence);
+	const at = sorted.findIndex((b) => b.id === src.buttonId);
+	if (at < 0) return false;
+	return dst.beforeId === src.buttonId || dst.beforeId === sorted[at + 1]?.id;
+}
+
 /** A drop that leaves the button where it is (on itself, or just before its next neighbour). */
 function isMoveInPlace(group: RibbonGroup, src: DragSource, dst: DragTarget): boolean {
 	if (src.location !== dst.location || src.tabId !== dst.tabId || src.groupId !== dst.groupId)
@@ -1706,6 +1891,124 @@ export const useRibbonStore = create<RibbonStore>()(
 						icon: "arrow_move",
 						color: "info",
 					},
+				),
+			);
+			return src.buttonId;
+		},
+
+		moveControl(src, dst) {
+			const state = get();
+			if (controlMoveInPlace(state, src, dst)) return null;
+			const plan = controlMovePlan(state, src, dst);
+			if ("blocked" in plan) {
+				useRuntimeLogStore
+					.getState()
+					.logWarn("ribbon", `Can't move ${src.buttonId}: ${plan.blocked}`);
+				return null;
+			}
+			const group = locateGroup(state.ribbons, src);
+			const isItem = !!group && !!menuItemPlace(group, src.buttonId);
+			// On the bar from the bar: moveButton's own rules and history.
+			if (!dst.menu && !isItem)
+				return get().moveButton(src, {
+					location: dst.location,
+					tabId: dst.tabId,
+					groupId: dst.groupId,
+					beforeButtonId: dst.beforeId,
+				});
+			if (plan.how === "copy") {
+				let moved: string | null = null;
+				let copied = false;
+				get().batch(() => {
+					const copyId = get().customiseButton(
+						src.location,
+						src.tabId,
+						src.groupId,
+						src.buttonId,
+						sessionIdPrefix(),
+					);
+					if (!copyId) return;
+					copied = true;
+					moved = get().moveControl({ ...src, buttonId: copyId }, dst);
+				});
+				// Copied but not moved: don't leave the copy and the hide behind.
+				if (copied && !moved) get().undo();
+				if (moved)
+					useRuntimeLogStore
+						.getState()
+						.logInfo(
+							"ribbon",
+							`${src.buttonId} isn't yours, so it can't be moved there: moved your copy ${moved} instead and hid the original.`,
+						);
+				return moved;
+			}
+			// Renumbered when no Sequence is free: your own and new controls, and every item of a
+			// menu publish writes whole (a Microsoft item re-ordered within its menu's override).
+			const scope = src.location === "Application" ? "application" : "entity";
+			const own = new Set(state.layers[scope]?.controlIds ?? []);
+			const loaded = new Set(
+				state.baseline[src.location].tabs.flatMap((t) =>
+					t.groups.flatMap((g) => groupControls(g).map((b) => b.id)),
+				),
+			);
+			const loadedId = loadedControl(state, src.location, src.buttonId);
+			const writtenWhole =
+				!!dst.menu &&
+				!!loadedId &&
+				loadedId.origin !== "unmanaged" &&
+				loadedId.origin !== undefined;
+			set((s) =>
+				commitMutation(
+					s,
+					(ribbons) => {
+						const srcGroup = locateGroup(ribbons, src);
+						const dstGroup = ribbons[dst.location].tabs
+							.find((t) => t.id === dst.tabId)
+							?.groups.find((g) => g.id === dst.groupId);
+						if (!srcGroup || !dstGroup) return;
+						// The destination list first: a missing one must not lose the control.
+						let list: RibbonButton[] | undefined;
+						if (dst.menu) {
+							const parent = findGroupControl(dstGroup, dst.menu.parentId);
+							list = parent?.menu?.sections.find(
+								(x) => x.id === dst.menu!.sectionId,
+							)?.controls;
+						} else list = dstGroup.buttons;
+						if (!list) return;
+						const place = menuItemPlace(srcGroup, src.buttonId);
+						const from = place ? place.section.controls : srcGroup.buttons;
+						const at0 = from.findIndex((b) => b.id === src.buttonId);
+						if (at0 < 0) return;
+						const [control] = from.splice(at0, 1);
+						list.sort((a, b) => a.sequence - b.sequence);
+						const before = dst.beforeId
+							? list.findIndex((b) => b.id === dst.beforeId)
+							: -1;
+						const at = before < 0 ? list.length : before;
+						list.splice(at, 0, control);
+						const seq = sequenceBetween(
+							control.sequence,
+							list[at - 1]?.sequence,
+							list[at + 1]?.sequence,
+						);
+						if (seq !== undefined) control.sequence = seq;
+						else
+							resequenceAround(
+								list,
+								at,
+								(b) =>
+									b === control ||
+									writtenWhole ||
+									own.has(b.id) ||
+									!loaded.has(b.id),
+							);
+					},
+					historyMeta(
+						"moved",
+						src.buttonId,
+						dst.menu ? `into the menu of ${dst.menu.parentId}` : `to ${dst.groupId}`,
+						"arrow_move",
+					),
 				),
 			);
 			return src.buttonId;
@@ -2667,10 +2970,13 @@ export const useRibbonStore = create<RibbonStore>()(
 			)
 				return null;
 			const state = get();
-			const btn = state.ribbons[location].tabs
-				.find((t) => t.id === tabId)
-				?.groups.find((g) => g.id === groupId)
-				?.buttons.find((b) => b.id === buttonId);
+			// A menu item too (#350): its copy goes right after it, in its section.
+			const btn = findGroupControl(
+				state.ribbons[location].tabs
+					.find((t) => t.id === tabId)
+					?.groups.find((g) => g.id === groupId),
+				buttonId,
+			);
 			if (!btn || !canCustomiseButton(location, tabId, btn)) return null;
 			// Unique in the workspace, baseline and layers too (#66 review m1).
 			const taken = workspaceIds(state, state.ribbons);
@@ -2713,9 +3019,11 @@ export const useRibbonStore = create<RibbonStore>()(
 				const group = ribbons[location].tabs
 					.find((t) => t.id === tabId)
 					?.groups.find((g) => g.id === groupId);
-				const idx = group?.buttons.findIndex((b) => b.id === buttonId) ?? -1;
-				if (!group || idx < 0) return {};
-				const original = group.buttons[idx];
+				const place = group ? menuItemPlace(group, buttonId) : undefined;
+				const list = place ? place.section.controls : group?.buttons;
+				const idx = list?.findIndex((b) => b.id === buttonId) ?? -1;
+				if (!group || !list || idx < 0) return {};
+				const original = list[idx];
 				const copy: RibbonButton = {
 					...original,
 					id,
@@ -2731,11 +3039,11 @@ export const useRibbonStore = create<RibbonStore>()(
 				// The copy takes the original's place: right after it (its own
 				// Sequence when one is free before the next button, else the
 				// original's — the original is hidden, so they never show together).
-				const next = group.buttons[idx + 1]?.sequence;
+				const next = list[idx + 1]?.sequence;
 				if (next === undefined || original.sequence + 1 < next)
 					copy.sequence = original.sequence + 1;
 				original.hidden = true;
-				group.buttons.splice(idx + 1, 0, copy);
+				list.splice(idx + 1, 0, copy);
 				// The copy, the hidden original and the copy's labels are one undo step (#34).
 				return record(
 					s,
