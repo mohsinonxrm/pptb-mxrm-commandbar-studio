@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.0-beta.6] - 2026-12-10
+
+A fix to 1.0.0-beta.5 (npm `beta`): #336, the last open 1.0 bug (#318).
+
 ### 🐛 Fixed
 
 - **Publish refused a "move" of a Microsoft flyout nobody meant to move (#336).** In Group
