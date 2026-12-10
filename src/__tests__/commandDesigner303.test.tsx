@@ -12,6 +12,8 @@ import { mapAppActionRows } from "@/services/modernCommands";
 import { barOrder, designerBar, planPlacement, type BarInput } from "@/services/uciPreview/bar";
 import { placementGoal } from "@/utils/simulation";
 import { barEditing } from "@/components/ribbon-canvas/simulate/barCommands";
+import { readablePlaceholders, setEntityNames } from "@/utils/displayText";
+import { RibbonButtonIcon } from "@/components/shared/RibbonButtonIcon";
 import type { Solution } from "@/types/solution";
 import type { RibbonButton, RibbonDefinition, RibbonLocation } from "@/types/ribbon";
 
@@ -520,5 +522,45 @@ describe("#303 command designer", () => {
 					(b) => b.label === "Elsewhere",
 				),
 		).toBe(true);
+	});
+
+	describe("UX review", () => {
+		it("right-clicking a bar command opens the button's full menu, with add and move first", () => {
+			render();
+			act(() => {
+				onBar("Mine").dispatchEvent(
+					new MouseEvent("contextmenu", { bubbles: true, cancelable: true }),
+				);
+			});
+			const items = [...document.querySelectorAll('[role="menuitem"]')].map(
+				(m) => m.textContent,
+			);
+			expect(items.slice(0, 2)).toEqual(["Add a button before", "Add a button after"]);
+			expect(items).toContain("Edit properties");
+			expect(items).toContain("Delete…");
+			expect(useSelectionStore.getState().selectedButtonId).toBe("cbs.Mine");
+		});
+
+		it("a Fluent glyph on Dynamics 365's light bar takes the bar's colour, not the theme's", () => {
+			act(() =>
+				root.render(
+					<FluentProvider theme={webLightTheme}>
+						<span style={{ color: "rgb(1, 2, 3)" }}>
+							<RibbonButtonIcon button={mine("x", "X", 10)} size={16} light />
+						</span>
+					</FluentProvider>,
+				),
+			);
+			expect(container.querySelector("svg")?.getAttribute("style")).toContain(
+				"color: inherit",
+			);
+		});
+
+		it("{!EntityDisplayName:task} reads as the entity's name", () => {
+			setEntityNames((name) => (name === "task" ? "Task" : undefined));
+			expect(readablePlaceholders("{!EntityDisplayName:task}")).toBe("Task");
+			expect(readablePlaceholders("{!EntityDisplayName:fax}")).toBe("Fax");
+			expect(readablePlaceholders("{!EntityDisplayName:cbs_thing}")).toBe("cbs_thing");
+		});
 	});
 });

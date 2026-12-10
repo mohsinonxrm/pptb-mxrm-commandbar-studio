@@ -128,12 +128,13 @@ export function RibbonButtonIcon({
 			/>
 		);
 	}
-	// On the header a Fluent glyph takes the header's colour, not the theme's dark foreground.
+	// On the header, or on Dynamics 365's light bar, a Fluent glyph takes the surface's colour, not
+	// the theme's foreground: in CBS's dark theme that was white on the white bar (#303 review).
 	return (
 		<FluentIcon
 			name={button.icon || "apps_add_in"}
 			size={size}
-			style={onDark ? { color: "inherit", ...style } : style}
+			style={onDark || light ? { color: "inherit", ...style } : style}
 		/>
 	);
 }

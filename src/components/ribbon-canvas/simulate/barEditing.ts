@@ -20,6 +20,11 @@ export interface BarEditing {
 	 * of it goes there (the command designer, #303). Absent where the bar doesn't take them.
 	 */
 	dropCopy?(gap: number, data: DataTransfer): void;
+	/**
+	 * A classic command's context menu, opened at it, instead of the bar's own add / move menu
+	 * (the command designer gives the button's full menu with those items in it, #303 review).
+	 */
+	contextMenu?(entry: SimulatedEntry, index: number, anchor: HTMLElement): void;
 }
 
 /** What Solution elements drags: a button to copy (SolutionElementsPane). */

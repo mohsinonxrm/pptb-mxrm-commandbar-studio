@@ -49,6 +49,9 @@ import { RibbonButtonIcon } from "@/components/shared/RibbonButtonIcon";
 import { ConfirmDialog } from "@/components/modals/ConfirmDialog";
 import { ButtonContextMenu, type ButtonMenuTarget } from "@/components/shared/ButtonContextMenu";
 import { useButtonActions } from "@/hooks/useButtonActions";
+import { CONTROL_DRAG_TYPE, draggedControl, moveControlTo } from "@/utils/controlMove";
+import { isMenuKind } from "@/utils/ribbonMenu";
+import type { ControlDest } from "@/store/ribbonStore";
 import { D365CommandBar, type BarCommandProps } from "../simulate/D365CommandBar";
 import { BarEditingContext, type BarEditing } from "../simulate/barEditing";
 import {
@@ -109,6 +112,14 @@ const useStyles = makeStyles({
 	label: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
 	offBar: { textDecoration: "line-through", color: tokens.colorNeutralForeground3 },
 	selected: { backgroundColor: tokens.colorNeutralBackground1Selected },
+	// Where a dragged command goes (#350): a line before or after the row, or into its menu.
+	drop_before: { boxShadow: `inset 0 2px 0 ${tokens.colorBrandStroke1}` },
+	drop_after: { boxShadow: `inset 0 -2px 0 ${tokens.colorBrandStroke1}` },
+	drop_into: {
+		outline: `2px solid ${tokens.colorBrandStroke1}`,
+		outlineOffset: "-2px",
+		borderRadius: tokens.borderRadiusMedium,
+	},
 	empty: { padding: tokens.spacingVerticalS, color: tokens.colorNeutralForeground3 },
 });
 
@@ -140,7 +151,29 @@ export function CommandDesigner({ location }: { location: RibbonLocation }) {
 		mine: isMine(e),
 		onChoose: () => chooseEntry(location, e),
 	}));
-	const editing = barEditing({ location, listed: entries, input, textOf, copies: true });
+	// The bar's right-click is the button's full menu, with the bar's add and move first, as the
+	// Commands list's (#303 review). Its tab is kept when it closes: its dialogs outlive it.
+	const [barMenu, setBarMenu] = useState<{
+		target: ButtonMenuTarget;
+		index: number;
+		entryId: string;
+	} | null>(null);
+	const [barMenuTabId, setBarMenuTabId] = useState<string | null>(null);
+	const editing: BarEditing = {
+		...barEditing({ location, listed: entries, input, textOf, copies: true }),
+		contextMenu(entry, index, anchor) {
+			if (entry.kind !== "classic") return;
+			chooseEntry(location, entry);
+			setBarMenuTabId(entry.tabId);
+			setBarMenu({
+				target: { button: entry.button, groupId: entry.groupId, anchor },
+				index,
+				entryId: entry.id,
+			});
+		},
+	};
+	const barMenuTab = ribbon?.tabs.find((t) => t.id === barMenuTabId) ?? ribbon?.tabs[0];
+	const barMenuEntry = barMenu ? entries.find((e) => e.id === barMenu.entryId) : undefined;
 	const selected = entries.find(isSelected);
 	// A menu's item selected (in the list, or the menu panel below the bar).
 	const selectedButtonId = useSelectionStore((s) => s.selectedButtonId);
@@ -188,6 +221,61 @@ export function CommandDesigner({ location }: { location: RibbonLocation }) {
 					<BarEditingContext.Provider value={editing}>
 						<D365CommandBar label={label} commands={commands} wrap />
 					</BarEditingContext.Provider>
+					{barMenuTab && (
+						<ButtonContextMenu
+							location={location}
+							tab={barMenuTab}
+							target={barMenu?.target ?? null}
+							onClose={() => setBarMenu(null)}
+							leading={
+								barMenu && (
+									<>
+										<MenuItem
+											icon={<AddRegular />}
+											onClick={() => editing.insertAt(barMenu.index)}
+										>
+											Add a button before
+										</MenuItem>
+										<MenuItem
+											icon={<AddRegular />}
+											onClick={() => editing.insertAt(barMenu.index + 1)}
+										>
+											Add a button after
+										</MenuItem>
+										{barMenuEntry && editing.canMove(barMenuEntry) && (
+											<>
+												<MenuItem
+													disabled={
+														!editing.canMoveBy(
+															barMenu.entryId,
+															"earlier",
+														)
+													}
+													secondaryContent="Alt+←"
+													onClick={() =>
+														editing.moveBy(barMenu.entryId, "earlier")
+													}
+												>
+													Move earlier
+												</MenuItem>
+												<MenuItem
+													disabled={
+														!editing.canMoveBy(barMenu.entryId, "later")
+													}
+													secondaryContent="Alt+→"
+													onClick={() =>
+														editing.moveBy(barMenu.entryId, "later")
+													}
+												>
+													Move later
+												</MenuItem>
+											</>
+										)}
+									</>
+								)
+							}
+						/>
+					)}
 					<Caption1 className={styles.muted}>
 						In Unified Interface&apos;s order. Struck-through commands aren&apos;t on
 						the bar (hidden or switched off). Drag a button, or use Alt+← and Alt+→, to
@@ -465,6 +553,7 @@ function ModernActions({ command }: { command: ModernCommand }) {
 // ── Commands list ───────────────────────────────────────────────────────────
 
 const isOwnEvent = (e: React.SyntheticEvent) => e.target === e.currentTarget;
+type DropWhere = "before" | "after" | "into";
 const isMenuKey = (e: React.KeyboardEvent) =>
 	e.key === "ContextMenu" || (e.shiftKey && e.key === "F10");
 
@@ -482,6 +571,8 @@ interface Row {
 	children: Row[];
 	/** The entry on the bar it is, or is an item of. */
 	top: SimulatedEntry;
+	/** A menu item's place: its menu and section (#350). */
+	inMenu?: { parentId: string; sectionId: string };
 }
 
 function modernItems(node: ModernCommandNode | undefined): ModernCommand[] {
@@ -520,6 +611,8 @@ function CommandsList({
 	const [menu, setMenu] = useState<ButtonMenuTarget | null>(null);
 	// Kept when the menu closes: its Delete and Hide dialogs outlive it (#303 review).
 	const [menuTabId, setMenuTabId] = useState<string | null>(null);
+	// Dragging classic commands and menu items between menus and the bar (#350): where it'd go.
+	const [dropHint, setDropHint] = useState<{ key: string; where: DropWhere } | null>(null);
 	const treeRef = useRef<HTMLDivElement>(null);
 
 	const rows = useMemo<Row[]>(() => {
@@ -538,7 +631,11 @@ function CommandsList({
 					const items = (e.button.menu?.sections ?? [])
 						.slice()
 						.sort((a, b) => a.sequence - b.sequence)
-						.flatMap((s) => [...s.controls].sort((a, b) => a.sequence - b.sequence));
+						.flatMap((s) =>
+							[...s.controls]
+								.sort((a, b) => a.sequence - b.sequence)
+								.map((c) => ({ c, sectionId: s.id })),
+						);
 					return {
 						...base,
 						key: `c:${e.id}`,
@@ -546,7 +643,8 @@ function CommandsList({
 						button: e.button,
 						choose: () =>
 							selectButtonInContext(location, e.tabId, e.groupId, e.button.id),
-						children: items.map((item) => ({
+						children: items.map(({ c: item, sectionId }) => ({
+							inMenu: { parentId: e.button.id, sectionId },
 							key: `c:${e.id}/${item.id}`,
 							text: itemText(item),
 							id: item.id,
@@ -650,9 +748,50 @@ function CommandsList({
 	};
 	const menuTab = tabs?.find((t) => t.id === menuTabId) ?? tabs?.[0];
 
+	// Where a drop on a row puts the dragged control (#350): a menu item's row, before or after it
+	// in its section; a flyout's row, into its menu (its lower half) or before it on the bar; any
+	// other bar command's row, before or after it on the bar.
+	const destOf = (r: Row, where: DropWhere): ControlDest | null => {
+		const e = r.top;
+		if (e.kind !== "classic" || !r.button) return null;
+		const at = { location, tabId: e.tabId, groupId: e.groupId };
+		if (r.inMenu) {
+			const siblings = rows
+				.find((x) => x.key === `c:${e.id}`)
+				?.children.filter((c) => c.inMenu?.sectionId === r.inMenu!.sectionId);
+			const i = siblings?.findIndex((c) => c.key === r.key) ?? -1;
+			const beforeId = where === "before" ? r.id : siblings?.[i + 1]?.id;
+			return { ...at, menu: r.inMenu, ...(beforeId ? { beforeId } : {}) };
+		}
+		if (where === "into") {
+			const sections = [...(r.button.menu?.sections ?? [])].sort(
+				(a, b) => a.sequence - b.sequence,
+			);
+			const last = sections[sections.length - 1];
+			return last ? { ...at, menu: { parentId: r.button.id, sectionId: last.id } } : null;
+		}
+		if (where === "before") return { ...at, beforeId: r.id };
+		// After it: before the next of its group on the bar, else its group's end.
+		const next = rows
+			.slice(rows.findIndex((x) => x.key === r.key) + 1)
+			.find((x) => x.top.kind === "classic" && x.top.groupId === e.groupId);
+		return { ...at, ...(next ? { beforeId: next.id } : {}) };
+	};
+	const whereOf = (r: Row, ev: React.DragEvent<HTMLElement>): DropWhere => {
+		// The row itself: an open flyout's item contains its menu's rows (#350 review).
+		const row = (ev.currentTarget.firstElementChild as HTMLElement | null) ?? ev.currentTarget;
+		const box = row.getBoundingClientRect();
+		const y = (ev.clientY - box.top) / (box.height || 1);
+		const isMenu = !r.inMenu && !!r.button?.menu && isMenuKind(r.button.kind);
+		if (isMenu) return y < 0.35 ? "before" : "into";
+		return y < 0.5 ? "before" : "after";
+	};
+
 	const renderRow = (r: Row, depth: number) => {
 		const selected = r.key === selectedKey;
 		const hasMenu = depth === 0 && r.top.kind === "classic" && r.button === r.top.button;
+		const draggable = r.top.kind === "classic" && !!r.button;
+		const hint = dropHint?.key === r.key ? dropHint.where : undefined;
 		return (
 			<TreeItem
 				key={r.key}
@@ -661,6 +800,49 @@ function CommandsList({
 				aria-selected={selected}
 				aria-description={[r.id, r.offBar].filter(Boolean).join(". ")}
 				data-command-key={r.key}
+				data-drop={hint}
+				draggable={draggable || undefined}
+				onDragStart={(ev: React.DragEvent<HTMLDivElement>) => {
+					if (!draggable || ev.target !== ev.currentTarget) return;
+					const e = r.top as Extract<SimulatedEntry, { kind: "classic" }>;
+					ev.stopPropagation();
+					ev.dataTransfer.effectAllowed = "move";
+					ev.dataTransfer.setData(
+						CONTROL_DRAG_TYPE,
+						JSON.stringify({
+							location,
+							tabId: e.tabId,
+							groupId: e.groupId,
+							buttonId: r.id,
+						}),
+					);
+				}}
+				onDragEnd={() => setDropHint(null)}
+				onDragOver={(ev: React.DragEvent<HTMLDivElement>) => {
+					if (!Array.from(ev.dataTransfer.types ?? []).includes(CONTROL_DRAG_TYPE))
+						return;
+					// The innermost row's: not its flyout's too.
+					ev.stopPropagation();
+					if (r.top.kind !== "classic") return;
+					ev.preventDefault();
+					ev.dataTransfer.dropEffect = "move";
+					const where = whereOf(r, ev);
+					if (dropHint?.key !== r.key || dropHint.where !== where)
+						setDropHint({ key: r.key, where });
+				}}
+				onDrop={(ev: React.DragEvent<HTMLDivElement>) => {
+					ev.stopPropagation();
+					setDropHint(null);
+					const from = draggedControl(ev.dataTransfer);
+					const dst = destOf(r, whereOf(r, ev));
+					if (!from || !dst) return;
+					ev.preventDefault();
+					if (from.buttonId === r.id) return;
+					const name = rows
+						.flatMap((x) => [x, ...x.children])
+						.find((x) => x.id === from.buttonId)?.text;
+					moveControlTo(from, dst, name ? `“${name}”` : from.buttonId);
+				}}
 				onClick={(e: React.MouseEvent) => {
 					// The item's own row, not one of its menu's.
 					if ((e.target as HTMLElement).closest('[role="treeitem"]') !== e.currentTarget)
@@ -683,7 +865,10 @@ function CommandsList({
 				}}
 			>
 				<TreeItemLayout
-					className={selected ? styles.selected : undefined}
+					className={mergeClasses(
+						selected && styles.selected,
+						hint && styles[`drop_${hint}`],
+					)}
 					iconBefore={
 						r.button ? <RibbonButtonIcon button={r.button} size={16} /> : undefined
 					}
@@ -713,7 +898,14 @@ function CommandsList({
 								onClick={(e) => {
 									e.stopPropagation();
 									r.choose();
-									openMenu(r, e.currentTarget);
+									// At its row: choosing re-renders the ⋯ away, which left the menu at
+									// the window's corner (#350 review).
+									openMenu(
+										r,
+										(e.currentTarget.closest(
+											'[role="treeitem"]',
+										) as HTMLElement | null) ?? e.currentTarget,
+									);
 								}}
 							/>
 						) : undefined
@@ -759,6 +951,11 @@ function CommandsList({
 					ref={treeRef}
 					size="small"
 					aria-label="Commands"
+					onDragLeave={(e) => {
+						// Left the list: no drop place.
+						if (!e.currentTarget.contains(e.relatedTarget as Node | null))
+							setDropHint(null);
+					}}
 					className={styles.tree}
 					openItems={open}
 					onOpenChange={onOpenChange}

@@ -124,8 +124,36 @@ const PLACEHOLDERS: [RegExp, string][] = [
 	[/\{!EntityPluralDisplayName\}/g, "‹entity name, plural›"],
 	[/\{!EntityDisplayName\}/g, "‹entity name›"],
 ];
+/**
+ * `{!EntityDisplayName:task}` names another entity (the activity menus): its display name where
+ * the environment's entities are known, else its logical name (#303 review).
+ */
+const NAMED_ENTITY = /\{!Entity(Plural)?DisplayName:([A-Za-z0-9_]+)\}/g;
+let entityNames: (logicalName: string, plural: boolean) => string | undefined = () => undefined;
+/** Where `{!EntityDisplayName:name}` finds names (the session's entity list). */
+export function setEntityNames(lookup: typeof entityNames): void {
+	entityNames = lookup;
+}
+/** The platform's activity entities the activity menus name, where the entity list hasn't them. */
+const KNOWN_ENTITIES: Record<string, string> = {
+	task: "Task",
+	email: "Email",
+	phonecall: "Phone Call",
+	letter: "Letter",
+	fax: "Fax",
+	appointment: "Appointment",
+	recurringappointmentmaster: "Recurring Appointment",
+	serviceappointment: "Service Activity",
+	campaignresponse: "Campaign Response",
+	campaignactivity: "Campaign Activity",
+	socialactivity: "Social Activity",
+};
 export function readablePlaceholders(text: string): string {
-	return PLACEHOLDERS.reduce((t, [re, words]) => t.replace(re, words), text);
+	return PLACEHOLDERS.reduce((t, [re, words]) => t.replace(re, words), text).replace(
+		NAMED_ENTITY,
+		(_, plural: string | undefined, name: string) =>
+			entityNames(name, !!plural) ?? KNOWN_ENTITIES[name.toLowerCase()] ?? name,
+	);
 }
 
 /**

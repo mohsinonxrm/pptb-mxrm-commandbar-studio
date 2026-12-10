@@ -53,6 +53,8 @@ interface ButtonContextMenuProps {
 	/** null when closed. */
 	target: ButtonMenuTarget | null;
 	onClose: () => void;
+	/** Items of the surface it's opened on, first (the command designer's bar: add, move). */
+	leading?: React.ReactNode;
 }
 
 const useStyles = makeStyles({
@@ -60,7 +62,13 @@ const useStyles = makeStyles({
 	note: { maxWidth: "280px", whiteSpace: "normal" },
 });
 
-export function ButtonContextMenu({ location, tab, target, onClose }: ButtonContextMenuProps) {
+export function ButtonContextMenu({
+	location,
+	tab,
+	target,
+	onClose,
+	leading,
+}: ButtonContextMenuProps) {
 	const styles = useStyles();
 	const captionOf = useDisplayText();
 	const locLabels = useRibbonStore((s) => s.locLabels);
@@ -106,6 +114,12 @@ export function ButtonContextMenu({ location, tab, target, onClose }: ButtonCont
 					</MenuTrigger>
 					<MenuPopover>
 						<MenuList aria-label={`Actions for ${textOf(button)}`}>
+							{leading && (
+								<>
+									{leading}
+									<MenuDivider />
+								</>
+							)}
 							{locked && (
 								<MenuGroupHeader className={styles.note}>
 									Microsoft&apos;s global command bar buttons can&apos;t be

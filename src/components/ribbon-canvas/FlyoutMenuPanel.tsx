@@ -1,4 +1,4 @@
-import { useMemo, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { useDisplayText } from "@/hooks/useDisplayText";
 import {
 	makeStyles,
@@ -10,6 +10,11 @@ import {
 	Select,
 	Tooltip,
 	Caption1,
+	Menu,
+	MenuItem,
+	MenuList,
+	MenuPopover,
+	MenuTrigger,
 } from "@fluentui/react-components";
 import {
 	AddRegular,
@@ -17,6 +22,7 @@ import {
 	EyeOffRegular,
 	EyeRegular,
 	ChevronDownRegular,
+	ArrowMoveRegular,
 } from "@fluentui/react-icons";
 import { useSelectionStore } from "@/store/selectionStore";
 import { useRibbonStore } from "@/store/ribbonStore";
@@ -38,6 +44,13 @@ import type { RibbonButton, RibbonLocation, RibbonMenuSection, RibbonTab } from 
 import { newButtonBlockedReason } from "@/utils/globalTab";
 import { menuSectionsWritable } from "@/services/xmlGenerator";
 import { plural } from "@/utils/plural";
+import { controlMovePlan, type ControlDest } from "@/store/ribbonStore";
+import {
+	CONTROL_DRAG_TYPE,
+	draggedControl,
+	moveControlTo,
+	type ControlAt,
+} from "@/utils/controlMove";
 
 const useStyles = makeStyles({
 	root: {
@@ -101,6 +114,13 @@ const useStyles = makeStyles({
 		borderLeft: `1px dashed ${tokens.colorNeutralStroke2}`,
 	},
 	empty: { padding: `2px ${tokens.spacingHorizontalS}`, color: tokens.colorNeutralForeground3 },
+	/** Where a dragged item will go (#350). */
+	dropLine: {
+		height: "2px",
+		margin: "0 4px",
+		borderRadius: "1px",
+		backgroundColor: tokens.colorBrandStroke1,
+	},
 });
 
 interface FlyoutMenuPanelProps {
@@ -142,11 +162,87 @@ export function FlyoutMenuPanel({ tab, location }: FlyoutMenuPanelProps) {
 		return byId;
 	}, [baseline, location]);
 	const loadedIds = { has: (id: string) => loadedById.has(id) };
+	// Moving items (#350): where a drag would drop, as "section/beforeId" ("" = the end).
+	const [dropAt, setDropAt] = useState<string | null>(null);
 
 	if (!group || !root || (!root.menu && !isMenuKind(root.kind))) return null;
 	const groupId = group.id;
 	const label = (b: RibbonButton) =>
 		captionOf(b.label, locLabels, undefined, b.source?.labelToken);
+	const here = (id: string): ControlAt => ({ location, tabId: tab.id, groupId, buttonId: id });
+	const intoSection = (
+		parent: RibbonButton,
+		sectionId: string,
+		beforeId?: string,
+	): ControlDest => ({
+		location,
+		tabId: tab.id,
+		groupId,
+		menu: { parentId: parent.id, sectionId },
+		...(beforeId ? { beforeId } : {}),
+	});
+	const dropKey = (sectionId: string, beforeId?: string) => `${sectionId}/${beforeId ?? ""}`;
+	const accepts = (e: React.DragEvent) =>
+		Array.from(e.dataTransfer.types ?? []).includes(CONTROL_DRAG_TYPE);
+	const drop = (e: React.DragEvent, dst: ControlDest) => {
+		const from = draggedControl(e.dataTransfer);
+		setDropAt(null);
+		if (!from) return;
+		e.preventDefault();
+		e.stopPropagation();
+		const item = findGroupControlIn(from);
+		moveControlTo(from, dst, item ? `“${label(item)}”` : from.buttonId);
+	};
+	// The dragged control, wherever it is in the location (another flyout of the bar too).
+	const findGroupControlIn = (at: ControlAt) =>
+		useRibbonStore
+			.getState()
+			.ribbons[at.location]?.tabs.find((t) => t.id === at.tabId)
+			?.groups.find((g) => g.id === at.groupId)
+			?.buttons.flatMap((b) => [b, ...menuItemsOf(b)])
+			.find((b) => b.id === at.buttonId);
+	// Alt+↑ / Alt+↓: one place earlier or later in its menu, across its sections (#350).
+	const moveBy = (item: RibbonButton, parent: RibbonButton, by: -1 | 1) => {
+		const sections = [...(parent.menu?.sections ?? [])].sort((a, b) => a.sequence - b.sequence);
+		const order = sections.flatMap((sec) =>
+			[...sec.controls]
+				.sort((a, b) => a.sequence - b.sequence)
+				.map((c) => ({ id: c.id, sectionId: sec.id })),
+		);
+		const at = order.findIndex((x) => x.id === item.id);
+		const own = order[at];
+		if (at < 0) return;
+		const sectionItems = (sid: string) => order.filter((x) => x.sectionId === sid);
+		let dst: ControlDest | null = null;
+		if (by < 0) {
+			const prev = order[at - 1];
+			if (!prev) return;
+			dst =
+				prev.sectionId === own.sectionId
+					? intoSection(parent, own.sectionId, prev.id)
+					: // The previous section's end.
+						intoSection(parent, prev.sectionId);
+		} else {
+			const next = order[at + 1];
+			if (!next) return;
+			if (next.sectionId === own.sectionId) {
+				const after = order[at + 2];
+				dst = intoSection(
+					parent,
+					own.sectionId,
+					after?.sectionId === own.sectionId ? after.id : undefined,
+				);
+			} else dst = intoSection(parent, next.sectionId, sectionItems(next.sectionId)[0]?.id);
+		}
+		const moved = moveControlTo(here(item.id), dst, `“${label(item)}”`);
+		// Keep the keyboard on it: it may now be in another section, or be your copy.
+		if (moved)
+			requestAnimationFrame(() =>
+				[...document.querySelectorAll<HTMLElement>("[data-menu-item]")]
+					.find((el) => el.dataset.menuItem === moved)
+					?.focus(),
+			);
+	};
 	const dynamicQuery = (b: RibbonButton) =>
 		isDynamicMenuValue(b.source?.attributes["PopulateDynamically"])
 			? (b.source?.attributes["PopulateQueryCommand"] ?? "a command")
@@ -191,7 +287,16 @@ export function FlyoutMenuPanel({ tab, location }: FlyoutMenuPanelProps) {
 						onDelete={() =>
 							deleteMenuSection(location, tab.id, groupId, parent.id, section.id)
 						}
-						renderItem={renderItem}
+						renderItem={(item, sorted) => renderItem(item, parent, section, sorted)}
+						onDropEnd={(e) => drop(e, intoSection(parent, section.id))}
+						onDragOverEnd={(e) => {
+							if (!accepts(e)) return;
+							e.preventDefault();
+							// The innermost section's end, not its flyout's section's.
+							e.stopPropagation();
+							setDropAt(dropKey(section.id));
+						}}
+						showEndLine={dropAt === dropKey(section.id)}
 					/>
 				))}
 				{sections.length === 0 && !dynamic && (
@@ -213,13 +318,53 @@ export function FlyoutMenuPanel({ tab, location }: FlyoutMenuPanelProps) {
 		);
 	};
 
-	const renderItem = (item: RibbonButton) => {
+	const renderItem = (
+		item: RibbonButton,
+		parent: RibbonButton,
+		section: RibbonMenuSection,
+		sorted: RibbonButton[],
+	) => {
 		const selected = item.id === selectedButtonId;
 		const modern = modernOverrides.get(item.id);
+		// Dropped on its upper half: before it; on its lower half: before the next one.
+		const next = sorted[sorted.indexOf(item) + 1];
+		const beforeOf = (e: React.DragEvent<HTMLElement>) => {
+			const r = e.currentTarget.getBoundingClientRect();
+			return e.clientY < r.top + r.height / 2 ? item.id : next?.id;
+		};
 		return (
 			<div key={item.id}>
-				<div className={styles.itemRow}>
+				{dropAt === dropKey(section.id, item.id) && (
+					<div className={styles.dropLine} aria-hidden />
+				)}
+				<div
+					className={styles.itemRow}
+					onDragOver={(e) => {
+						if (!accepts(e)) return;
+						e.preventDefault();
+						e.stopPropagation();
+						e.dataTransfer.dropEffect = "move";
+						setDropAt(dropKey(section.id, beforeOf(e)));
+					}}
+					onDrop={(e) => drop(e, intoSection(parent, section.id, beforeOf(e)))}
+				>
 					<button
+						draggable
+						data-menu-item={item.id}
+						onDragStart={(e) => {
+							e.dataTransfer.effectAllowed = "move";
+							e.dataTransfer.setData(
+								CONTROL_DRAG_TYPE,
+								JSON.stringify(here(item.id)),
+							);
+						}}
+						onDragEnd={() => setDropAt(null)}
+						aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
+						onKeyDown={(e) => {
+							if (!e.altKey || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
+							e.preventDefault();
+							moveBy(item, parent, e.key === "ArrowUp" ? -1 : 1);
+						}}
 						type="button"
 						className={[
 							styles.item,
@@ -253,6 +398,8 @@ export function FlyoutMenuPanel({ tab, location }: FlyoutMenuPanelProps) {
 							location={location}
 							tabId={tab.id}
 							groupId={groupId}
+							root={root}
+							label={label}
 							// Keep the menu open on its flyout once the item is gone.
 							onDeleted={() =>
 								selectButtonInContext(location, tab.id, groupId, root.id)
@@ -266,7 +413,15 @@ export function FlyoutMenuPanel({ tab, location }: FlyoutMenuPanelProps) {
 	};
 
 	return (
-		<section className={styles.root} aria-label={`Menu of ${label(root)}`}>
+		<section
+			className={styles.root}
+			aria-label={`Menu of ${label(root)}`}
+			onDragLeave={(e) => {
+				// Left the panel: no drop place.
+				if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropAt(null);
+			}}
+			onDrop={() => setDropAt(null)}
+		>
 			<div className={styles.header}>
 				<ChevronDownRegular aria-hidden />
 				<Text weight="semibold" size={300}>
@@ -292,7 +447,11 @@ interface MenuSectionViewProps {
 	onTitle(title: string): void;
 	onDisplayMode(mode: string): void;
 	onDelete(): void;
-	renderItem(item: RibbonButton): ReactNode;
+	renderItem(item: RibbonButton, sorted: RibbonButton[]): ReactNode;
+	/** A drag over or onto the section's end (#350). */
+	onDragOverEnd(e: React.DragEvent): void;
+	onDropEnd(e: React.DragEvent): void;
+	showEndLine: boolean;
 }
 
 function MenuSectionView({
@@ -304,13 +463,16 @@ function MenuSectionView({
 	onDisplayMode,
 	onDelete,
 	renderItem,
+	onDragOverEnd,
+	onDropEnd,
+	showEndLine,
 }: MenuSectionViewProps) {
 	const styles = useStyles();
 	const locLabels = useRibbonStore((s) => s.locLabels);
 	const captionOf = useDisplayText();
 	const items = [...section.controls].sort((a, b) => a.sequence - b.sequence);
 	return (
-		<div className={styles.section}>
+		<div className={styles.section} onDragOver={onDragOverEnd} onDrop={onDropEnd}>
 			<div className={styles.sectionHeader}>
 				{editable ? (
 					<>
@@ -363,7 +525,8 @@ function MenuSectionView({
 					</Caption1>
 				)}
 			</div>
-			{items.map((item) => renderItem(item))}
+			{items.map((item) => renderItem(item, items))}
+			{showEndLine && <div className={styles.dropLine} aria-hidden />}
 			{section.rawContent !== undefined && (
 				<Caption1 className={styles.empty}>Gallery / dynamic content (kept as is)</Caption1>
 			)}
@@ -443,12 +606,17 @@ function ItemActions({
 	location,
 	tabId,
 	groupId,
+	root,
+	label,
 	onDeleted,
 }: {
 	item: RibbonButton;
 	location: RibbonLocation;
 	tabId: string;
 	groupId: string;
+	/** The bar's flyout or split button the menu is of. */
+	root: RibbonButton;
+	label(b: RibbonButton): string;
 	onDeleted(): void;
 }) {
 	const setButtonProp = useRibbonStore((s) => s.setButtonProp);
@@ -456,6 +624,14 @@ function ItemActions({
 	const baseline = useRibbonStore((s) => s.baseline[location]);
 	return (
 		<>
+			<MoveToMenu
+				item={item}
+				location={location}
+				tabId={tabId}
+				groupId={groupId}
+				root={root}
+				label={label}
+			/>
 			<Tooltip content={item.hidden ? "Show item" : "Hide item"} relationship="label">
 				<Button
 					size="small"
@@ -480,5 +656,101 @@ function ItemActions({
 				</Tooltip>
 			)}
 		</>
+	);
+}
+
+/**
+ * Move to (#350): another menu's section anywhere at this location, or the bar after this menu's
+ * flyout. The places it can't go are listed off, saying why.
+ */
+function MoveToMenu({
+	item,
+	location,
+	tabId,
+	groupId,
+	root,
+	label,
+}: {
+	item: RibbonButton;
+	location: RibbonLocation;
+	tabId: string;
+	groupId: string;
+	root: RibbonButton;
+	label(b: RibbonButton): string;
+}) {
+	const [open, setOpen] = useState(false);
+	const ribbon = useRibbonStore((s) => s.ribbons[location]);
+	const src: ControlAt = { location, tabId, groupId, buttonId: item.id };
+	const targets = useMemo(() => {
+		if (!open) return [];
+		const state = useRibbonStore.getState();
+		const out: { key: string; text: string; dst: ControlDest; why?: string }[] = [];
+		// Not the chart designer's tab: it isn't the page's bar.
+		for (const t of (ribbon?.tabs ?? []).filter((x) => !/\.VisualizationTab$/.test(x.id)))
+			for (const g of t.groups)
+				for (const menu of g.buttons.flatMap((b) => [b, ...menuItemsOf(b)]))
+					for (const sec of [...(menu.menu?.sections ?? [])].sort(
+						(a, b) => a.sequence - b.sequence,
+					)) {
+						if (sec.controls.some((c) => c.id === item.id) && sec.controls.length === 1)
+							continue;
+						const dst: ControlDest = {
+							location,
+							tabId: t.id,
+							groupId: g.id,
+							menu: { parentId: menu.id, sectionId: sec.id },
+						};
+						const plan = controlMovePlan(state, src, dst);
+						const title = sec.title && !/^\$/.test(sec.title) ? ` › ${sec.title}` : "";
+						out.push({
+							key: `${menu.id}/${sec.id}`,
+							text: `${label(menu) || menu.id}${(menu.menu?.sections.length ?? 0) > 1 ? title || ` › section ${sec.sequence}` : ""}`,
+							dst,
+							...("blocked" in plan ? { why: plan.blocked } : {}),
+						});
+					}
+		// Out to the bar, right after this menu's flyout.
+		const g = ribbon?.tabs.find((t) => t.id === tabId)?.groups.find((x) => x.id === groupId);
+		const sorted = [...(g?.buttons ?? [])].sort((a, b) => a.sequence - b.sequence);
+		const after = sorted[sorted.findIndex((b) => b.id === root.id) + 1];
+		const bar: ControlDest = {
+			location,
+			tabId,
+			groupId,
+			...(after ? { beforeId: after.id } : {}),
+		};
+		const barPlan = controlMovePlan(state, src, bar);
+		out.unshift({
+			key: "bar",
+			text: `The bar, after ${label(root) || root.id}`,
+			dst: bar,
+			...("blocked" in barPlan ? { why: barPlan.blocked } : {}),
+		});
+		return out;
+		// Worked out when the menu opens.
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [open, ribbon, item.id]);
+	return (
+		<Menu open={open} onOpenChange={(_, d) => setOpen(d.open)}>
+			<MenuTrigger disableButtonEnhancement>
+				<Tooltip content="Move to another menu, or to the bar" relationship="label">
+					<Button size="small" appearance="subtle" icon={<ArrowMoveRegular />} />
+				</Tooltip>
+			</MenuTrigger>
+			<MenuPopover>
+				<MenuList aria-label={`Move ${label(item)} to`}>
+					{targets.map((t) => (
+						<MenuItem
+							key={t.key}
+							disabled={!!t.why}
+							secondaryContent={t.why}
+							onClick={() => moveControlTo(src, t.dst, `“${label(item)}”`)}
+						>
+							{t.text}
+						</MenuItem>
+					))}
+				</MenuList>
+			</MenuPopover>
+		</Menu>
 	);
 }

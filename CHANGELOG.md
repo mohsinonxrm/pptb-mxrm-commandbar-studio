@@ -11,6 +11,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### ✨ Added
 
+- **Move buttons into, out of and within menus (#350).** A flyout or split button's items move
+  like any button, between sections, between menus, and between the bar and a menu, and publish
+  writes only what the move needs.
+  - **How:** drag an item in the menu panel below the bar, or a command in the command designer's
+    Commands list onto another flyout (its lower part puts it in the menu). Alt+↑/↓ moves the
+    selected item one place, across sections, and **Move to** lists every menu at the location,
+    and the bar.
+  - **What publish writes:** yours moves itself (its CustomAction). Microsoft's item re-ordered
+    within its own menu goes in that menu's override (#112). Anything else that isn't yours
+    moves as your copy, with the original hidden (#26), in one undo step.
+  - **Refused, saying why:** a split button or one of Microsoft's flyouts into a menu, a hidden
+    item, a menu filled when it opens, a menu into itself, and an item you've published into a
+    flyout added this session (publish the flyout first).
+
 - **The command designer view (#303).** Edit's **Modern command bar** view is now the
   **Command designer**, laid out like the Power Apps command designer.
   - **The bar:** every command of the location, classic and modern, in Unified Interface's order,
@@ -25,6 +39,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     command), **Duplicate**, **Hide** / **Show**, **Delete** (asks first; Microsoft's buttons hide
     through the display-rule warning instead) and **Switch command bar**.
   - The Classic ribbon view is still where tabs and groups are laid out.
+  - **Its own pane:** the Structure and Solution pane isn't shown beside it. Its Commands list is
+    that pane, in the bar's order, so nothing is listed twice.
+  - **Right-click a command on the bar** for the button's full menu (Edit properties, Hide,
+    Duplicate, Move to, Delete…), with **Add a button before / after** and **Move earlier /
+    later** first.
 
 - **Power Fx commands are shown read-only, with a link to edit them (#211).** A Power Fx command's
   formulas live in its app's command component library, compiled by Power Apps Studio, so CBS
@@ -103,6 +122,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     org's component types for this, since they differ between orgs.
 
 ### 🐛 Fixed
+
+- **Icons on Dynamics 365's bar in the dark theme.** Simulate's and the command designer's
+  white bar drew built-in glyphs in the theme's white, so most commands showed no icon.
+- **A ⋯ button's menu opened in the window's top-left corner** (the command designer's Commands
+  list, the Structure tree): choosing the row re-rendered the ⋯ away. It opens at the row.
+- **Labels naming another entity** (`{!EntityDisplayName:task}`, the activity menus) read as the
+  entity's name, Task, Phone Call and so on, not as the placeholder.
+- **A button your layer already overrides** offers **Edit override**, not a second
+  **Create override** beside **Remove override**.
+- **Publish named the wrong location for an unhide** ("Show … again on the sub-grid" for a main
+  grid button): a hidden control isn't in its own location's ribbon, so another's copy was found.
 
 - **With All apps, one app's modern hide no longer hides a classic button everywhere (#303).**
   Simulate, Why it shows and the command designer took a classic button off the bar when a
