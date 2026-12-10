@@ -113,6 +113,9 @@ interface TabMenuState {
 
 /** The node's own key events, not a nested node's bubbling up. */
 const isOwnEvent = (e: React.SyntheticEvent) => e.target === e.currentTarget;
+/** The tree row an element is in (a ⋯ button's), to open the row's menu at. */
+const rowOf = (el: HTMLElement): HTMLElement =>
+	(el.closest('[role="treeitem"]') as HTMLElement | null) ?? el;
 const isMenuKey = (e: React.KeyboardEvent) =>
 	e.key === "ContextMenu" || (e.shiftKey && e.key === "F10");
 
@@ -347,7 +350,9 @@ export function StructurePane() {
 			aria-label={`Actions for ${label}`}
 			onClick={(e) => {
 				choose();
-				openMenu(e.currentTarget);
+				// At its row: the ⋯ shows only while the row is hovered or focused, and choosing
+				// re-renders it away, which left the menu at the window's corner (#350 review).
+				openMenu(rowOf(e.currentTarget));
 			}}
 		/>
 	);

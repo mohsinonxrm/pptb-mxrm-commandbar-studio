@@ -173,8 +173,12 @@ export function summarizePublish(input: PublishSummaryInput): PublishChange[] {
 
 	for (const id of plan.unhiddenButtonIds) {
 		const b = buttonsNow.get(id) ?? buttonsBefore.get(id);
+		// A hidden control isn't in its own location's merged ribbon, so the id names it there
+		// (Mscrm.HomepageGrid.…); one found elsewhere is another location's copy (#350 review).
+		const named = /^Mscrm\.(HomepageGrid|SubGrid|Form)\./.exec(id)?.[1] as
+			RibbonLocation | undefined;
 		add("show", "Show", b ? buttonName(b.button) : id, {
-			location: b?.location,
+			location: named ?? b?.location,
 			preposition: "again on",
 		});
 	}

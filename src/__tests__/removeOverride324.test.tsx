@@ -501,6 +501,9 @@ describe("#324 — Properties", () => {
 		render();
 		showAll();
 		expect(text()).toContain("Your customizations override this control");
+		// Its override is edited, not a second one created (1.0.0-beta.5).
+		expect(buttonNamed("Create override")).toBeUndefined();
+		expect(buttonNamed("Edit override")).toBeDefined();
 		act(() => buttonNamed("Remove override")!.click());
 		expect(s().removedOverrideIds.entity).toEqual([SEND]);
 		render();
