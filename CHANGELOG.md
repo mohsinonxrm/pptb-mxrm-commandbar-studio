@@ -123,23 +123,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### 🐛 Fixed
 
-- **Icons on Dynamics 365's bar in the dark theme.** Simulate's and the command designer's
-  white bar drew built-in glyphs in the theme's white, so most commands showed no icon.
-- **A ⋯ button's menu opened in the window's top-left corner** (the command designer's Commands
-  list, the Structure tree): choosing the row re-rendered the ⋯ away. It opens at the row.
-- **Labels naming another entity** (`{!EntityDisplayName:task}`, the activity menus) read as the
-  entity's name, Task, Phone Call and so on, not as the placeholder.
-- **A button your layer already overrides** offers **Edit override**, not a second
-  **Create override** beside **Remove override**.
-- **Publish named the wrong location for an unhide** ("Show … again on the sub-grid" for a main
-  grid button): a hidden control isn't in its own location's ribbon, so another's copy was found.
-
 - **With All apps, one app's modern hide no longer hides a classic button everywhere (#303).**
   Simulate, Why it shows and the command designer took a classic button off the bar when a
   migrated modern command hid it in one app only. Now only a hide in every app does, unless that
   app is picked in the App filter.
 
 ---
+
+## [1.0.0-beta.5] - 2026-12-09
+
+UX fixes to 1.0.0-beta.4 (npm `beta`), from a review of 1.1's command designer that applies to 1.0 too (#318).
+
+### 🐛 Fixed
+
+- **Icons on Simulate's bar in the dark theme.** Dynamics 365's bar is white, and built-in glyphs
+  were drawn in the dark theme's white, so most commands showed no icon.
+- **A ⋯ button's menu opened in the window's top-left corner** (the Structure tree): choosing the
+  row re-rendered the ⋯ away. It opens at the row.
+- **Labels naming another entity** (`{!EntityDisplayName:task}`, the activity menus) read as the
+  entity's name, Task, Phone Call and so on, not as the placeholder.
+- **A button your layer already overrides** offers **Edit override**, not a second
+  **Create override** beside **Remove override**.
+- **Publish named the wrong location for an unhide** ("Show … again on the sub-grid" for a main
+  grid button): a hidden control isn't in its own location's ribbon, so another's copy was found.
 
 ## [1.0.0-beta.4] - 2026-12-04
 
