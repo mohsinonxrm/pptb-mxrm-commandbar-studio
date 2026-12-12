@@ -1,3 +1,4 @@
+import { isMenuNotYours } from "@/utils/ribbonMenu";
 import { useRef, useState } from "react";
 import {
 	Badge,
@@ -478,7 +479,11 @@ function GroupCard({
 							button={b}
 							groupId={group.id}
 							text={buttonText(b)}
-							locked={b.managed || isGlobalOobReadOnly(location, tab.id, b)}
+							locked={
+								b.managed ||
+								isGlobalOobReadOnly(location, tab.id, b) ||
+								isMenuNotYours(b)
+							}
 							selected={selectedButtonId === b.id}
 							onSelect={() => onSelectButton(b)}
 							onMenu={(anchor) => onButtonMenu(b, anchor)}
