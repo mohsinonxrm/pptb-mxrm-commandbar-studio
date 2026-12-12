@@ -1,3 +1,4 @@
+import { isMenuNotYours, MENU_NOT_YOURS_NOTE } from "@/utils/ribbonMenu";
 import {
 	Menu,
 	MenuDivider,
@@ -214,11 +215,17 @@ export function ButtonContextMenu({
 							>
 								Duplicate
 							</MenuItem>
-							{targets.length === 0 || locked ? (
+							{targets.length === 0 || locked || isMenuNotYours(button) ? (
 								<MenuItem
 									icon={<ArrowMoveRegular />}
 									disabled
-									secondaryContent={locked ? undefined : "No other groups"}
+									secondaryContent={
+										locked
+											? undefined
+											: isMenuNotYours(button)
+												? MENU_NOT_YOURS_NOTE
+												: "No other groups"
+									}
 								>
 									Move to
 								</MenuItem>
