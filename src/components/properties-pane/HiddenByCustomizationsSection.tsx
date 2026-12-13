@@ -42,11 +42,23 @@ const useStyles = makeStyles({
 export function HiddenByCustomizationsSection() {
 	const styles = useStyles();
 	const layers = useRibbonStore((s) => s.layers);
+	// A tab or group hidden this session is on the canvas with Show (#323 review): not twice.
+	const canvasHidden = useRibbonStore((s) => {
+		const ids = new Set<string>();
+		for (const def of Object.values(s.ribbons))
+			for (const t of def.tabs) {
+				if (t.hidden) ids.add(t.id);
+				for (const g of t.groups) if (g.hidden) ids.add(g.id);
+			}
+		return [...ids].join("|");
+	});
 	const pendingUnhides = useRibbonStore((s) => s.pendingUnhides);
 	const setLayerHideUnhidden = useRibbonStore((s) => s.setLayerHideUnhidden);
 
 	const rows = (["entity", "application"] as LayerScope[]).flatMap((scope) =>
-		(layers[scope]?.hides ?? []).map((h) => ({ scope, ...h })),
+		(layers[scope]?.hides ?? [])
+			.filter((h) => !canvasHidden.split("|").includes(h.location))
+			.map((h) => ({ scope, ...h })),
 	);
 	if (rows.length === 0) return null;
 

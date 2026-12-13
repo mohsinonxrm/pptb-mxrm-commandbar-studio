@@ -22,13 +22,15 @@ import {
 	foldIntoOwnContainers,
 	hideActionsOf,
 	ownControlIds,
+	overriddenControlIds,
 	type RibbonDiffParts,
 } from "@/services/ribbonDiffMerge";
 import { findLayerOrphans, resolveEntityToken, type LayerOrphan } from "@/services/layerOrphans";
 import { applyLayerOwnership } from "@/utils/ribbonProvenance";
-import { resolveDisplayLabel } from "@/utils/displayLabel";
+import { locLabelId, resolveDisplayLabel } from "@/utils/displayLabel";
 import { groupControls, removeMenuItem } from "@/utils/ribbonMenu";
 import { OPEN_RECORD_ITEM_COMMAND_ID } from "@/utils/openRecordItem";
+import { plural } from "@/utils/plural";
 
 const dataverseAPI = (window as Window & typeof globalThis).dataverseAPI!;
 
@@ -426,7 +428,7 @@ function resolveLabelsIn(
 				for (const button of groupControls(group)) {
 					for (const section of button.menu?.sections ?? []) {
 						const token = section.attributes?.["Title"];
-						if (token?.startsWith("$LocLabels:"))
+						if (locLabelId(token))
 							section.title = resolveDisplayLabel(token, locLabels, languageCode);
 					}
 					const src = button.source;
@@ -439,7 +441,7 @@ function resolveLabelsIn(
 						[src.tooltipBodyToken, "tooltipBody"],
 					];
 					for (const [token, field] of pairs) {
-						if (token?.startsWith("$LocLabels:"))
+						if (locLabelId(token))
 							button[field] = resolveDisplayLabel(token, locLabels, languageCode);
 					}
 				}
@@ -616,10 +618,11 @@ export async function fetchRibbonWorkspace(
 		if (tabs.length > 0)
 			logs.logInfo(
 				"ribbon",
-				`Loaded tab(s) ${tabs.join(", ")} from the entity's unmanaged layer.`,
+				`Loaded ${tabs.length === 1 ? "tab" : "tabs"} ${tabs.join(", ")} from the entity's unmanaged layer.`,
 			);
 		const own = ownControlIds(entityLayer);
-		for (const def of Object.values(entity.ribbons)) applyLayerOwnership(def, own);
+		const overridden = overriddenControlIds(entityLayer);
+		for (const def of Object.values(entity.ribbons)) applyLayerOwnership(def, own, overridden);
 		logReconciled(
 			"RetrieveEntityRibbon",
 			reconcileWithLayer(Object.values(entity.ribbons), entity, entityLayer, [
@@ -629,7 +632,11 @@ export async function fetchRibbonWorkspace(
 	}
 	if (appLayer) {
 		addLayerTabs({ Application: application.ribbon }, appLayer, null, appLabels);
-		applyLayerOwnership(application.ribbon, ownControlIds(appLayer));
+		applyLayerOwnership(
+			application.ribbon,
+			ownControlIds(appLayer),
+			overriddenControlIds(appLayer),
+		);
 		logReconciled(
 			"RetrieveApplicationRibbon",
 			reconcileWithLayer([application.ribbon], application, appLayer),
@@ -670,8 +677,8 @@ export async function fetchRibbonWorkspace(
 	if (orphans.length > 0) {
 		logs.logWarn(
 			"ribbon",
-			`${orphans.length} element(s) of the entity's unmanaged customizations aren't on the canvas — the ribbon ` +
-				`doesn't return them (see "Orphaned customizations"): ${orphans.map((o) => `${o.id} at ${o.location}`).join(", ")}.`,
+			`${plural(orphans.length, "element")} of the entity's unmanaged customizations ${orphans.length === 1 ? "isn't" : "aren't"} on the canvas — the ribbon ` +
+				`doesn't return ${orphans.length === 1 ? "it" : "them"} (see "Orphaned customizations"): ${orphans.map((o) => `${o.id} at ${o.location}`).join(", ")}.`,
 		);
 	}
 

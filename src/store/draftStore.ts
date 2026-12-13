@@ -142,6 +142,8 @@ const WATCHED: (keyof RibbonStoreState)[] = [
 	"pendingUnhides",
 	"customisedCommandIds",
 	"uncustomisedCommandIds",
+	"uncustomisedRuleIds",
+	"removedOverrideIds",
 	"baseline",
 	"baselineCommands",
 	"baselineEnableRules",

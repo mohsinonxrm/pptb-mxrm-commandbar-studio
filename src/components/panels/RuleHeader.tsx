@@ -6,6 +6,8 @@ import { RenameId } from "@/components/panels/RenameId";
 import { useRibbonStore } from "@/store/ribbonStore";
 import { useUIStore } from "@/store/uiStore";
 import { isSystemRibbonId } from "@/utils/ribbonProvenance";
+import { useRuleProvenance } from "@/hooks/useRuleProvenance";
+import { isRuleReadOnly } from "@/utils/ruleProvenance";
 
 /**
  * The rule view's part of the drawer header (#186): its id with copy, Rename
@@ -37,6 +39,8 @@ export function RuleHeader({ ruleId, kind }: { ruleId: string; kind: "enable" | 
 	const renameDisplayRuleId = useRibbonStore((s) => s.renameDisplayRuleId);
 	const openRuleEditor = useUIStore((s) => s.openRuleEditor);
 	const [renaming, setRenaming] = useState(false);
+	// A rule being uncustomised or needing a reload keeps its id (#325).
+	const readOnly = isRuleReadOnly(useRuleProvenance(kind, ruleId));
 
 	const rename = (next: string) => {
 		const renamed =
@@ -67,7 +71,8 @@ export function RuleHeader({ ruleId, kind }: { ruleId: string; kind: "enable" | 
 							hideLabel
 							action={
 								// Microsoft's rules keep their ids: commands everywhere use them.
-								!isSystemRibbonId(ruleId) && (
+								!isSystemRibbonId(ruleId) &&
+								!readOnly && (
 									<Tooltip content="Rename rule ID" relationship="label">
 										<Button
 											appearance="subtle"

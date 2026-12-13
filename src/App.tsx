@@ -38,6 +38,7 @@ import { groupControls } from "@/utils/ribbonMenu";
 import { annotateRecentPublish } from "@/services/layerOrphans";
 import { recentPublishOf } from "@/utils/recentPublish";
 import { useModernCommandsLoader } from "@/hooks/useModernCommands";
+import { plural } from "@/utils/plural";
 
 export function App() {
 	const setSolutions = useSessionStore((s) => s.setSolutions);
@@ -77,7 +78,7 @@ export function App() {
 	// ribbon can be exported, edited, and re-imported. CBS now enforces the
 	// same workflow up-front.
 	useEffect(() => {
-		logInfo("runtime", "Loading solutions and current user...");
+		logInfo("runtime", "Loading solutions and current user…");
 		// An answer from the previous connection must not land after a switch (#120).
 		let cancelled = false;
 
@@ -87,7 +88,7 @@ export function App() {
 				setSolutions(sols);
 				logInfo(
 					"runtime",
-					`Loaded ${sols.length} solution(s). Pick one to load its entities.`,
+					`Loaded ${plural(sols.length, "solution")}. Pick one to load its entities.`,
 				);
 			})
 			.catch((error) => {
@@ -198,7 +199,7 @@ export function App() {
 		setRibbonLoadError(null);
 		setLayerReadError(null);
 		setRibbonLoadStep(null);
-		logInfo("ribbon", `Loading ribbon workspace for ${activeEntity.logicalName}...`);
+		logInfo("ribbon", `Loading ribbon workspace for ${activeEntity.logicalName}…`);
 
 		// The managed solutions' label texts, for the canvas only (#6): the load
 		// doesn't wait for them; the captions update when they arrive.

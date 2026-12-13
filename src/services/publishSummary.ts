@@ -1,6 +1,7 @@
 import { LOCATION_INFO } from "@/constants/locationInfo";
 import type { ScopePlan } from "@/services/publishPlan";
 import { classifyButtons, indexButtons } from "@/services/xmlGenerator";
+import { groupControls } from "@/utils/ribbonMenu";
 import type {
 	CommandDefinition,
 	RibbonButton,
@@ -90,6 +91,10 @@ export function summarizePublish(input: PublishSummaryInput): PublishChange[] {
 		{ kind: "tab" | "group"; label: string; location: RibbonLocation }
 	>();
 	const tabsNow = new Map<string, { label: string; location: RibbonLocation }>();
+	const containersNow = new Map<
+		string,
+		{ kind: "tab" | "group"; label: string; location: RibbonLocation }
+	>();
 	for (const { current, baseline } of input.locations) {
 		for (const { button } of indexButtons(current).values())
 			if (!buttonsNow.has(button.id))
@@ -110,8 +115,20 @@ export function summarizePublish(input: PublishSummaryInput): PublishChange[] {
 					location: baseline.location,
 				});
 		}
-		for (const tab of current.tabs)
+		for (const tab of current.tabs) {
 			tabsNow.set(tab.id, { label: tab.label, location: current.location });
+			containersNow.set(tab.id, {
+				kind: "tab",
+				label: tab.label,
+				location: current.location,
+			});
+			for (const g of tab.groups)
+				containersNow.set(g.id, {
+					kind: "group",
+					label: g.label,
+					location: current.location,
+				});
+		}
 	}
 	const moved = new Set(plan.movedButtons.map((m) => m.id));
 
@@ -156,8 +173,12 @@ export function summarizePublish(input: PublishSummaryInput): PublishChange[] {
 
 	for (const id of plan.unhiddenButtonIds) {
 		const b = buttonsNow.get(id) ?? buttonsBefore.get(id);
+		// A hidden control isn't in its own location's merged ribbon, so the id names it there
+		// (Mscrm.HomepageGrid.…); one found elsewhere is another location's copy (#350 review).
+		const named = /^Mscrm\.(HomepageGrid|SubGrid|Form)\./.exec(id)?.[1] as
+			RibbonLocation | undefined;
 		add("show", "Show", b ? buttonName(b.button) : id, {
-			location: b?.location,
+			location: named ?? b?.location,
 			preposition: "again on",
 		});
 	}
@@ -177,6 +198,24 @@ export function summarizePublish(input: PublishSummaryInput): PublishChange[] {
 			preposition: "from",
 		});
 	}
+	// Hidden and shown tabs and groups (#323).
+	for (const [ids, kind, verb, preposition] of [
+		[plan.hiddenContainerIds ?? [], "hide", "Hide", "on"],
+		[plan.unhiddenContainerIds ?? [], "show", "Show", "again on"],
+	] as const)
+		for (const id of ids) {
+			// Its name now: it may have been renamed this session.
+			const c = containersNow.get(id) ?? containersBefore.get(id);
+			add(
+				kind,
+				`${verb} ${c?.kind === "group" ? "group" : "tab"}`,
+				c ? titleOf(c.label) : id,
+				{
+					location: c?.location,
+					preposition,
+				},
+			);
+		}
 	for (const id of plan.deletedContainerIds) {
 		const c = containersBefore.get(id);
 		add(
@@ -239,6 +278,22 @@ export function summarizePublish(input: PublishSummaryInput): PublishChange[] {
 	for (const id of plan.editedDisplayRuleIds)
 		if (loadedDisplay.has(id)) add("change", "Change display rule", id);
 		else add("new", "Add display rule", id);
+	for (const id of plan.removedOverrideIds ?? []) {
+		const b = input.locations
+			.flatMap((l) => l.current.tabs.flatMap((t) => t.groups.flatMap(groupControls)))
+			.find((c) => c.id === id);
+		add("change", "Remove your override of", b ? buttonName(b) : id, {
+			detail: "(the original shows again)",
+		});
+	}
+	for (const id of plan.uncustomisedEnableRuleIds ?? [])
+		add("change", "Remove your copy of enable rule", id, {
+			detail: "(the original applies again)",
+		});
+	for (const id of plan.uncustomisedDisplayRuleIds ?? [])
+		add("change", "Remove your copy of display rule", id, {
+			detail: "(the original applies again)",
+		});
 	for (const id of plan.editedLocLabelIds) add("change", "Change the translations of", id);
 
 	return [...rows.values()].map(({ change, locations, preposition }) =>

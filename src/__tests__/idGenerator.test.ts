@@ -4,6 +4,7 @@ import {
 	generateCommandId,
 	generateRuleId,
 	generateLocLabelId,
+	newButtonIds,
 } from "@/utils/idGenerator";
 
 // Note: generateRibbonId reads publisherPrefix from sessionStore (defaults to "new" when store is not set up)
@@ -89,5 +90,19 @@ describe("ruleNameFromCommandId", () => {
 		);
 		expect(ruleNameFromCommandId("Mscrm.AssignSelectedRecord")).toBe("AssignSelectedRecord");
 		expect(ruleNameFromCommandId("")).toBe("Rule");
+	});
+});
+
+describe("#310 sentence-case labels give the same ids as Title Case ones", () => {
+	it("capitalizes a word after a space before removing the spaces", () => {
+		const ids = (label: string) => generateRibbonId("account", label, "Group", new Set());
+		expect(ids("New group")).toBe(ids("New Group"));
+		expect(ids("New group")).toMatch(/\.NewGroup\.Group$/);
+		expect(ids("Credit Check")).toMatch(/\.CreditCheck\.Group$/);
+	});
+
+	it("does the same for a new button's ids", () => {
+		const { id } = newButtonIds("cbstest", "account", "HomepageGrid", "New button", new Set());
+		expect(id).toBe("cbstest.account.HomepageGrid.NewButton.Button");
 	});
 });

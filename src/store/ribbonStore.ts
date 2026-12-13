@@ -17,6 +17,7 @@ import type {
 	RibbonMenuSection,
 } from "@/types/ribbon";
 import {
+	layerDefinitionsOf,
 	layerSnapshotFromParts,
 	locLabelsFromParts,
 	type LayerSnapshot,
@@ -25,6 +26,7 @@ import {
 	applyPublishedLayer,
 	ownContainerIds as ownContainerIdsOf,
 	ownControlIds,
+	overriddenControlIds,
 	type RibbonDiffParts,
 } from "@/services/ribbonDiffMerge";
 import type { LayerOrphan } from "@/services/layerOrphans";
@@ -47,10 +49,15 @@ import { buttonLabelId, buttonTooltipBodyId, buttonTooltipTitleId } from "@/util
 import { isPlatformText, resolveDisplayLabel } from "@/utils/displayLabel";
 import { isReadOnlyControlKind, renameCommandInXml } from "@/utils/controlKinds";
 import { useRuntimeLogStore } from "@/store/runtimeLogStore";
-import { canDeleteControl, canDeleteGroup, canDeleteTab } from "@/utils/ribbonProvenance";
+import {
+	canDeleteControl,
+	canDeleteGroup,
+	canDeleteTab,
+	refreshLayerOwnership,
+} from "@/utils/ribbonProvenance";
 import { onSolutionSwitch, useSessionStore } from "@/store/sessionStore";
 import { useSelectionStore } from "@/store/selectionStore";
-import { newButtonBlockedReason, newGroupBlockedReason } from "@/utils/globalTab";
+import { isGlobalTab, newButtonBlockedReason, newGroupBlockedReason } from "@/utils/globalTab";
 import {
 	OPEN_RECORD_ITEM_COMMAND_ID,
 	OPEN_RECORD_ITEM_LOCATIONS,
@@ -60,9 +67,17 @@ import {
 	openRecordCarriers,
 	openRecordCommandUsers,
 } from "@/utils/openRecordItem";
+import { plural } from "@/utils/plural";
 
 /** A ribbon scope with its own unmanaged layer: the table, or the application ribbon. */
 export type LayerScope = "entity" | "application";
+
+/** Enable or display rule: Dataverse lets the two kinds share an id (e.g. Mscrm.CanWritePrimary). */
+export type RuleKind = "enable" | "display";
+/** Rule ids by kind (#325). */
+export type RuleIds = Record<RuleKind, string[]>;
+const NO_RULES: RuleIds = { enable: [], display: [] };
+const NO_SCOPE_RULES: Record<LayerScope, RuleIds> = { entity: NO_RULES, application: NO_RULES };
 
 /** Platform display rules that are never both true: together they hide a button on every client. */
 export const HIDE_DISPLAY_RULES = ["Mscrm.HideOnModern", "Mscrm.ShowOnlyOnModern"] as const;
@@ -101,6 +116,8 @@ export type WorkspaceSnapshot = Pick<
 	| "pendingOrphanDeletes"
 	| "customisedCommandIds"
 	| "uncustomisedCommandIds"
+	| "uncustomisedRuleIds"
+	| "removedOverrideIds"
 >;
 
 export type RibbonStoreState = {
@@ -157,6 +174,21 @@ export type RibbonStoreState = {
 	 * read-only and can't be customised again until then (#31).
 	 */
 	reloadRequiredCommandIds: string[];
+	/**
+	 * Rules whose copy in that scope's layer is removed on publish (#325, "Uncustomise"), per
+	 * scope as for commands.
+	 */
+	uncustomisedRuleIds: Record<LayerScope, RuleIds>;
+	/** Rules uncustomised and published: read-only until the entity is reloaded (#325). */
+	reloadRequiredRuleIds: RuleIds;
+	/**
+	 * Controls whose override in that scope's layer is removed on publish (#324, "Remove
+	 * override"), so the original control shows again. The canvas shows the control as loaded
+	 * (the override): the original is only known after reloading the entity.
+	 */
+	removedOverrideIds: Record<LayerScope, string[]>;
+	/** Overrides removed and published: the control waits for a reload (#324). */
+	reloadRequiredOverrideIds: string[];
 	commands: CommandDefinition[];
 	displayRules: DisplayRule[];
 	enableRules: EnableRule[];
@@ -247,6 +279,16 @@ export interface RibbonStore extends RibbonStoreState {
 	 * when nothing moved.
 	 */
 	moveButton(src: DragSource, dst: DragTarget): string | null;
+	/**
+	 * Puts a button in a group with this exact Sequence (Simulate's bar, #191 C5: the Sequence
+	 * the platform's merge draws where it was dropped). A button that isn't yours moves as your
+	 * copy, the original hidden, as moveButton does; one that isn't yours with a menu doesn't
+	 * move. Returns the id of the button placed, or null when nothing moved.
+	 */
+	placeButton(
+		src: DragSource,
+		dst: { location: RibbonLocation; tabId: string; groupId: string; sequence: number },
+	): string | null;
 	setButtonProp(
 		location: RibbonLocation,
 		tabId: string,
@@ -301,6 +343,16 @@ export interface RibbonStore extends RibbonStoreState {
 		template: string,
 	): void;
 	deleteGroup(location: RibbonLocation, tabId: string, groupId: string): void;
+	/**
+	 * Hides or shows a loaded tab (`groupId` null) or group with a HideCustomAction at its id
+	 * (#323). A new one isn't hidden: it can be deleted.
+	 */
+	setContainerHidden(
+		location: RibbonLocation,
+		tabId: string,
+		groupId: string | null,
+		hidden: boolean,
+	): void;
 	createTab(location: RibbonLocation, tabDef: Partial<RibbonTab>): void;
 	renameTab(location: RibbonLocation, tabId: string, newLabel: string): void;
 	deleteTab(location: RibbonLocation, tabId: string): void;
@@ -351,6 +403,22 @@ export interface RibbonStore extends RibbonStoreState {
 	uncustomiseCommand(commandId: string, scope: LayerScope): void;
 	/** Discards this session's customise / uncustomise / edits of a command (back to as loaded). */
 	discardCommandChanges(commandId: string): void;
+	/**
+	 * "Uncustomise" a rule (#325): its copy in `scope`'s layer is removed on publish, so the
+	 * original applies again. Session edits of the rule are discarded (the UI confirms first).
+	 */
+	uncustomiseRule(kind: RuleKind, ruleId: string, scope: LayerScope): void;
+	/** Discards this session's uncustomise / edits of a loaded rule (back to as loaded). */
+	discardRuleChanges(kind: RuleKind, ruleId: string): void;
+	/**
+	 * "Remove override" (#324): the override your layer has of a control that isn't yours is
+	 * removed on publish, so the original shows again. Every place of the control in the scope is
+	 * put back as loaded, discarding this session's edits of it (the UI confirms first). Returns
+	 * false when the loaded control isn't an override of your layer.
+	 */
+	removeOverride(location: RibbonLocation, buttonId: string): boolean;
+	/** Undoes a pending Remove override (#324). */
+	keepOverride(scope: LayerScope, buttonId: string): void;
 	/**
 	 * Turns the override of opening a grid row (Mscrm.OpenRecordItem, #22) on
 	 * or off for the home grid or the sub-grid (see utils/openRecordItem). On:
@@ -488,6 +556,8 @@ export function workspaceOf(state: RibbonStoreState): WorkspaceSnapshot {
 		pendingOrphanDeletes: state.pendingOrphanDeletes,
 		customisedCommandIds: state.customisedCommandIds,
 		uncustomisedCommandIds: state.uncustomisedCommandIds,
+		uncustomisedRuleIds: state.uncustomisedRuleIds,
+		removedOverrideIds: state.removedOverrideIds,
 	};
 }
 
@@ -633,6 +703,13 @@ export function hasPendingChanges(state: RibbonStoreState): boolean {
 		state.uncustomisedCommandIds.entity.length +
 			state.uncustomisedCommandIds.application.length >
 			0 ||
+		(["entity", "application"] as const).some(
+			(scope) =>
+				state.uncustomisedRuleIds[scope].enable.length +
+					state.uncustomisedRuleIds[scope].display.length >
+				0,
+		) ||
+		state.removedOverrideIds.entity.length + state.removedOverrideIds.application.length > 0 ||
 		!same(state.ribbons, state.baseline) ||
 		!same(state.commands, state.baselineCommands) ||
 		!same(state.enableRules, state.baselineEnableRules) ||
@@ -863,6 +940,20 @@ export function isLoadedControl(
 	);
 }
 
+/** The control as loaded (or published this session) at the location, menu items included. */
+export function loadedControlOf(
+	state: Pick<RibbonStoreState, "baseline">,
+	location: RibbonLocation,
+	id: string,
+): RibbonButton | undefined {
+	for (const t of state.baseline[location]?.tabs ?? [])
+		for (const g of t.groups) {
+			const b = groupControls(g).find((x) => x.id === id);
+			if (b) return b;
+		}
+	return undefined;
+}
+
 /** Logs why an add or move to the global command bar was refused (#166); true when it was. */
 function refusedOnGlobalTab(what: string, reason: string | undefined): boolean {
 	if (!reason) return false;
@@ -987,6 +1078,198 @@ function loadedCommands(state: RibbonStoreState, commandId: string): CommandDefi
 	return state.commands.map((c) => (c.id === commandId ? loaded : c));
 }
 
+/** `kind`'s rules of `state` with `ruleId` back to its loaded definition (the same array when unchanged). */
+function loadedRules(state: RibbonStoreState, kind: RuleKind, ruleId: string) {
+	const [rules, baseline] =
+		kind === "enable"
+			? [state.enableRules, state.baselineEnableRules]
+			: [state.displayRules, state.baselineDisplayRules];
+	const loaded = baseline.find((r) => r.id === ruleId);
+	const current = rules.find((r) => r.id === ruleId);
+	if (!loaded || !current || jsonEqual(loaded, current)) return rules;
+	return rules.map((r) => (r.id === ruleId ? loaded : r));
+}
+
+/** `lists` without `ruleId` of `kind` in either scope (#325). */
+const withoutRule = (
+	lists: Record<LayerScope, RuleIds>,
+	kind: RuleKind,
+	ruleId: string,
+): Record<LayerScope, RuleIds> => ({
+	entity: { ...lists.entity, [kind]: lists.entity[kind].filter((id) => id !== ruleId) },
+	application: {
+		...lists.application,
+		[kind]: lists.application[kind].filter((id) => id !== ruleId),
+	},
+});
+
+/** The layer a location's customizations are written to. */
+export const scopeOf = (location: RibbonLocation): LayerScope =>
+	location === "Application" ? "application" : "entity";
+
+/**
+ * `buttonId` put back in `def` where and as it is in `loaded` (#324): every place of it in a
+ * group (a moved one included) is taken out, and each loaded place is put back at its loaded
+ * position. Only for a control placed in a group, not a menu item. Changes `def` in place;
+ * returns whether the control was put back somewhere.
+ */
+function restoreLoadedControl(
+	def: RibbonDefinition,
+	loaded: RibbonDefinition,
+	buttonId: string,
+): boolean {
+	for (const tab of def.tabs)
+		for (const group of tab.groups)
+			group.buttons = group.buttons.filter((b) => b.id !== buttonId);
+	let restored = false;
+	for (const tab of loaded.tabs)
+		for (const group of tab.groups)
+			group.buttons.forEach((b, i) => {
+				if (b.id !== buttonId) return;
+				const target = def.tabs
+					.find((t) => t.id === tab.id)
+					?.groups.find((g) => g.id === group.id);
+				if (!target) return;
+				target.buttons.splice(Math.min(i, target.buttons.length), 0, structuredClone(b));
+				restored = true;
+			});
+	return restored;
+}
+
+/**
+ * Whether `buttonId` differs anywhere in `location`'s scope from how it was loaded (#324): any
+ * place of it, moved or changed. Remove override discards that, so the UI confirms first.
+ */
+export function overrideControlChanged(
+	state: Pick<RibbonStoreState, "ribbons" | "baseline">,
+	location: RibbonLocation,
+	buttonId: string,
+): boolean {
+	const locations: RibbonLocation[] =
+		scopeOf(location) === "entity" ? ENTITY_LOCATIONS : ["Application"];
+	return locations.some(
+		(l) =>
+			controlPlaces(state.ribbons[l], buttonId) !==
+			controlPlaces(state.baseline[l], buttonId),
+	);
+}
+
+/** Where and how `buttonId` is placed in `def`'s groups, as one comparable string (#324). */
+function controlPlaces(def: RibbonDefinition, buttonId: string): string {
+	return def.tabs
+		.flatMap((t) =>
+			t.groups.flatMap((g) =>
+				g.buttons
+					.map((b, i) => ({ b, i }))
+					.filter(({ b }) => b.id === buttonId)
+					.map(({ b, i }) => `${t.id}/${g.id}/${i}:${JSON.stringify(b)}`),
+			),
+		)
+		.join("|");
+}
+
+/** Whether a control's override is being removed or was and waits for a reload (#324). */
+export function isOverrideLocked(
+	state: Pick<RibbonStoreState, "removedOverrideIds" | "reloadRequiredOverrideIds">,
+	buttonId: string,
+): boolean {
+	return (
+		state.reloadRequiredOverrideIds.includes(buttonId) ||
+		state.removedOverrideIds.entity.includes(buttonId) ||
+		state.removedOverrideIds.application.includes(buttonId)
+	);
+}
+
+/** Whether a rule is being uncustomised or needs a reload (#325): it must not be changed. */
+export function isRuleLocked(state: RibbonStoreState, kind: RuleKind, ruleId: string): boolean {
+	return (
+		state.reloadRequiredRuleIds[kind].includes(ruleId) ||
+		state.uncustomisedRuleIds.entity[kind].includes(ruleId) ||
+		state.uncustomisedRuleIds.application[kind].includes(ruleId)
+	);
+}
+
+/**
+ * The state a load gives (#16, #115): the workspace and its baseline share one copy of what was
+ * loaded (#111, see hasPendingChanges), each with its own lists; nothing is pending. Pure, so a
+ * draft can also be rebuilt over another entity's load without touching the store.
+ */
+export function loadedState(seed: RibbonWorkspaceSeed): RibbonStoreState {
+	// One copy of what was loaded, shared by the workspace and its baseline (#111): see
+	// hasPendingChanges. Each gets its own lists.
+	const ribbons = cloneRibbons(seed.ribbons);
+	const commands: CommandDefinition[] = JSON.parse(JSON.stringify(seed.commands));
+	const displayRules: DisplayRule[] = JSON.parse(JSON.stringify(seed.displayRules));
+	const enableRules: EnableRule[] = JSON.parse(JSON.stringify(seed.enableRules));
+	const locLabels: LocLabel[] = JSON.parse(JSON.stringify(seed.locLabels));
+	return {
+		ribbons,
+		baseline: { ...ribbons },
+		commands,
+		displayRules,
+		enableRules,
+		baselineCommands: [...commands],
+		baselineDisplayRules: [...displayRules],
+		baselineEnableRules: [...enableRules],
+		locLabels,
+		baselineLocLabels: [...locLabels],
+		layers: { ...NO_LAYERS, ...(seed.layers ?? {}) },
+		pendingUnhides: { ...NO_UNHIDES },
+		orphans: { entity: [], application: [], ...(seed.orphans ?? {}) },
+		pendingOrphanDeletes: { ...NO_UNHIDES },
+		baseLanguageCode: seed.baseLanguageCode ?? 1033,
+		baseLanguageUnknown: seed.baseLanguageUnknown ?? false,
+		labelsUnknown: seed.labelsUnknown ?? false,
+		customisedCommandIds: [],
+		uncustomisedCommandIds: { entity: [], application: [] },
+		reloadRequiredCommandIds: [],
+		uncustomisedRuleIds: NO_SCOPE_RULES,
+		reloadRequiredRuleIds: NO_RULES,
+		removedOverrideIds: { entity: [], application: [] },
+		reloadRequiredOverrideIds: [],
+		templates: [...(seed.templates ?? [])],
+		conflicts: [...(seed.conflicts ?? [])],
+		mutationsSincePublish: 0,
+		past: [],
+		future: [],
+	};
+}
+
+/**
+ * What putting `workspace` (a saved draft, #16) on top of `state` changes: the workspace, without
+ * un-hides of hides the layer no longer has (they would publish nothing).
+ */
+export function restoredChange(
+	state: RibbonStoreState,
+	workspace: WorkspaceSnapshot,
+): WorkspaceSnapshot {
+	const stillHidden = (scope: LayerScope) => {
+		const snap = state.layers[scope];
+		return snap
+			? workspace.pendingUnhides[scope].filter((id) =>
+					snap.hides.some((h) => h.location === id),
+				)
+			: workspace.pendingUnhides[scope];
+	};
+	// …nor removals of overrides the layer no longer has (#324 review).
+	const stillOverridden = (scope: LayerScope) => {
+		const ids = state.layers[scope]?.overriddenIds;
+		const removed = workspace.removedOverrideIds?.[scope] ?? [];
+		return ids ? removed.filter((id) => ids.includes(id)) : removed;
+	};
+	return {
+		...workspace,
+		pendingUnhides: {
+			entity: stillHidden("entity"),
+			application: stillHidden("application"),
+		},
+		removedOverrideIds: {
+			entity: stillOverridden("entity"),
+			application: stillOverridden("application"),
+		},
+	};
+}
+
 export const useRibbonStore = create<RibbonStore>()(
 	subscribeWithSelector((set, get) => ({
 		ribbons: cloneRibbons(EMPTY_RIBBONS),
@@ -1005,6 +1288,10 @@ export const useRibbonStore = create<RibbonStore>()(
 		customisedCommandIds: [],
 		uncustomisedCommandIds: { entity: [], application: [] },
 		reloadRequiredCommandIds: [],
+		uncustomisedRuleIds: NO_SCOPE_RULES,
+		reloadRequiredRuleIds: NO_RULES,
+		removedOverrideIds: { entity: [], application: [] },
+		reloadRequiredOverrideIds: [],
 		commands: [],
 		displayRules: [],
 		enableRules: [],
@@ -1052,62 +1339,14 @@ export const useRibbonStore = create<RibbonStore>()(
 		},
 
 		loadWorkspace(seed) {
-			// One copy of what was loaded, shared by the workspace and its baseline (#111): see
-			// hasPendingChanges. Each gets its own lists.
-			const ribbons = cloneRibbons(seed.ribbons);
-			const commands: CommandDefinition[] = JSON.parse(JSON.stringify(seed.commands));
-			const displayRules: DisplayRule[] = JSON.parse(JSON.stringify(seed.displayRules));
-			const enableRules: EnableRule[] = JSON.parse(JSON.stringify(seed.enableRules));
-			const locLabels: LocLabel[] = JSON.parse(JSON.stringify(seed.locLabels));
-			set({
-				ribbons,
-				baseline: { ...ribbons },
-				commands,
-				displayRules,
-				enableRules,
-				baselineCommands: [...commands],
-				baselineDisplayRules: [...displayRules],
-				baselineEnableRules: [...enableRules],
-				locLabels,
-				baselineLocLabels: [...locLabels],
-				layers: { ...NO_LAYERS, ...(seed.layers ?? {}) },
-				pendingUnhides: { ...NO_UNHIDES },
-				orphans: { entity: [], application: [], ...(seed.orphans ?? {}) },
-				pendingOrphanDeletes: { ...NO_UNHIDES },
-				baseLanguageCode: seed.baseLanguageCode ?? 1033,
-				baseLanguageUnknown: seed.baseLanguageUnknown ?? false,
-				labelsUnknown: seed.labelsUnknown ?? false,
-				customisedCommandIds: [],
-				uncustomisedCommandIds: { entity: [], application: [] },
-				reloadRequiredCommandIds: [],
-				templates: [...(seed.templates ?? [])],
-				conflicts: [...(seed.conflicts ?? [])],
-				mutationsSincePublish: 0,
-				past: [],
-				future: [],
-			});
+			set(loadedState(seed));
 			if (openBatch) openBatch = { snapshot: workspaceOf(get()), meta: null };
 		},
 
 		restoreWorkspace(workspace, detail) {
 			const copy: WorkspaceSnapshot = JSON.parse(JSON.stringify(workspace));
 			set((state) => {
-				// An un-hide of a hide the layer no longer has would publish nothing.
-				const stillHidden = (scope: LayerScope) => {
-					const snap = state.layers[scope];
-					return snap
-						? copy.pendingUnhides[scope].filter((id) =>
-								snap.hides.some((h) => h.location === id),
-							)
-						: copy.pendingUnhides[scope];
-				};
-				const change = {
-					...copy,
-					pendingUnhides: {
-						entity: stillHidden("entity"),
-						application: stillHidden("application"),
-					},
-				};
+				const change = restoredChange(state, copy);
 				// Nothing to restore (the server has it all): not a change. Key order doesn't
 				// count, as in hasPendingChanges (#111).
 				if (jsonEqual(workspaceOf({ ...state, ...change }), workspaceOf(state)))
@@ -1202,6 +1441,8 @@ export const useRibbonStore = create<RibbonStore>()(
 			// the original instead — Ribbon Workbench's "Customise Button" — as
 			// one undo step (#26).
 			const state = get();
+			// Its override is being removed, or was (#324): no copy either.
+			if (isOverrideLocked(state, src.buttonId)) return null;
 			const srcTab = state.ribbons[src.location].tabs.find((t) => t.id === src.tabId);
 			const srcGroup = srcTab?.groups.find((g) => g.id === src.groupId);
 			const original = srcGroup?.buttons.find((b) => b.id === src.buttonId);
@@ -1226,6 +1467,17 @@ export const useRibbonStore = create<RibbonStore>()(
 			// sets it on load).
 			const loadedOrigin = loadedButton(state, src.location, original.id)?.origin;
 			const notYours = loadedOrigin !== undefined && loadedOrigin !== "unmanaged";
+			// A menu that isn't yours: neither in place (publish refuses it, naming a button the user
+			// may not have meant to drag, #336) nor as your copy (its items would be copied).
+			if (notYours && (original.menu || isMenuKind(original.kind))) {
+				useRuntimeLogStore
+					.getState()
+					.logWarn(
+						"ribbon",
+						`Can't move ${original.id}: it isn't yours and has a menu, which publish can't move. Hide it and add your own instead.`,
+					);
+				return null;
+			}
 			if (
 				notYours &&
 				!original.menu &&
@@ -1350,6 +1602,93 @@ export const useRibbonStore = create<RibbonStore>()(
 						op: "moved",
 						target: src.buttonId,
 						detail: `to ${dst.groupId}`,
+						icon: "arrow_move",
+						color: "info",
+					},
+				),
+			);
+			return src.buttonId;
+		},
+
+		placeButton(src, dst) {
+			const state = get();
+			const original = state.ribbons[src.location].tabs
+				.find((t) => t.id === src.tabId)
+				?.groups.find((g) => g.id === src.groupId)
+				?.buttons.find((b) => b.id === src.buttonId);
+			const dstGroup = state.ribbons[dst.location].tabs
+				.find((t) => t.id === dst.tabId)
+				?.groups.find((g) => g.id === dst.groupId);
+			if (!original || !dstGroup || src.location !== dst.location) return null;
+			if (
+				src.groupId !== dst.groupId &&
+				refusedOnGlobalTab(
+					`move ${original.id} to ${dst.groupId}`,
+					newButtonBlockedReason(dst.location, dst.tabId, dst.groupId),
+				)
+			)
+				return null;
+			if (isReadOnlyGlobalOobButton(src.location, src.tabId, original)) return null;
+			const loadedOrigin = loadedButton(state, src.location, original.id)?.origin;
+			if (loadedOrigin !== undefined && loadedOrigin !== "unmanaged") {
+				const refuse = (why: string) => {
+					useRuntimeLogStore
+						.getState()
+						.logWarn("ribbon", `Can't move ${original.id}: ${why}`);
+					return null;
+				};
+				// Publish can't move or re-order a menu that isn't yours.
+				if (original.menu || isMenuKind(original.kind))
+					return refuse("it isn't yours and has a menu; customise it in Edit first.");
+				if (original.hidden) return refuse("it's hidden — move your copy of it instead.");
+				let placed: string | null = null;
+				get().batch(() => {
+					const copyId = get().customiseButton(
+						src.location,
+						src.tabId,
+						src.groupId,
+						src.buttonId,
+						sessionIdPrefix(),
+					);
+					if (copyId) placed = get().placeButton({ ...src, buttonId: copyId }, dst);
+				});
+				return placed ?? refuse("it isn't yours and can't be copied.");
+			}
+			if (
+				src.groupId === dst.groupId &&
+				src.tabId === dst.tabId &&
+				original.sequence === dst.sequence
+			)
+				return null;
+			set((state) =>
+				commitMutation(
+					state,
+					(ribbons) => {
+						const srcGroup = ribbons[src.location].tabs
+							.find((t) => t.id === src.tabId)
+							?.groups.find((g) => g.id === src.groupId);
+						const target = ribbons[dst.location].tabs
+							.find((t) => t.id === dst.tabId)
+							?.groups.find((g) => g.id === dst.groupId);
+						const at = srcGroup?.buttons.findIndex((b) => b.id === src.buttonId) ?? -1;
+						if (!srcGroup || !target || at < 0) return;
+						const [button] = srcGroup.buttons.splice(at, 1);
+						button.sequence = dst.sequence;
+						// Among the group's controls by Sequence, as the other views list them.
+						const before = target.buttons.findIndex((b) => b.sequence > dst.sequence);
+						target.buttons.splice(
+							before < 0 ? target.buttons.length : before,
+							0,
+							button,
+						);
+					},
+					{
+						ts: new Date().toISOString(),
+						userId: "",
+						userName: "You",
+						op: "moved",
+						target: src.buttonId,
+						detail: `to ${dst.groupId}, sequence ${dst.sequence}`,
 						icon: "arrow_move",
 						color: "info",
 					},
@@ -1689,7 +2028,7 @@ export const useRibbonStore = create<RibbonStore>()(
 		createButton({ tabId, groupId, location, button }) {
 			if (
 				refusedOnGlobalTab(
-					`add "${button.label ?? "New Button"}" to ${groupId}`,
+					`add "${button.label ?? "New button"}" to ${groupId}`,
 					newButtonBlockedReason(location, tabId, groupId),
 				)
 			)
@@ -1712,7 +2051,7 @@ export const useRibbonStore = create<RibbonStore>()(
 							const newBtn: RibbonButton = {
 								...button,
 								id: button.id ?? `new_${Date.now()}`,
-								label: button.label ?? "New Button",
+								label: button.label ?? "New button",
 								kind: button.kind ?? "button",
 								sequence,
 								templateAlias: button.templateAlias ?? "o1",
@@ -1733,7 +2072,7 @@ export const useRibbonStore = create<RibbonStore>()(
 						userId: "",
 						userName: "You",
 						op: "added",
-						target: button.label ?? "New Button",
+						target: button.label ?? "New button",
 						detail: groupId,
 						icon: "add",
 						color: "success",
@@ -1745,7 +2084,7 @@ export const useRibbonStore = create<RibbonStore>()(
 		createGroup({ tabId, location, group }) {
 			if (
 				refusedOnGlobalTab(
-					`add the group "${group.label ?? "New Group"}" to ${tabId}`,
+					`add the group "${group.label ?? "New group"}" to ${tabId}`,
 					newGroupBlockedReason(location, tabId),
 				)
 			)
@@ -1766,11 +2105,11 @@ export const useRibbonStore = create<RibbonStore>()(
 									group.id ??
 									generateRibbonId(
 										table,
-										`${location}.${group.label ?? "New Group"}`,
+										`${location}.${group.label ?? "New group"}`,
 										"Group",
 										workspaceIds(state, ribbons),
 									),
-								label: group.label ?? "New Group",
+								label: group.label ?? "New group",
 								sequence:
 									group.sequence !== undefined &&
 									!tab.groups.some((g) => g.sequence === group.sequence)
@@ -1787,7 +2126,7 @@ export const useRibbonStore = create<RibbonStore>()(
 						userId: "",
 						userName: "You",
 						op: "added",
-						target: group.label ?? "New Group",
+						target: group.label ?? "New group",
 						detail: tabId,
 						icon: "add",
 						color: "success",
@@ -1863,6 +2202,8 @@ export const useRibbonStore = create<RibbonStore>()(
 							// nor its Description (#42); a kept title is its only token.
 							source: keepTitle ? { titleToken: title, attributes: {} } : undefined,
 							description: undefined,
+							// A copy is new, and a new group isn't hidden (#323).
+							hidden: undefined,
 							sequence: grp.sequence,
 							buttons: grp.buttons.map((b) =>
 								copyControl(
@@ -1937,6 +2278,32 @@ export const useRibbonStore = create<RibbonStore>()(
 			);
 		},
 
+		setContainerHidden(location, tabId, groupId, hidden) {
+			const state = get();
+			const loaded = state.baseline[location].tabs.find((t) => t.id === tabId);
+			if (!loaded || (groupId && !loaded.groups.some((g) => g.id === groupId))) return;
+			// The global command bar is read-only, as its Microsoft buttons are (#166).
+			if (hidden && isGlobalTab(location, tabId)) return;
+			set((s) =>
+				commitMutation(
+					s,
+					(ribbons) => {
+						const tab = ribbons[location].tabs.find((t) => t.id === tabId);
+						const target = groupId ? tab?.groups.find((g) => g.id === groupId) : tab;
+						if (!target) return;
+						if (hidden) target.hidden = true;
+						else delete target.hidden;
+					},
+					historyMeta(
+						hidden ? "hid" : "showed",
+						groupId ?? tabId,
+						groupId ? "group" : "tab",
+						hidden ? "eye_off" : "eye",
+					),
+				),
+			);
+		},
+
 		deleteGroup(location, tabId, groupId) {
 			// Only your own group, holding only your own controls (#17 review).
 			const current = get();
@@ -1995,7 +2362,7 @@ export const useRibbonStore = create<RibbonStore>()(
 							tabDef.id ??
 							generateRibbonId(
 								table,
-								`${location}.${tabDef.label ?? "New Tab"}`,
+								`${location}.${tabDef.label ?? "New tab"}`,
 								"Tab",
 								workspaceIds(state, ribbons),
 							);
@@ -2005,7 +2372,7 @@ export const useRibbonStore = create<RibbonStore>()(
 						const commandId = newTabCommandId({ ...tabDef, id } as RibbonTab);
 						const newTab: RibbonTab = {
 							id,
-							label: tabDef.label ?? "New Tab",
+							label: tabDef.label ?? "New tab",
 							// After the location's last tab, never sharing a sequence (#66 review t4).
 							sequence:
 								tabDef.sequence !== undefined &&
@@ -2029,7 +2396,7 @@ export const useRibbonStore = create<RibbonStore>()(
 						userId: "",
 						userName: "You",
 						op: "added",
-						target: tabDef.label ?? "New Tab",
+						target: tabDef.label ?? "New tab",
 						detail: location,
 						icon: "add",
 						color: "success",
@@ -2182,7 +2549,7 @@ export const useRibbonStore = create<RibbonStore>()(
 						userName: "You",
 						op: "edited",
 						target: `${tabId} display rules`,
-						detail: `${rules.length} rule(s)`,
+						detail: plural(rules.length, "rule"),
 						icon: "eye",
 						color: "info",
 					},
@@ -2242,6 +2609,8 @@ export const useRibbonStore = create<RibbonStore>()(
 		},
 
 		customizeOobButton(location, tabId, groupId, buttonId) {
+			// Its override is being removed, or was and waits for a reload (#324).
+			if (isOverrideLocked(get(), buttonId)) return;
 			set((state) =>
 				commitMutation(
 					state,
@@ -2255,6 +2624,7 @@ export const useRibbonStore = create<RibbonStore>()(
 							btn.custom = true;
 							btn.managed = false;
 							btn.origin = "unmanaged";
+							btn.overridden = true;
 						}
 					},
 					{
@@ -2272,6 +2642,8 @@ export const useRibbonStore = create<RibbonStore>()(
 		},
 
 		customiseButton(location, tabId, groupId, buttonId, idPrefix) {
+			// Its override is being removed, or was (#324): it stays as loaded until a reload.
+			if (isOverrideLocked(get(), buttonId)) return null;
 			// The copy goes in the same group (#166)
 			if (
 				refusedOnGlobalTab(
@@ -2448,6 +2820,124 @@ export const useRibbonStore = create<RibbonStore>()(
 						uncustomisedCommandIds: withoutCommand(s.uncustomisedCommandIds, commandId),
 					},
 					historyMeta("discarded", commandId, "command changes", "arrow_undo"),
+				),
+			);
+		},
+
+		removeOverride(location, buttonId) {
+			const state = get();
+			const scope = scopeOf(location);
+			const locations =
+				scope === "entity" ? ENTITY_LOCATIONS : (["Application"] as RibbonLocation[]);
+			// Only a loaded override of a control that isn't yours: one created this session has
+			// nothing in the layer yet, and one published this session waits for a reload (its
+			// original origin isn't known until then).
+			const loaded = locations
+				.flatMap((l) => state.baseline[l].tabs)
+				.flatMap((t) => t.groups.flatMap(groupControls))
+				.filter((b) => b.id === buttonId);
+			if (
+				loaded.length === 0 ||
+				!loaded.every((b) => b.overridden && b.origin !== "unmanaged")
+			)
+				return false;
+			if (state.reloadRequiredOverrideIds.includes(buttonId)) return false;
+			// A control placed in a group: a menu item's override is written inside its menu's
+			// override too (#112), so removing it alone can't bring the original back.
+			const inGroup = locations.some((l) =>
+				state.baseline[l].tabs.some((t) =>
+					t.groups.some((g) => g.buttons.some((b) => b.id === buttonId)),
+				),
+			);
+			if (!inGroup) return false;
+			set((s) => {
+				const { draft, next } = copyOnRead(s.ribbons);
+				// Every place of it in the scope, moved ones included, back as loaded.
+				for (const l of locations)
+					if (
+						controlPlaces(s.ribbons[l], buttonId) !==
+						controlPlaces(s.baseline[l], buttonId)
+					)
+						restoreLoadedControl(draft[l], s.baseline[l], buttonId);
+				return record(
+					s,
+					{
+						ribbons: next,
+						removedOverrideIds: {
+							...s.removedOverrideIds,
+							[scope]: [
+								...s.removedOverrideIds[scope].filter((id) => id !== buttonId),
+								buttonId,
+							],
+						},
+					},
+					historyMeta(
+						"removed override",
+						buttonId,
+						`the original shows again once published (${scope === "entity" ? "entity's" : "application ribbon's"} layer)`,
+						"arrow_undo",
+					),
+				);
+			});
+			return true;
+		},
+
+		keepOverride(scope, buttonId) {
+			if (!get().removedOverrideIds[scope].includes(buttonId)) return;
+			set((s) =>
+				record(
+					s,
+					{
+						removedOverrideIds: {
+							...s.removedOverrideIds,
+							[scope]: s.removedOverrideIds[scope].filter((id) => id !== buttonId),
+						},
+					},
+					historyMeta("kept override", buttonId, "not removed on publish", "arrow_undo"),
+				),
+			);
+		},
+
+		uncustomiseRule(kind, ruleId, scope) {
+			if (get().reloadRequiredRuleIds[kind].includes(ruleId)) return;
+			set((s) => {
+				const lists = withoutRule(s.uncustomisedRuleIds, kind, ruleId);
+				const rules = loadedRules(s, kind, ruleId);
+				return record(
+					s,
+					{
+						...(kind === "enable" ? { enableRules: rules } : { displayRules: rules }),
+						uncustomisedRuleIds: {
+							...lists,
+							[scope]: { ...lists[scope], [kind]: [...lists[scope][kind], ruleId] },
+						},
+					},
+					historyMeta(
+						"uncustomised",
+						ruleId,
+						`${kind} rule removed from the ${scope === "entity" ? "entity's" : "application ribbon's"} layer on publish`,
+						"arrow_undo",
+					),
+				);
+			});
+		},
+
+		discardRuleChanges(kind, ruleId) {
+			const state = get();
+			const rules = loadedRules(state, kind, ruleId);
+			const changed =
+				rules !== (kind === "enable" ? state.enableRules : state.displayRules) ||
+				state.uncustomisedRuleIds.entity[kind].includes(ruleId) ||
+				state.uncustomisedRuleIds.application[kind].includes(ruleId);
+			if (!changed) return;
+			set((s) =>
+				record(
+					s,
+					{
+						...(kind === "enable" ? { enableRules: rules } : { displayRules: rules }),
+						uncustomisedRuleIds: withoutRule(s.uncustomisedRuleIds, kind, ruleId),
+					},
+					historyMeta("discarded", ruleId, `${kind} rule changes`, "arrow_undo"),
 				),
 			);
 		},
@@ -2636,6 +3126,7 @@ export const useRibbonStore = create<RibbonStore>()(
 			const state = get();
 			if (!oldId || !newId || oldId === newId) return true;
 			if (state.displayRules.some((r) => r.id === newId)) return false;
+			if (isRuleLocked(state, "display", oldId)) return false;
 
 			set((current) => {
 				const displayRules = current.displayRules.map((r) =>
@@ -2681,6 +3172,7 @@ export const useRibbonStore = create<RibbonStore>()(
 			const state = get();
 			if (!oldId || !newId || oldId === newId) return true;
 			if (state.enableRules.some((r) => r.id === newId)) return false;
+			if (isRuleLocked(state, "enable", oldId)) return false;
 
 			set((current) => {
 				const enableRules = current.enableRules.map((r) =>
@@ -2789,6 +3281,20 @@ export const useRibbonStore = create<RibbonStore>()(
 						if (current[loc] === state.ribbons[loc])
 							current[loc] = JSON.parse(JSON.stringify(current[loc]));
 						applyPublishedLayer(current[loc], parts);
+						refreshLayerOwnership(
+							current[loc],
+							ownControlIds(parts),
+							overriddenControlIds(parts),
+						);
+						// A removed override (#324) is no longer one: Remove override isn't offered
+						// again, and the control waits for a reload.
+						const overrides = overriddenControlIds(parts);
+						for (const id of state.removedOverrideIds[scope])
+							if (!overrides.has(id))
+								for (const tab of current[loc].tabs)
+									for (const group of tab.groups)
+										for (const b of groupControls(group))
+											if (b.id === id) b.overridden = false;
 					}
 					// The layer's labels as published are both current and baseline.
 					const fromLayer = locLabelsFromParts(parts);
@@ -2824,6 +3330,9 @@ export const useRibbonStore = create<RibbonStore>()(
 									snap.locLabelIds,
 									new Set(parts.locLabels.keys()),
 								),
+								// The definitions are the published layer's own (#31, #325): an
+								// edited rule is now a copy to uncustomise, an uncustomised one gone.
+								...layerDefinitionsOf(parts),
 							}
 						: layerSnapshotFromParts(parts);
 				}
@@ -2839,6 +3348,27 @@ export const useRibbonStore = create<RibbonStore>()(
 						};
 					}
 					unhidden[scope] = pendingUnhides[scope];
+					// A tab or group hidden this session and un-hidden from the list shows again
+					// on the canvas too (#323 review).
+					const ids = new Set(pendingUnhides[scope]);
+					for (const loc of scope === "entity"
+						? ENTITY_LOCATIONS
+						: (["Application"] as const)) {
+						const def = current[loc];
+						const hit = def.tabs.some(
+							(t) =>
+								(t.hidden && ids.has(t.id)) ||
+								t.groups.some((g) => g.hidden && ids.has(g.id)),
+						);
+						if (!hit) continue;
+						const copy = structuredClone(def);
+						for (const t of copy.tabs) {
+							if (ids.has(t.id)) delete t.hidden;
+							for (const g of t.groups) if (ids.has(g.id)) delete g.hidden;
+						}
+						current[loc] = copy;
+						baseline[loc] = copy;
+					}
 					pendingUnhides[scope] = [];
 				}
 				// Deleted orphans of published scopes are gone from the layer (#64).
@@ -2870,6 +3400,50 @@ export const useRibbonStore = create<RibbonStore>()(
 					uncustomised[scope] = uncustomisedCommandIds[scope];
 					uncustomisedCommandIds[scope] = [];
 				}
+				// …and so are uncustomised rules (#325).
+				const uncustomisedRuleIds = { ...state.uncustomisedRuleIds };
+				const reloadRequiredRuleIds: RuleIds = {
+					enable: [...state.reloadRequiredRuleIds.enable],
+					display: [...state.reloadRequiredRuleIds.display],
+				};
+				const rulesDone: Record<LayerScope, RuleIds> = {
+					entity: NO_RULES,
+					application: NO_RULES,
+				};
+				for (const [scope, done] of scopes) {
+					if (!done) continue;
+					for (const kind of ["enable", "display"] as const)
+						for (const id of uncustomisedRuleIds[scope][kind])
+							if (!reloadRequiredRuleIds[kind].includes(id))
+								reloadRequiredRuleIds[kind].push(id);
+					rulesDone[scope] = uncustomisedRuleIds[scope];
+					uncustomisedRuleIds[scope] = NO_RULES;
+				}
+				// …and so are removed overrides (#324).
+				const removedOverrideIds = { ...state.removedOverrideIds };
+				const reloadRequiredOverrideIds = [...state.reloadRequiredOverrideIds];
+				const overridesDone: Record<LayerScope, string[]> = { entity: [], application: [] };
+				for (const [scope, done] of scopes) {
+					if (!done) continue;
+					for (const id of removedOverrideIds[scope])
+						if (!reloadRequiredOverrideIds.includes(id))
+							reloadRequiredOverrideIds.push(id);
+					overridesDone[scope] = removedOverrideIds[scope];
+					removedOverrideIds[scope] = [];
+				}
+				const withoutRules = (lists: Record<LayerScope, RuleIds> | undefined) => {
+					const out = { ...(lists ?? NO_SCOPE_RULES) };
+					for (const scope of ["entity", "application"] as const)
+						out[scope] = {
+							enable: out[scope].enable.filter(
+								(id) => !rulesDone[scope].enable.includes(id),
+							),
+							display: out[scope].display.filter(
+								(id) => !rulesDone[scope].display.includes(id),
+							),
+						};
+					return out;
+				};
 				// The layer no longer hides the published un-hides, nor has the
 				// published uncustomised commands or deleted orphans, so undo must
 				// not bring them back as pending (#34 review, #31, #64).
@@ -2894,13 +3468,28 @@ export const useRibbonStore = create<RibbonStore>()(
 							e.snapshot.uncustomisedCommandIds,
 							uncustomised,
 						),
+						// Entries recorded before #325 have no uncustomised rules.
+						uncustomisedRuleIds: withoutRules(e.snapshot.uncustomisedRuleIds),
+						// Entries recorded before #324 have no removed overrides.
+						removedOverrideIds: without(
+							e.snapshot.removedOverrideIds ?? NO_UNHIDES,
+							overridesDone,
+						),
 					},
 				});
 				const anyPublished =
-					[unhidden, uncustomised, orphansDeleted].reduce(
+					[unhidden, uncustomised, orphansDeleted, overridesDone].reduce(
 						(n, l) => n + l.entity.length + l.application.length,
 						0,
-					) > 0;
+					) +
+						(["entity", "application"] as const).reduce(
+							(n, scope) =>
+								n +
+								rulesDone[scope].enable.length +
+								rulesDone[scope].display.length,
+							0,
+						) >
+					0;
 				// Typing after a publish starts a new undo step.
 				const past = state.past.map((e, i) => {
 					const kept = anyPublished ? dropPublished(e) : e;
@@ -2916,6 +3505,8 @@ export const useRibbonStore = create<RibbonStore>()(
 					layers,
 					pendingUnhides,
 					uncustomisedCommandIds,
+					uncustomisedRuleIds,
+					removedOverrideIds,
 					orphans,
 					pendingOrphanDeletes,
 					...(everything
@@ -2937,6 +3528,8 @@ export const useRibbonStore = create<RibbonStore>()(
 					past,
 					future: anyPublished ? state.future.map(dropPublished) : state.future,
 					reloadRequiredCommandIds,
+					reloadRequiredRuleIds,
+					reloadRequiredOverrideIds,
 					mutationsSincePublish: pending ? Math.max(1, state.mutationsSincePublish) : 0,
 				};
 			});

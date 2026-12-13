@@ -9,6 +9,348 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-12
+
+Ribbon Workbench parity, a live preview of Unified Interface's command bar, and stable. This
+release is 1.0.0-beta.6 with no further changes; the betas' notes below are the full list.
+**Requires Power Platform ToolBox 1.2.8 or later** (#292), where 0.10 needed 1.2.7.
+
+### Highlights
+
+- **Everything Microsoft documents for classic ribbon customization**, including Microsoft's own
+  menus: edit their flyouts and split buttons with the whole menu (#112), add, rename or remove
+  menu sections (#326), hide a tab or group (#323), remove an override (#324), and uncustomise an
+  enable or display rule (#325).
+- **Simulate mode (#191, #36):** each location's command bar as Dynamics 365 draws it, including
+  the global command bar, with **Why it shows here**, and adding and moving commands on the bar.
+  Checked side by side with Dynamics 365.
+- **Publish several entities at once** (#115), and say when Unified Interface will lag behind an
+  application-ribbon publish (#306).
+- **Smart-button templates** that open a URL or a web resource (#38), and several values for a web
+  resource's data parameter (#275).
+- **Wording** follows the style shared with FetchXML Studio and Dataverse Request Studio (#310).
+
+### Fixed during the betas
+
+- Simulate shows Open Dashboards only for an entity with an entity dashboard (#337, beta.3).
+- DOMPurify 3.5.1 in the Monaco editor, for a new advisory (beta.4).
+- Simulate's icons in the dark theme, ⋯ menus at their row, entity names in labels, Edit override,
+  and the unhide's location in the publish list (beta.5).
+- A flyout or split button that isn't yours can't be moved, so Publish isn't left refusing a move
+  nobody meant to make (#336, beta.6).
+
+## [1.0.0-beta.6] - 2026-12-10
+
+A fix to 1.0.0-beta.5 (npm `beta`): #336, the last open 1.0 bug (#318).
+
+### 🐛 Fixed
+
+- **Publish refused a "move" of a Microsoft flyout nobody meant to move (#336).** In Group
+  cards and the Classic ribbon, a flyout or split button that isn't yours could be dragged, and a
+  small slip while clicking it was enough. Its copy can't be made (its menu's items would be
+  copied into your customizations), so it was moved in place, and Publish then refused it:
+  "Moving or re-ordering … only your own unmanaged buttons can be moved". It can't be dragged now,
+  **Move to** is off for it, saying why, and the store refuses the move.
+
+## [1.0.0-beta.5] - 2026-12-09
+
+UX fixes to 1.0.0-beta.4 (npm `beta`), from a review of 1.1's command designer that applies to 1.0 too (#318).
+
+### 🐛 Fixed
+
+- **Icons on Simulate's bar in the dark theme.** Dynamics 365's bar is white, and built-in glyphs
+  were drawn in the dark theme's white, so most commands showed no icon.
+- **A ⋯ button's menu opened in the window's top-left corner** (the Structure tree): choosing the
+  row re-rendered the ⋯ away. It opens at the row.
+- **Labels naming another entity** (`{!EntityDisplayName:task}`, the activity menus) read as the
+  entity's name, Task, Phone Call and so on, not as the placeholder.
+- **A button your layer already overrides** offers **Edit override**, not a second
+  **Create override** beside **Remove override**.
+- **Publish named the wrong location for an unhide** ("Show … again on the sub-grid" for a main
+  grid button): a hidden control isn't in its own location's ribbon, so another's copy was found.
+
+## [1.0.0-beta.4] - 2026-12-04
+
+A security fix to 1.0.0-beta.3 (npm `beta`), for a new DOMPurify advisory (#318).
+
+### 🔒 Security
+
+- **DOMPurify 3.5.1 in the Monaco editor.** A new advisory (rated high) affects the DOMPurify that
+  Monaco uses before 3.5.0. CBS's override now resolves it to 3.5.1, and
+  `npm audit --omit=dev` reports 0 again.
+
+## [1.0.0-beta.3] - 2026-12-01
+
+A fix to 1.0.0-beta.2 (npm `beta`), found in its smoke test (#318).
+
+### 🐛 Fixed
+
+- **Simulate shows Open Dashboards only for an entity with an entity dashboard (#337).** Unified
+  Interface ends an entity's main grid with **Open Dashboards** only when the entity has an entity
+  dashboard, but Simulate always showed it. It now reads the entity's dashboards. Until it knows,
+  or if it can't read them, it marks the item **Can't tell**.
+
+## [1.0.0-beta.2] - 2026-12-01
+
+A fix to 1.0.0-beta.1 (npm `beta`), after a live check of labels in an organization whose base
+language isn't English (#50).
+
+### 🐛 Fixed
+
+- **Properties names the organization's base language (#50).** A button's **Translations** row
+  showed "en-US (default)" in an organization whose base language isn't English, and other
+  languages as bare numbers. It now names each language, marking the base one, for example
+  "German · base". Publishing already wrote the base language: checked live on a German (1031)
+  organization, an edited button label and group title update the German title and keep the
+  English one.
+
+## [1.0.0-beta.1] - 2026-11-30
+
+The first beta of 1.0.0 (npm `beta`): everything Microsoft documents for classic ribbon
+customization, and a faithful preview of Unified Interface's command bar.
+- **Simulate mode** shows each location's command bar as Dynamics 365 draws it, with **Why it
+  shows here**, the global command bar, and adding and moving commands on the bar (#191, #36).
+- **Microsoft's menus:** edit their flyouts and split buttons with the whole menu (#112), and add,
+  rename or remove menu sections (#326).
+- **Undo customizations:** remove an override (#324), uncustomise an enable or display rule
+  (#325), and hide a whole tab or group (#323).
+- **Publish several entities at once** from the publish dialog (#115), and **smart-button
+  templates** that open a URL or a web resource (#38).
+- **Wording** follows the style shared with FetchXML Studio and Dataverse Request Studio (#310).
+- **Requires Power Platform ToolBox 1.2.8 or later** (#292).
+
+### 🐛 Fixed
+
+- **A new global command bar button can stay hidden after publishing, and CBS now says why (#306).**
+  Dataverse adds the application ribbon's buttons to the ribbon Unified Interface draws from when
+  you publish, but their commands and rules later, on its own schedule: in a live check 20 to 40
+  minutes after publishing, with reads in between returning older commands. Neither publishing the
+  application ribbon nor Publish all customizations hurries it, and a button whose command is
+  missing isn't drawn. CBS verified only its own layer, so it reported "Verified" for buttons users
+  couldn't see. After an application-ribbon publish it now also reads that ribbon, and names the
+  commands and rules Dataverse hasn't added yet, saying there's no need to publish again.
+
+### ✨ Added
+
+- **Add, rename or remove sections of an existing menu (#326).** Menu sections could only be
+  changed on a new flyout. Now they can also be changed on any static menu the publish writes
+  whole: a Microsoft or other solution's flyout or split button, written as an override with
+  its menu (#112), or your own flyout whose items are all yours. Your own is written whole with
+  its items inline, and the items' separate CustomActions are removed, so each item is defined
+  once. A changed section title becomes a translatable label. Where a menu can't be written
+  whole, the publish says why: it's dynamic or hidden, or your flyout holds another solution's
+  item.
+
+- **Hide a tab or group (#323).** Microsoft documents hiding any ribbon element with a
+  HideCustomAction, but CBS could hide buttons only, and refused to delete another solution's tab
+  or group with "hide it instead". The tab menu (structure pane) and the group menu now have
+  **Hide tab** and **Hide group** for a loaded tab or group that isn't yours. Yours can be
+  deleted, and the global command bar stays read-only. A hidden one is dimmed on the canvas, and
+  Simulate leaves its buttons off the bar. **Show** takes the hide away again, and the publish
+  dialog lists both. After a publish, Unified Interface leaves the tab or group and its buttons
+  out (checked live on a grid group and a form tab), and once you reload it's listed under
+  "Hidden by customizations", where it can be un-hidden. Importing RibbonDiffXml now applies a
+  hide of a whole tab or group too.
+
+- **Remove an override (#324).** Create override replaces a Microsoft or managed control with
+  your layer's copy, menu included, and until now the only way back was importing an empty
+  ribbon for the entity, which removes everything else too. Properties now says when your layer
+  overrides a control, and **Remove override** removes that override on publish, menu and labels
+  included, so the original control shows again. Until you publish it can be undone with **Keep
+  override**. The control is read-only from then until you reload the entity, and the publish
+  dialog lists the removal. An override you published in the same session needs a reload before
+  it can be removed.
+
+- **Uncustomise an enable or display rule (#325).** Editing a Microsoft or other solution's rule
+  publishes a copy of it in your layer, and until now the only way back was a hand-made import.
+  The rule editor now says when your layer has a copy, and **Uncustomise** removes it on publish
+  so the original applies again, as commands already could (#31). It works per layer: the
+  entity's copy first, then the application ribbon's. Your own rule, which your commands use and
+  no other solution defines, can't be uncustomised. While a rule is uncustomised it's read-only,
+  and once published it stays read-only until you reload the entity. The publish dialog lists
+  each removal. An edited rule that isn't published yet shows as customised, with **Discard
+  changes**.
+
+- **Publish several entities at once (#115).** The publish dialog lists the other entities of the
+  solution whose changes you kept as a draft. Tick them to publish them with this one, for example
+  the same "Send to ERP" button on account, contact and opportunity. Each ticked entity is loaded
+  afresh with its draft on top and published after this one, one at a time, with the same check,
+  verification and per-entity result as if you opened it and published it; its draft is then
+  deleted. A draft CBS can't publish this way keeps its draft and says why, to open and publish
+  it there: its ribbon changed on the server since it was saved, it changes the application
+  ribbon too, or it has a change that can't be published yet. With nothing to publish on the
+  entity you're editing, **Publish** still opens when another entity has a draft.
+
+- **Edit Microsoft's flyouts and split buttons (#112).** An out-of-the-box flyout or split button
+  with a static menu, such as Email a Link or Import from Excel, can now be overridden: change its
+  label, icon or command, and reorder its items. The override is written with the whole menu as
+  loaded, your edits and new items included, because Dynamics 365 replaces the control with the
+  override's. That makes it your copy: later changes Microsoft or another solution makes to that
+  menu won't show, and Properties and the publish dialog say so. A dynamic menu (Run Report, Word
+  Templates, Flow) still can't be overridden, and your own flyouts are written as before. Adding an
+  item to a Microsoft menu still needs no override (#27). Once your customizations override a
+  control, though, Dynamics 365 ignores items added to its menu separately, so CBS now notes such
+  controls when it loads, and any change to their menu rewrites the override with the whole menu,
+  folding in the items you added before. Until now such an added item was published but never
+  shown. Properties and the publish dialog also
+  warn when a Microsoft control's command has `Mscrm.HideOnModern` (Detect and Copy on grids):
+  Unified Interface doesn't draw it, so an edit to it won't be seen there.
+
+- **Smart-button templates: open a URL or a web resource (#38).** **New button** has an **Action**
+  choice, for a button or split button (a flyout's click only opens its menu). **Open a URL** takes an https:// or relative address. **Open a web resource** takes a web
+  resource's name, with **Browse…**. Both can pass the record as `id` and `typename`: a form its
+  own record, a grid its selected one. On a grid the button then gets Microsoft's
+  `Mscrm.SelectionCountExactlyOne` rule, so it shows with exactly one record selected. The command
+  is created with that `Url` action, ready to publish, and can still be changed in the command
+  editor. **None yet** creates the empty command as before. Templates that run JavaScript (a
+  report, a Custom API, a dialog) come later.
+
+- **Simulate mode (#191).** **Edit ⇄ Simulate** (in the location row, or Ctrl+Shift+M) shows the
+  location's command bar as a System Administrator gets it in Dynamics 365, on a Dynamics 365 page:
+  the white bar card, the commands' own icons and Unified Interface's labels ("Email a Link",
+  "Visualize this view"), chevrons on menus and split buttons, and the commands that don't fit
+  under ⋮ as the page narrows. A strip above it sets the rows selected, the record's state, the
+  sub-grid or associated view, the page's width (desktop, tablet, phone) and the grid's first item
+  (Focused view, Show As or neither, which the app sets). The rules decide what shows; commands CBS
+  can't tell about (custom JavaScript, the organization's features) are dashed, and use the
+  outcomes Command Checker reported on a test org where it has them. **Show hidden commands** lists
+  the rest, struck through, with why. Clicking a command selects it, as in Edit. An activity's list
+  says it shows the Activity entity's bar, as Unified Interface does.
+
+- **Why it shows here (#191, #36).** Properties says whether the selected command shows on the
+  simulated page (Main grid with one record selected, a new record's form…) and why: each display
+  and enable rule passing, failing or "can't tell", the rule that hides it marked, and the steps of
+  any rule that doesn't pass with what CBS couldn't work out (custom JavaScript, the
+  organization's features). It also names the cases no rule explains, such as selected records
+  hiding a command that doesn't count them, or a HideCustomAction keeping it off the bar, and judges
+  a menu item with its menu's button. It agrees with Simulate's bar, leads Properties in
+  Simulate and follows Appearance in Edit, and modern commands get it too. A link opens the page in
+  Dynamics 365 with Command Checker on, to check it live.
+
+- **Simulate the global command bar (#191).** The Application location now shows the Dynamics 365
+  header with its global command bar: the search box, Unified Interface's own Assistant, New,
+  Settings and Help, then the global buttons that pass their rules, as icons, in the order Dynamics
+  365 draws them. It was checked against Command Checker's Global bar on a test org. Your global
+  buttons can be added and moved there, in the New group where they show; Microsoft's are read-only.
+
+- **Simulate checked side by side with Dynamics 365 (#191).** Each location was compared with the
+  live page in Sales Hub on a test org: contact's main grid with none, one and two records
+  selected, its new and existing form, a sub-grid and an associated view of contacts on an
+  account, and the global command bar. Three things changed from it:
+  - **Migrated commands:** a migrated command that stands in for a classic button now also runs
+    the classic rules its migration dropped, as Dynamics 365 does. Email a Link and Share showed on
+    an existing contact's form; they are now hidden, as on the live form.
+  - **Labels with the entity's name:** Microsoft's migrated commands write the entity's name as
+    `{EntityLogicalNameMarker}`. Simulate and Why it shows here now draw "New Contact", "Add
+    Existing Contact" and "Export Contacts", using the entity's display name and its plural.
+  - **Two records selected:** with two contacts selected, 20 commands were "can't tell". They are
+    now decided by a Command Checker recording of that page.
+
+- **Add and move commands on Simulate's bar (#191).** Hover between two commands and click **+** to
+  add a button there. Drag a command to move it, or use its context menu (**Add a button before /
+  after**, **Move earlier / later**) or **Alt+←/→**. It goes into the group at that place, with a
+  Sequence that Dynamics 365's merge draws exactly there, checked against the bar itself; where no
+  Sequence can (a group whose controls aren't in Sequence order), it says so and changes nothing. A
+  button that isn't yours moves as your copy, the original hidden, as in Edit; Microsoft's menus
+  don't move. Each add or move is one undo step.
+
+- **Several values for a web resource's data parameter (#275).** An HTML web resource reads only a
+  few query string names, so values of your own go in `data`. For an Open a URL action on a
+  `$webresource:` address, **Values for data** takes name / value rows and packs them into one
+  `data` StringParameter (each pair URL-encoded, then the whole string once more), and unpacks them
+  when the action opens. It shows the page code that reads them back, with **Copy code**; that code
+  works whether or not the ribbon encodes the value again, but a reader written for Microsoft's data
+  parameter sample doesn't read this format. It says a context value such as the record's id can't
+  go in `data`, and leaves alone a `data` parameter it didn't write.
+
+### 🔧 Changed
+
+- **UI wording follows the style shared with FetchXML Studio and Dataverse Request Studio (#310).**
+  - **Sentence case:** the display-rule page types ("Main grid", "Sub-grid (standard)", "Sub-grid
+    (associated)"), the defaults for new controls ("New button", "New group", "New tab", "My tab"),
+    "Custom (set by display rules)" under Show on, and the XML view's title, "What publishing
+    imports". The ids of new controls don't change: "New group" still gives `….NewGroup.Group`.
+  - **Real plurals:** "3 elements this publish changed have the imported content", not "element(s)",
+    in the publish dialog, the Console log and Import RibbonDiffXml.
+  - **Ellipsis:** "…" in the Console log. Publishing all customizations reports progress as
+    "Publishing all customizations…".
+
+- **Labels that take the entity's name show as text (#191).** Customer Service writes some labels
+  as `$LocLabels(EntityDisplayName):…` ("New {0}" for New Case); CBS showed the reference itself.
+  It now shows "New ‹entity name›" in Edit, and the entity's name in Simulate.
+
+- **"How users see it" lists commands in Unified Interface's order (#191).** It used to sort each
+  group's buttons by Sequence. Unified Interface keeps the order of the merged ribbon instead: a
+  button you add goes before the first existing one with a greater Sequence, so a button at 22 on
+  contact's grid comes before Run Report (30), not after Import from Excel (21), which the ribbon
+  lists last. The strip now follows that order, puts a button you've added, moved or re-sequenced
+  where publishing will put it, and places each modern command in the classic group its order
+  names, as Unified Interface does. Rules still aren't applied there; Simulate mode will do that.
+
+- **Controls Unified Interface doesn't draw are marked (#37).** A Label, ToggleButton, DropDown,
+  CheckBox, Spinner, ComboBox or TextBox is valid RibbonXML and imports fine, but Unified Interface
+  shows it as an empty, zero-size item that nobody can see or click (checked live, on group
+  controls). In a group, these controls now carry a **Not rendered** badge on the group cards and
+  the Modern command bar, Properties says why, and "How users see it" leaves them out. The publish
+  dialog warns (it never blocks) when a publish adds or changes one in a group: a copy, a move, or a
+  new group from Import XML. TextBox, ComboBox and CheckBox join the controls CBS shows read-only
+  (#42): they're published as loaded, Properties no longer offers them as a kind for a new control,
+  and Import XML no longer adds or overrides them on their own. A draft that edited one before this
+  version can't publish those edits; Properties offers **Undo those edits**.
+- **Requires Power Platform ToolBox 1.2.8 or later (#292).** `features.minAPI` is 1.2.8, and the
+  tool builds against `@pptb/types` 1.2.8: the minimum FetchXML Studio and Dataverse Request Studio
+  are moving to as well. Users on PPTB 1.2.7 need to update PPTB (1.2.8 was released 2026-11-11).
+  What 1.2.8 brings: a single Dataverse response can be up to 128 MB instead of 16 MB (1.2.7 applied
+  the `$batch` limit to every response), so a large ribbon or import job log no longer fails to
+  load; and connection events carry less, which CBS only uses as a signal to read the connection
+  again. Because the minimum PPTB rises, 0.10.x keeps critical and security fixes for 30 days after
+  the next minor ships (SECURITY.md).
+
+### 🏗️ Technical
+
+- **Wording check (#310).** `npm run check:wording` reads the UI strings through the TypeScript
+  syntax tree and reports "...", Title Case in short labels, and "word(s)" plurals. It is ported
+  from FetchXML Studio, and `npm test` runs it, so CI fails on a finding. Exceptions go in
+  `.github/scripts/wording-allowlist.json` with a reason. The rules are in CONTRIBUTING's "UI
+  wording style".
+
+- **The Unified Interface preview model (#191, phase B).** A rule evaluator and a bar model that
+  Simulate mode will use, checked against what Dynamics 365 did:
+  - **Rules:** works out display and enable rules for a page (main grid, form, sub-grid,
+    associated view), a selection or form state, and the web client. Custom JavaScript,
+    organization features and settings and record values can't be simulated; for Microsoft's own
+    rules, the outcomes Command Checker reported on a test org (a System Administrator in Sales
+    Hub) stand in, marked as recorded.
+  - **Selection:** rows selected hide a command when neither its enable rules nor any item of its
+    menu count the selection, which matches Command Checker's "hidden by selection" on every item
+    checked.
+  - **Bar:** every tab of the location in the order above, plus the items Unified Interface adds
+    (Show Chart, Open Dashboards, …).
+  - **Tests:** on ten pages captured with Command Checker, every rule CBS works out agrees with it,
+    command by command, and the recorded bars of #192 come out as recorded, apart from a listed
+    handful it can't decide (no outcome was recorded for a rule they need) and one it gets wrong
+    (Relationship on the account grid).
+  Nothing else in the app changes yet.
+
+- **minimatch 11 for the lint toolchain.** `typescript-eslint` pulled in minimatch 10.2.6, which has
+  a moderate denial-of-service advisory
+  ([GHSA-g3hv-75wg-m249](https://github.com/advisories/GHSA-g3hv-75wg-m249)) fixed in 11.0.1. Even
+  the latest `typescript-eslint` asks for minimatch 10, so an npm `overrides` entry gives
+  `@typescript-eslint/typescript-estree` minimatch 11 (11.0.8). It's a development dependency only:
+  the published package doesn't include it, and `npm audit` now reports no vulnerabilities at all.
+- **Unified Interface ground truth finished (#192).** For the coming preview (#191), the test
+  fixtures now include:
+  - contact's and account's full merged ribbons;
+  - a recorded probe showing where your own commands land on the bar.
+
+  The probe shows:
+  - **Added controls:** each goes before the first existing control with a greater Sequence.
+  - **New modern commands:** same rule, inside the classic group their sequence names.
+  - **Selection:** hides your commands that have no rules of their own, unless they use
+    `Mscrm.AnySelection`.
+
+  The rules are in `docs/uci-command-bar.md`. Nothing in the app changes.
+
 ## [0.10.0] - 2026-11-28
 
 Editor and publish correctness, and performance. Publishing runs in the background and can be

@@ -2,6 +2,8 @@ import {
 	hideActionsOf,
 	layerScalingSteps,
 	layerCommandRefs,
+	layerRuleRefs,
+	overriddenControlIds,
 	ownContainerIds,
 	ownControlIds,
 	partsFromRibbonTables,
@@ -35,6 +37,13 @@ export interface LayerSnapshot {
 	commandIds?: string[];
 	/** Commands the layer's own CustomActions use (#31): your own commands can't be uncustomised. */
 	commandRefIds?: string[];
+	/** EnableRules / DisplayRules the layer defines (#325). Optional, as `commandIds`. */
+	enableRuleIds?: string[];
+	displayRuleIds?: string[];
+	/** Rules the layer's CommandDefinitions use (#325): your own rules can't be uncustomised. */
+	ruleRefIds?: { enable: string[]; display: string[] };
+	/** Controls the layer overrides: a CustomAction at the control's own id (#112, #324). */
+	overriddenIds?: string[];
 }
 
 export function layerSnapshotFromParts(parts: RibbonDiffParts): LayerSnapshot {
@@ -44,8 +53,32 @@ export function layerSnapshotFromParts(parts: RibbonDiffParts): LayerSnapshot {
 		locLabelIds: [...parts.locLabels.keys()],
 		hides: hideActionsOf(parts),
 		scalingStepIds: layerScalingSteps(parts).map((s) => s.id),
+		...layerDefinitionsOf(parts),
+	};
+}
+
+/** What the layer defines and its commands use (#31, #325): refreshed from the layer a publish wrote. */
+export function layerDefinitionsOf(
+	parts: RibbonDiffParts,
+): Required<
+	Pick<
+		LayerSnapshot,
+		| "commandIds"
+		| "commandRefIds"
+		| "enableRuleIds"
+		| "displayRuleIds"
+		| "ruleRefIds"
+		| "overriddenIds"
+	>
+> {
+	const refs = layerRuleRefs(parts);
+	return {
 		commandIds: [...parts.commandDefinitions.keys()],
 		commandRefIds: [...layerCommandRefs(parts)],
+		enableRuleIds: [...parts.enableRules.keys()],
+		displayRuleIds: [...parts.displayRules.keys()],
+		ruleRefIds: { enable: [...refs.enable], display: [...refs.display] },
+		overriddenIds: [...overriddenControlIds(parts)],
 	};
 }
 

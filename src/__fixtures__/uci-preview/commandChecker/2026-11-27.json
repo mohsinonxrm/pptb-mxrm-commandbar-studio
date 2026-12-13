@@ -1,0 +1,921 @@
+{
+	"source": {
+		"org": "CRM279420 (org382cc706)",
+		"app": "Sales Hub (msdynce_saleshub)",
+		"user": "a System Administrator",
+		"recorded": "2026-11-27",
+		"notes": "Command checker (ribbondebug=true), item by item, on the contact main grid with two active contacts selected (#191 C6). A second test contact was created for it and deleted afterwards."
+	},
+	"contexts": {
+		"HomePageGrid.contact.sel2": {
+			"AIBuilder.contact.Flyout": {
+				"label": "AI Builder (hidden)",
+				"command": "AIBuilder.Command.Flyout",
+				"flags": "H",
+				"rules": {
+					"AIBuilder.FCB.ShowAIBuilderCommandInUCI": false,
+					"Mscrm.AnySelection": true,
+					"Mscrm.HideOnOutlookClient": true,
+					"Mscrm.ShowOnlyOnModern": true,
+					"Mscrm.WriteCustomization": true
+				}
+			},
+			"AIBuilder.contact.Flyout.Dummy": {
+				"label": "AIBuilder Hidden (hidden)",
+				"command": "Mscrm.Disabled",
+				"flags": "H",
+				"rules": {
+					"Mscrm.Disabled": false
+				}
+			},
+			"AIBuilder.contact.Flyout.Menu.MenuSection.Controls.CreateModel.Dummy": {
+				"label": "Create model (hidden)",
+				"command": "AIBuilder.Command.CreateModel",
+				"flags": "H",
+				"rules": {
+					"Mscrm.AnySelection": null
+				}
+			},
+			"AIBuilder.contact.Flyout.Menu.MenuSection.Controls.SeeModels.Dummy": {
+				"label": "See your models (hidden)",
+				"command": "AIBuilder.Command.SeeModels",
+				"flags": "H",
+				"rules": {
+					"Mscrm.AnySelection": null
+				}
+			},
+			"Microsoft.PowerPages.Contact.CreateInvitation.Button": {
+				"label": "Create Invitation (hidden)",
+				"command": "Microsoft.PowerPages.Contact.CreateInvitation.Command",
+				"flags": "H",
+				"rules": {
+					"Microsoft.PowerPages.Contact.Button.Enable": null,
+					"Microsoft.PowerPages.Contact.CreateInvitation.EnableRule": false
+				}
+			},
+			"Microsoft.PowerPages.Contact.Homepage.ChangePasswordFlow.Button": {
+				"label": "Change Password (hidden)",
+				"command": "Microsoft.PowerPages.Contact.RunDialogGrid.ChangePasswordFlow.Command",
+				"flags": "H",
+				"rules": {
+					"Microsoft.PowerPages.Contact.Button.Enable": null,
+					"Microsoft.PowerPages.Contact.ShowOnModern": null,
+					"Mscrm.SelectionCountExactlyOne": false,
+					"Mscrm.VisualizationPaneNotMaximized": null
+				}
+			},
+			"Mscrm.HomepageGrid.AllEntities.VisualizationTab.Close.Close": {
+				"label": "Close Designer (hidden) (hidden by selection)",
+				"command": "Mscrm.VisualizationTab.CloseDesigner",
+				"flags": "HS",
+				"rules": {
+					"Mscrm.VisualizationPaneDesignerMode": false
+				}
+			},
+			"Mscrm.HomepageGrid.AllEntities.VisualizationTab.Save.Save": {
+				"label": "Save (hidden) (hidden by selection)",
+				"command": "Mscrm.VisualizationTab.SaveChart",
+				"flags": "HS",
+				"rules": {
+					"Mscrm.EnableSaveChart": false,
+					"Mscrm.userqueryvisualization.CreateOrWrite": false
+				}
+			},
+			"Mscrm.HomepageGrid.contact.ActionButtonForMSTeams": {
+				"label": "Collaborate (hidden) (hidden by selection)",
+				"command": "Mscrm.HomePageGrid.MSTeamsViewCollaborateCommand",
+				"flags": "HS",
+				"rules": {
+					"Mscrm.IsMSTeamsIntegrationEnabled": true,
+					"Mscrm.ShowMSTeamsChannelCollaboration": false,
+					"Mscrm.ShowOnlyOnModern": true,
+					"OfficeProductivity.RibbonRules.showMSTeamsViewCollaborateCommand": false
+				}
+			},
+			"Mscrm.HomepageGrid.contact.Activate": {
+				"label": "Activate",
+				"command": "Mscrm.HomepageGrid.contact.Activate",
+				"flags": "V",
+				"rules": {
+					"Mscrm.CanWriteSelected": true,
+					"Mscrm.SelectedEntityHasStatecode": true,
+					"Mscrm.SelectionCountAtLeastOne": true,
+					"Mscrm.VisualizationPaneNotMaximized": true
+				}
+			},
+			"Mscrm.HomepageGrid.contact.AddToList": {
+				"label": "Add to Marketing List",
+				"command": "Mscrm.AddSelectedToMarketingList",
+				"flags": "V",
+				"rules": {
+					"Mscrm.AddSelectedToMarketingList": true,
+					"Mscrm.NotAListForm": true,
+					"Mscrm.NotOffline": true,
+					"Mscrm.SelectionCountAtLeastOne": true,
+					"Mscrm.VisualizationPaneNotMaximized": true
+				}
+			},
+			"Mscrm.HomepageGrid.contact.AddToQueue": {
+				"label": "Add to Queue (hidden)",
+				"command": "Mscrm.AddSelectedToQueue",
+				"flags": "H",
+				"rules": {
+					"Mscrm.AppendToSelected": null,
+					"Mscrm.SelectionCountAtLeastOne": true,
+					"Mscrm.VisualizationPaneNotMaximized": true,
+					"Mscrm.WorksWithQueueSelected": false
+				}
+			},
+			"Mscrm.HomepageGrid.contact.Assign": {
+				"label": "Assign",
+				"command": "Mscrm.HomepageGrid.contact.Assign",
+				"flags": "V",
+				"rules": {
+					"Mscrm.AssignSelectedEntityPermission": true,
+					"Mscrm.IsValidForHierarchyPageInUC": true,
+					"Mscrm.IsValidForHierarchyView": true,
+					"Mscrm.NotOffline": true,
+					"Mscrm.SelectionCountAtLeastOne": true,
+					"Mscrm.VisualizationPaneNotMaximized": true
+				}
+			},
+			"Mscrm.HomepageGrid.contact.ChangeDataSetControlButton": {
+				"label": "Show As (hidden) (hidden by selection)",
+				"command": "Mscrm.Disabled",
+				"flags": "HS",
+				"rules": {
+					"Mscrm.Disabled": false
+				}
+			},
+			"Mscrm.HomepageGrid.contact.Chart.Delete": {
+				"label": "Delete Chart (hidden) (hidden by selection)",
+				"command": "Mscrm.HomepageGrid.contact.Chart.Delete",
+				"flags": "HS",
+				"rules": {
+					"Mscrm.DisplayCharts": false,
+					"Mscrm.EnableOnHomePageAspxOrOutlook": false,
+					"Mscrm.IsDeleteVisualizationEnabled": false,
+					"Mscrm.IsEntityEnabledForCharts": true,
+					"Mscrm.NotOffline": true,
+					"Mscrm.userqueryvisualization.Delete": null,
+					"Mscrm.VisualizationPaneRuntimeMode": false
+				}
+			},
+			"Mscrm.HomepageGrid.contact.Chart.Edit": {
+				"label": "Edit Chart (hidden) (hidden by selection)",
+				"command": "Mscrm.HomepageGrid.contact.Chart.Edit",
+				"flags": "HS",
+				"rules": {
+					"Mscrm.DisplayCharts": false,
+					"Mscrm.IsChartSelected": false,
+					"Mscrm.IsDefaultVisualizationModule": false,
+					"Mscrm.IsEntityEnabledForCharts": true,
+					"Mscrm.IsFetchxmlQuery": false,
+					"Mscrm.IsParentChartLoaded": false,
+					"Mscrm.NotOffline": true,
+					"Mscrm.userqueryvisualization.Write": null,
+					"Mscrm.UserVisualizationSelected": false,
+					"Mscrm.VisualizationPaneRuntimeMode": false
+				}
+			},
+			"Mscrm.HomepageGrid.contact.Charts": {
+				"label": "Chart Pane (hidden) (hidden by selection)",
+				"command": "Mscrm.Charts.Flyout",
+				"flags": "HS",
+				"rules": {
+					"Mscrm.DisplayCharts": false,
+					"Mscrm.EnableChartsButton": false,
+					"Mscrm.IsEntityEnabledForCharts": true,
+					"Mscrm.NotAdvancedFind": true
+				}
+			},
+			"Mscrm.HomepageGrid.contact.Deactivate": {
+				"label": "Deactivate",
+				"command": "Mscrm.HomepageGrid.contact.Deactivate",
+				"flags": "V",
+				"rules": {
+					"Mscrm.CanWriteSelected": true,
+					"Mscrm.SelectedEntityHasStatecode": true,
+					"Mscrm.SelectionCountAtLeastOne": true,
+					"Mscrm.VisualizationPaneNotMaximized": true
+				}
+			},
+			"Mscrm.HomepageGrid.contact.Delete": {
+				"label": "Delete (hidden)",
+				"command": "Mscrm.DeleteSelectedRecord",
+				"flags": "H",
+				"rules": {
+					"Mscrm.DeleteSelectedEntityPermission": null,
+					"Mscrm.IsEntityAvailableForUserInMocaOffline": null,
+					"Mscrm.NotShowForManyToManyGrids": null,
+					"Mscrm.SelectionCountAtLeastOne": false,
+					"Mscrm.VisualizationPaneNotMaximized": null
+				}
+			},
+			"Mscrm.HomepageGrid.contact.DeleteMenu": {
+				"label": "Delete",
+				"command": "Mscrm.HomepageGrid.DeleteSplitButtonCommand",
+				"flags": "V",
+				"rules": {
+					"Mscrm.AnySelection": true,
+					"Mscrm.DeleteSplitButtonDisplayRule": true,
+					"Mscrm.DeleteSplitButtonEnableRule": true,
+					"Mscrm.IsEntityAvailableForUserInMocaOffline": true
+				}
+			},
+			"Mscrm.HomepageGrid.contact.DocumentTemplate": {
+				"label": "Excel Templates (hidden by selection)",
+				"command": "Mscrm.DocumentTemplate.Templates",
+				"flags": "S",
+				"rules": {
+					"Mscrm.DocumentGenerationPrivilege": true,
+					"Mscrm.ExportToExcel.ValidForXlsxExport": true,
+					"Mscrm.HideForTabletExperience": true,
+					"Mscrm.TemplatesFCBEnabled": true,
+					"Mscrm.VisualizationPaneNotMaximized": true
+				}
+			},
+			"Mscrm.HomepageGrid.contact.DynamicPivotTable": {
+				"label": "Dynamic PivotTable (hidden) (hidden by selection)",
+				"command": "Mscrm.ExportToExcel.PivotXlsx",
+				"flags": "HS",
+				"rules": {
+					"Mscrm.ExportToExcel.ValidForXlsxExport": null,
+					"Mscrm.HideForTabletExperience": null,
+					"Mscrm.ShowPivotXlsx": null
+				}
+			},
+			"Mscrm.HomepageGrid.contact.DynamicWorkesheet": {
+				"label": "Dynamic Worksheet (hidden) (hidden by selection)",
+				"command": "Mscrm.ExportToExcel.DynamicXlsx",
+				"flags": "HS",
+				"rules": {
+					"Mscrm.EnableOnlyInBrowsersForModern": null,
+					"Mscrm.ExportToExcel.ValidForXlsxExport": null,
+					"Mscrm.HideForTabletExperience": null,
+					"Mscrm.IsExportToExcelFCBEnabled": null
+				}
+			},
+			"Mscrm.HomepageGrid.contact.Edit": {
+				"label": "Edit",
+				"command": "Mscrm.EditSelectedRecord",
+				"flags": "V",
+				"rules": {
+					"Mscrm.BulkEditPrivilege": true,
+					"Mscrm.CheckBulkEditSupportForEntity": true,
+					"Mscrm.IsValidForHierarchyView": true,
+					"Mscrm.ShowOnNonModernAndModernIfAllowed": true,
+					"Mscrm.VisualizationPaneNotMaximized": true,
+					"Mscrm.WriteSelectedEntityPermission": true
+				}
+			},
+			"Mscrm.HomepageGrid.contact.ExportSelectedToExcel": {
+				"label": "Export to Excel",
+				"command": "Mscrm.ExportSelectedToExcel",
+				"flags": "V",
+				"rules": {
+					"Mscrm.ExportToExcel": true,
+					"Mscrm.ExportToExcelPrivilege": true,
+					"Mscrm.HideForTabletExperience": true,
+					"Mscrm.HideOnOutlookClient": true,
+					"Mscrm.SelectionCountAtLeastOne": true,
+					"Mscrm.ShowExportSelectedToExcel": true,
+					"Mscrm.VisualizationPaneNotMaximized": true
+				}
+			},
+			"Mscrm.HomepageGrid.contact.ExportToExcel": {
+				"label": "Export to Excel (hidden)",
+				"command": "Mscrm.ExportToExcel",
+				"flags": "H",
+				"rules": {
+					"Mscrm.ExportToExcel": true,
+					"Mscrm.ExportToExcelPrivilege": true,
+					"Mscrm.HideForTabletExperience": true,
+					"Mscrm.SelectionCountNoneOrOutlook": false,
+					"Mscrm.VisualizationPaneNotMaximized": true
+				}
+			},
+			"Mscrm.HomepageGrid.contact.ExportToExcelOnline": {
+				"label": "Open in Excel Online (hidden) (hidden by selection)",
+				"command": "Mscrm.ExportToExcel.Online",
+				"flags": "HS",
+				"rules": {
+					"Mscrm.EnableExportToExcelOnlineForModern": null,
+					"Mscrm.EnableOnlyInBrowsersForModern": null,
+					"Mscrm.ExportToExcel.ValidForXlsxExport": null,
+					"Mscrm.HideForTabletExperience": null,
+					"Mscrm.HideOnOutlookClient": null,
+					"Mscrm.HideOnPhoneForNonModern": null,
+					"Mscrm.IsExportToExcelFCBEnabled": null,
+					"Mscrm.Live": null,
+					"Mscrm.NotAdvancedFind": null
+				}
+			},
+			"Mscrm.HomepageGrid.contact.Flows.RefreshCommandBar": {
+				"label": "Flow",
+				"command": "Mscrm.Form.Flows.ManageRunFlow",
+				"flags": "V",
+				"rules": {
+					"Mscrm.AnySelection": true,
+					"Mscrm.DisplayFlowSingleMenu": true,
+					"Mscrm.HideOnOutlookClient": true,
+					"Mscrm.IsMicrosoftFlowIntegrationEnabled": true,
+					"Mscrm.MicrosoftFlows": true
+				}
+			},
+			"Mscrm.HomepageGrid.contact.Flows.RefreshCommandBar.Flows": {
+				"label": "Flow (hidden)",
+				"command": "Mscrm.Form.Flows",
+				"flags": "H",
+				"rules": {
+					"Mscrm.AnySelection": true,
+					"Mscrm.HideOnOutlookClient": true,
+					"Mscrm.IsFlowSubMenuUCIEnabled": false,
+					"Mscrm.IsMicrosoftFlowIntegrationEnabled": true,
+					"Mscrm.MicrosoftFlows": true,
+					"Mscrm.ShowOnlyOnModern": true
+				}
+			},
+			"Mscrm.HomepageGrid.contact.Flows.RefreshCommandBar.ManageFlows": {
+				"label": "Manage Flow (hidden)",
+				"command": "Mscrm.Form.Flows",
+				"flags": "H",
+				"rules": {
+					"Mscrm.AnySelection": true,
+					"Mscrm.HideOnOutlookClient": true,
+					"Mscrm.IsFlowSubMenuUCIEnabled": false,
+					"Mscrm.IsMicrosoftFlowIntegrationEnabled": true,
+					"Mscrm.MicrosoftFlows": true,
+					"Mscrm.ShowOnlyOnModern": true
+				}
+			},
+			"Mscrm.HomepageGrid.contact.Flows.RefreshCommandBar.RunFlow": {
+				"label": "Run Flow (hidden)",
+				"command": "Mscrm.Form.Flows",
+				"flags": "H",
+				"rules": {
+					"Mscrm.AnySelection": true,
+					"Mscrm.HideOnOutlookClient": true,
+					"Mscrm.IsFlowSubMenuUCIEnabled": false,
+					"Mscrm.IsMicrosoftFlowIntegrationEnabled": true,
+					"Mscrm.MicrosoftFlows": true,
+					"Mscrm.ShowOnlyOnModern": true
+				}
+			},
+			"Mscrm.HomepageGrid.contact.Flows.RefreshCommandBar.RunWorkflow": {
+				"label": "Run WorkFlow (hidden)",
+				"command": "Mscrm.Form.Flows.RunWorkflow",
+				"flags": "H",
+				"rules": {
+					"Mscrm.AnySelection": null,
+					"Mscrm.HideOnOutlookClient": null,
+					"Mscrm.IsMicrosoftFlowIntegrationEnabled": null,
+					"Mscrm.IsOnDemandWorkflowUCIEnabled": null,
+					"Mscrm.MicrosoftFlows": null,
+					"Mscrm.ShowOnlyOnModern": null
+				}
+			},
+			"Mscrm.HomepageGrid.contact.FollowButton": {
+				"label": "Follow",
+				"command": "Mscrm.HomepageGrid.FollowCommand",
+				"flags": "V",
+				"rules": {
+					"Mscrm.IsValidForHierarchyView": true,
+					"Mscrm.NotOffline": true,
+					"Mscrm.SelectionCountAtLeastOne": true,
+					"msdyn.ActivityFeeds.IsEntityWallEnabledActive": true,
+					"msdyn.ActivityFeeds.IsMultiRecordFollowAllowed": true,
+					"msdyn.ActivityFeeds.ShowFollowButton": true,
+					"msdyn.ActivityFeeds.Yammer.ShouldEnableFollow": true
+				}
+			},
+			"Mscrm.HomepageGrid.contact.ImportDataFromCSV": {
+				"label": "Import from CSV (hidden) (hidden by selection)",
+				"command": "Mscrm.ImportDataFromCSV",
+				"flags": "HS",
+				"rules": {
+					"Mscrm.EnableImportForWeb": null,
+					"Mscrm.SelectedEntityIsNotBPFEntity": null,
+					"Mscrm.ShowOnlyOnModern": null
+				}
+			},
+			"Mscrm.HomepageGrid.contact.ImportDataFromExcel": {
+				"label": "Import from Excel (hidden by selection)",
+				"command": "Mscrm.ImportDataFromExcel",
+				"flags": "S",
+				"rules": {
+					"Mscrm.EnableImportForWeb": true,
+					"Mscrm.ImportData": true,
+					"Mscrm.NotOffline": true,
+					"Mscrm.SelectedEntityIsNotBPFEntity": true,
+					"Mscrm.ShowOnlyOnModern": true
+				}
+			},
+			"Mscrm.HomepageGrid.contact.ImportDataFromExchange": {
+				"label": "Import from Exchange (hidden) (hidden by selection)",
+				"command": "Mscrm.ImportDataFromExchange",
+				"flags": "HS",
+				"rules": {
+					"Mscrm.HomepageGrid.contact.OnlyOnContact": null,
+					"Mscrm.ShowOnlyOnModern": null
+				}
+			},
+			"Mscrm.HomepageGrid.contact.ImportDataFromXML": {
+				"label": "Import from XML (hidden) (hidden by selection)",
+				"command": "Mscrm.ImportDataFromXML",
+				"flags": "HS",
+				"rules": {
+					"Mscrm.EnableImportForWeb": null,
+					"Mscrm.SelectedEntityIsNotBPFEntity": null,
+					"Mscrm.ShowOnlyOnModern": null
+				}
+			},
+			"Mscrm.HomepageGrid.contact.MainTab.QuickPowerBI.Button": {
+				"label": "Visualize this view (hidden by selection)",
+				"command": "Mscrm.HomepageGrid.MainTab.QuickPowerBI.Command",
+				"flags": "S",
+				"rules": {
+					"Mscrm.EnablePowerBIQuickReport": true,
+					"Mscrm.HideOnPhone": true,
+					"Mscrm.NotOffline": true,
+					"Mscrm.PrimaryIsNotActivity": true,
+					"Mscrm.ShowOnlyOnModern": true
+				}
+			},
+			"Mscrm.HomepageGrid.contact.MergeRecords": {
+				"label": "Merge",
+				"command": "Mscrm.HomepageGrid.contact.MergeRecords",
+				"flags": "V",
+				"rules": {
+					"ClientUtility.ClientUtil.ValidateSettingsForModernDevice": true,
+					"Mscrm.CanWriteContact": true,
+					"Mscrm.HomepageGrid.contact.MergeGroup": true,
+					"Mscrm.NotOffline": true,
+					"Mscrm.SelectionCountOneOrTwo": true,
+					"Mscrm.VisualizationPaneNotMaximized": true
+				}
+			},
+			"Mscrm.HomepageGrid.contact.modern.SendDirectEmail": {
+				"label": "Send Direct Email (hidden)",
+				"command": "Mscrm.modern.AddEmailToSelectedRecord",
+				"flags": "H",
+				"rules": {
+					"Mscrm.IsBulkEmailInUciEnabled": false,
+					"Mscrm.SelectedEntityIsListedForSendDirectEmailOrEmailable": true,
+					"Mscrm.SelectionCountAtLeastOne": true,
+					"Mscrm.ShowOnlyOnModern": true,
+					"Mscrm.VisualizationPaneNotMaximized": true,
+					"Mscrm.WriteActivityPermission": true
+				}
+			},
+			"Mscrm.HomepageGrid.contact.ModernQuickCampaign": {
+				"label": "Quick Campaign (hidden)",
+				"command": "Mscrm.HomepageGrid.ACL.QuickCampaign.Modernization.Selected",
+				"flags": "H",
+				"rules": {
+					"Mscrm.NotOffline": true,
+					"Mscrm.QuickCampaignAllowed": true,
+					"Mscrm.QuickCampaignModernizationEnabled": false,
+					"Mscrm.SelectionCountAtLeastZero": true
+				}
+			},
+			"Mscrm.HomepageGrid.contact.NavigateToHomepageGrid": {
+				"label": "See all records (hidden) (hidden by selection)",
+				"command": "Mscrm.NavigateToHomepageGrid",
+				"flags": "HS",
+				"rules": {
+					"Mscrm.IsNavigateToInUCIEnabled": true,
+					"Mscrm.ShowOnDashboardPageUCI": false,
+					"Mscrm.ShowOnlyOnModern": true
+				}
+			},
+			"Mscrm.HomepageGrid.contact.NewRecord": {
+				"label": "New (hidden by selection)",
+				"command": "Mscrm.HomepageGrid.contact.NewRecord",
+				"flags": "S",
+				"rules": {
+					"Mscrm.CreateSelectedEntityPermission": true,
+					"Mscrm.HideAddressEntities": true,
+					"Mscrm.HideNewForChildEntities": true,
+					"Mscrm.IsEntityAvailableForUserInMocaOffline": true,
+					"Mscrm.IsValidForHierarchyPageInUC": true,
+					"Mscrm.IsValidForHierarchyView": true,
+					"Mscrm.NotOnMarketingList": true,
+					"Mscrm.PrimaryIsNotActivityHomePageGrid": true,
+					"Mscrm.ShowForNonRelationshipBoundGrids": true
+				}
+			},
+			"Mscrm.HomepageGrid.contact.NewRecordForBPFEntity": {
+				"label": "New (hidden) (hidden by selection)",
+				"command": "Mscrm.HomepageGrid.contact.NewRecordForBPFEntity",
+				"flags": "HS",
+				"rules": {
+					"Mscrm.CreateSelectedEntityPermission": null,
+					"Mscrm.IsBPFEntityCustomizationFeatureEnabled": true,
+					"Mscrm.IsEntityAvailableForUserInMocaOffline": true,
+					"Mscrm.IsPUV2EntityCustomizationEnabled": true,
+					"Mscrm.IsValidForHierarchyPageInUC": true,
+					"Mscrm.IsValidForHierarchyView": true,
+					"Mscrm.SelectedEntityIsBPFEntity": false
+				}
+			},
+			"Mscrm.HomepageGrid.contact.NewUnfollowButton": {
+				"label": "Unfollow",
+				"command": "Mscrm.HomepageGrid.NewUnfollowCommand",
+				"flags": "V",
+				"rules": {
+					"Mscrm.IsValidForHierarchyView": true,
+					"Mscrm.NotOffline": true,
+					"Mscrm.SelectionCountAtLeastOne": true,
+					"msdyn.ActivityFeeds.IsEntityWallEnabledInActive": true,
+					"msdyn.ActivityFeeds.IsGreyStarEnabled": true,
+					"msdyn.ActivityFeeds.IsMultiRecordFollowAllowed": true,
+					"msdyn.ActivityFeeds.ShowUnfollowButton": true
+				}
+			},
+			"Mscrm.HomepageGrid.contact.OpenActiveStage": {
+				"label": "Open Active Stage (hidden)",
+				"command": "Mscrm.HomepageGrid.contact.OpenActiveStage",
+				"flags": "H",
+				"rules": {
+					"Mscrm.IsBPFEntityCustomizationFeatureEnabled": null,
+					"Mscrm.IsPUV2EntityCustomizationEnabled": null,
+					"Mscrm.SelectedEntityIsBPFEntity": null,
+					"Mscrm.SelectionCountExactlyOne": false
+				}
+			},
+			"Mscrm.HomepageGrid.contact.OpenRecordInSidePane": {
+				"label": "Open in side pane (hidden)",
+				"command": "Mscrm.OpenRecordInSidePane",
+				"flags": "H",
+				"rules": {
+					"FCB.SearchQuickActionOpenInSidePane.IsEnabled": null,
+					"Mscrm.IsQuickActionToOpenRecordInSidePaneEnabled": null,
+					"Mscrm.ReadPrimaryPermission": null,
+					"Mscrm.SelectionCountExactlyOne": false,
+					"Mscrm.ShowOnQuickAction": null
+				}
+			},
+			"Mscrm.HomepageGrid.contact.QuickCampaign": {
+				"label": "Quick Campaign",
+				"command": "Mscrm.HomepageGrid.QuickCampaign.Modernization.Legacy",
+				"flags": "V",
+				"rules": {
+					"Mscrm.NotOffline": true,
+					"Mscrm.QuickCampaignAllowed": true,
+					"Mscrm.QuickCampaignModernizationDisabled": true
+				}
+			},
+			"Mscrm.HomepageGrid.contact.QuickCampaign.AllAllPages": {
+				"label": "For All Records on All Pages (hidden)",
+				"command": "Mscrm.HomepageGrid.ACL.QuickCampaign.AllAllPages",
+				"flags": "H",
+				"rules": {
+					"Mscrm.NotOffline": null,
+					"Mscrm.QuickCampaignAllowed": null,
+					"Mscrm.SelectionCountAtLeastZero": null
+				}
+			},
+			"Mscrm.HomepageGrid.contact.QuickCampaign.AllCurrentPage": {
+				"label": "For All Records on Current Page (hidden)",
+				"command": "Mscrm.HomepageGrid.ACL.QuickCampaign.AllCurrentPage",
+				"flags": "H",
+				"rules": {
+					"Mscrm.NotOffline": null,
+					"Mscrm.QuickCampaignAllowed": null,
+					"Mscrm.SelectionCountAtLeastZero": null
+				}
+			},
+			"Mscrm.HomepageGrid.contact.QuickCampaign.Selected": {
+				"label": "For Selected Records (hidden)",
+				"command": "Mscrm.HomepageGrid.ACL.QuickCampaign.Selected",
+				"flags": "H",
+				"rules": {
+					"Mscrm.NotOffline": null,
+					"Mscrm.QuickCampaignAllowed": null,
+					"Mscrm.SelectionCountAtLeastOne": null
+				}
+			},
+			"Mscrm.HomepageGrid.contact.RefreshButton": {
+				"label": "Refresh (hidden) (hidden by selection)",
+				"command": "Mscrm.HomepageGrid.contact.RefreshButton",
+				"flags": "HS",
+				"rules": {
+					"Mscrm.ShowOnlyInOutlookExplorerOrInspector": false
+				}
+			},
+			"Mscrm.HomepageGrid.contact.RefreshModernButton": {
+				"label": "Refresh (hidden by selection)",
+				"command": "Mscrm.Modern.refreshCommand",
+				"flags": "S",
+				"rules": {
+					"Mscrm.FormStateNotNew": true,
+					"Mscrm.HideInOfflineClassic": true,
+					"Mscrm.IsEntityAvailableForUserInMocaOffline": true,
+					"Mscrm.ShowOnlyOnModern": true
+				}
+			},
+			"Mscrm.HomepageGrid.contact.RunReport": {
+				"label": "Run Report",
+				"command": "Mscrm.ReportMenu.Grid",
+				"flags": "V",
+				"rules": {
+					"Mscrm.AnySelection": true,
+					"Mscrm.HideForTabletExperience": true,
+					"Mscrm.HybridDialogReportsEnabled": true,
+					"Mscrm.IsValidForHierarchyView": true,
+					"Mscrm.ReadReport": true,
+					"Mscrm.ShowOnNonModernAndModernIfAllowed": true,
+					"Mscrm.VisualizationPaneNotMaximized": true
+				}
+			},
+			"Mscrm.HomepageGrid.contact.SaveFiltersToCurrentSystemView": {
+				"label": "Save Filters to Current System View (hidden) (hidden by selection)",
+				"command": "Mscrm.SaveFilterForSystemQuery",
+				"flags": "HS",
+				"rules": {
+					"Mscrm.EnableSaveButton": false,
+					"Mscrm.GridFiltersEnabled": true,
+					"Mscrm.IsCustomizable": true,
+					"Mscrm.NotOffline": true,
+					"Mscrm.OpenCustomizations": false,
+					"Mscrm.savedquery.Update": true,
+					"Mscrm.SystemQuerySelected": false,
+					"Mscrm.VisualizationPaneNotMaximized": true,
+					"Mscrm.WriteCustomization": true
+				}
+			},
+			"Mscrm.HomepageGrid.contact.Send": {
+				"label": "Email a Link",
+				"command": "Mscrm.SendShortcutSelected.AlwaysEnabled",
+				"flags": "V",
+				"rules": {
+					"Mscrm.Enabled": true,
+					"Mscrm.IsValidForHierarchyPageInUC": true,
+					"Mscrm.IsValidForHierarchyView": true
+				}
+			},
+			"Mscrm.HomepageGrid.contact.Send.Selected": {
+				"label": "Of Selected Items (hidden)",
+				"command": "Mscrm.SendShortcutSelected",
+				"flags": "H",
+				"rules": {
+					"Mscrm.IsValidForHierarchyPageInUC": null,
+					"Mscrm.IsValidForHierarchyView": null,
+					"Mscrm.SelectionCountAtLeastOne": false,
+					"Mscrm.VisualizationPaneNotMaximized": null
+				}
+			},
+			"Mscrm.HomepageGrid.contact.Send.View": {
+				"label": "Of Current View (hidden by selection)",
+				"command": "Mscrm.SendShortcutView",
+				"flags": "S",
+				"rules": {
+					"Mscrm.IsValidForHierarchyView": true
+				}
+			},
+			"Mscrm.HomepageGrid.contact.Sharing": {
+				"label": "Share",
+				"command": "Mscrm.HomepageGrid.contact.Sharing",
+				"flags": "V",
+				"rules": {
+					"Mscrm.HybridDialogShareEnabled": true,
+					"Mscrm.IsValidForHierarchyView": true,
+					"Mscrm.NotOffline": true,
+					"Mscrm.SelectionCountAtLeastOne": true,
+					"Mscrm.ShareSelectedEntityPermission": true,
+					"Mscrm.ShareValid": true,
+					"Mscrm.ShowOnNonModernAndModernIfAllowed": true,
+					"Mscrm.VisualizationPaneNotMaximized": true
+				}
+			},
+			"Mscrm.HomepageGrid.contact.ShowHierarchyViewer.Button": {
+				"label": "View hierarchy (hidden)",
+				"command": "LinkedInExtensions.contact.ShowHierarchyViewerForGrid",
+				"flags": "H",
+				"rules": {
+					"Mscrm.CanReadHierarchyConfiguration": null,
+					"Mscrm.GridShowHierarchyViewerButton": null,
+					"Mscrm.HideOnMobile": null,
+					"Mscrm.NotOffline": null,
+					"Mscrm.SelectionCountExactlyOne": false,
+					"Mscrm.ShowOnlyOnModern": null
+				}
+			},
+			"Mscrm.HomepageGrid.contact.StaticWorksheet": {
+				"label": "Static Worksheet (Page only) (hidden) (hidden by selection)",
+				"command": "Mscrm.ExportToExcel.StaticXlsx",
+				"flags": "HS",
+				"rules": {
+					"Mscrm.HideForTabletExperience": null,
+					"Mscrm.IsExportToExcelFCBEnabled": null
+				}
+			},
+			"Mscrm.HomepageGrid.contact.StaticWorksheetAll": {
+				"label": "Static Worksheet (hidden) (hidden by selection)",
+				"command": "Mscrm.ExportToExcel.AllStaticXlsx",
+				"flags": "HS",
+				"rules": {
+					"Mscrm.HideForTabletExperience": null,
+					"Mscrm.IsExportToExcelFCBEnabled": null
+				}
+			},
+			"Mscrm.HomepageGrid.contact.UnfollowButton": {
+				"label": "Unfollow (hidden)",
+				"command": "Mscrm.HomepageGrid.UnfollowCommand",
+				"flags": "H",
+				"rules": {
+					"Mscrm.IsValidForHierarchyView": true,
+					"Mscrm.NotOffline": true,
+					"Mscrm.SelectionCountAtLeastOne": true,
+					"msdyn.ActivityFeeds.IsEntityWallEnabledInActive": true,
+					"msdyn.ActivityFeeds.IsGreyStarDisabled": false,
+					"msdyn.ActivityFeeds.IsMultiRecordFollowAllowed": true,
+					"msdyn.ActivityFeeds.ShowUnfollowButton": true
+				}
+			},
+			"Mscrm.HomepageGrid.contact.ViewHierarchy": {
+				"label": "View Hierarchy (hidden)",
+				"command": "Mscrm.ViewHierarchyForSelectedRecord",
+				"flags": "H",
+				"rules": {
+					"Mscrm.IsRecordHierarchyEnabled": null,
+					"Mscrm.IsViewHierarchyEnabled": null,
+					"Mscrm.SelectionCountExactlyOne": false
+				}
+			},
+			"Mscrm.HomepageGrid.contact.ViewOrgChart": {
+				"label": "Open org chart (hidden)",
+				"command": "LinkedInExtensions.ViewOrgChartForGrid",
+				"flags": "H",
+				"rules": {
+					"Mscrm.CanReadAccount": null,
+					"Mscrm.CanReadContact": null,
+					"Mscrm.HideOnMobile": null,
+					"Mscrm.IsOrgChartEnabledForContact": null,
+					"Mscrm.IsOrgChartFeatureEnabled": null,
+					"Mscrm.NotOffline": null,
+					"Mscrm.SelectionCountExactlyOne": false,
+					"Mscrm.ShowOnlyOnModern": null
+				}
+			},
+			"Mscrm.HomepageGrid.contact.WordTemplate": {
+				"label": "Word Templates (hidden)",
+				"command": "Mscrm.HomepageGrid.WordTemplate",
+				"flags": "H",
+				"rules": {
+					"Mscrm.DocumentGenerationPrivilege": null,
+					"Mscrm.HideForTabletExperience": null,
+					"Mscrm.IsFolderNotSelected": null,
+					"Mscrm.SelectionCountExactlyOne": false,
+					"Mscrm.VisualizationPaneNotMaximized": null,
+					"Mscrm.WordTemplatesFCBEnabled": null
+				}
+			},
+			"Mscrm.SequencesMulti.Connect.Button": {
+				"label": "Connect sequence",
+				"command": "Mscrm.SequencesMulti.Connect",
+				"flags": "V",
+				"rules": {
+					"Mscrm.DoesUserHaveSequencePrivileges": true,
+					"Mscrm.HideOnMobile": true,
+					"Mscrm.HideOnOutlookClient": true,
+					"Mscrm.IsMultiSequenceFFOn": true,
+					"Mscrm.IsSalesAccFeatureEnabled": true,
+					"Mscrm.NotOffline": true,
+					"Mscrm.SelectionCountAtLeastOne": true,
+					"Mscrm.SelectionCountMax1000": true,
+					"Mscrm.ShowOnlyOnModern": true
+				}
+			},
+			"Mscrm.SequencesMulti.Disconnect.Button": {
+				"label": "Disconnect sequence",
+				"command": "Mscrm.SequencesMulti.Disconnect",
+				"flags": "V",
+				"rules": {
+					"Mscrm.DoesUserHaveSequencePrivileges": true,
+					"Mscrm.HideOnMobile": true,
+					"Mscrm.HideOnOutlookClient": true,
+					"Mscrm.IsMultiSequenceFFOn": true,
+					"Mscrm.IsSalesAccFeatureEnabled": true,
+					"Mscrm.NotOffline": true,
+					"Mscrm.SelectionCountAtLeastOne": true,
+					"Mscrm.ShowOnlyOnModern": true
+				}
+			},
+			"Mscrm.SequencesMulti.ViewConnectedSequences.Button": {
+				"label": "View connected sequences (hidden)",
+				"command": "Mscrm.SequencesMulti.ViewConnectedSequences",
+				"flags": "H",
+				"rules": {
+					"Mscrm.DoesUserHaveSequencePrivileges": true,
+					"Mscrm.HideOnMobile": true,
+					"Mscrm.HideOnOutlookClient": true,
+					"Mscrm.IsMultiSequenceFFOn": true,
+					"Mscrm.IsSalesAccFeatureEnabled": true,
+					"Mscrm.NotOffline": true,
+					"Mscrm.SelectionCountAtLeastOne": true,
+					"Mscrm.SelectionCountMax1000": true,
+					"Mscrm.SelectionCountOnlyOne": false,
+					"Mscrm.ShowOnlyOnModern": true
+				}
+			},
+			"msdyn.ApplicationRibbon.contact.HomeGrid.BookResource.Button": {
+				"label": "Book (hidden)",
+				"command": "msdyn.ApplicationRibbon.HomeGrid.BookResource.Command",
+				"flags": "H",
+				"rules": {
+					"msdyn.ApplicationRibbon.HomeGrid.BookResource.EnableRule": false
+				}
+			},
+			"msdyn.ApplicationRibbon.contact.HomeGrid.RunRoutingRule.Button": {
+				"label": "Apply Routing Rule (hidden)",
+				"command": "msdyn.ApplicationRibbon.HomeGrid.RunRoutingRule.Command",
+				"flags": "H",
+				"rules": {
+					"Mscrm.EntityIsNotIncident": true,
+					"Mscrm.IsAnyEntityRoutingRuleEnabled": true,
+					"Mscrm.IsRoutingRuleCreatedForEntity": false,
+					"Mscrm.NotOffline": true,
+					"Mscrm.SelectionCountAtLeastOne": true,
+					"Mscrm.ShowOnlyOnModern": true,
+					"Mscrm.VisualizationPaneNotMaximized": true
+				}
+			},
+			"msdyn.HomepageGrid.contact.ApplyCadence.Button": {
+				"label": "Connect sequence (hidden)",
+				"command": "Mscrm.HomepageGrid.Cadence.Apply",
+				"flags": "H",
+				"rules": {
+					"Mscrm.DoesUserHaveSequencePrivileges": null,
+					"Mscrm.HideOnMobile": true,
+					"Mscrm.HideOnOutlookClient": true,
+					"Mscrm.IsEntityApplicableForCadence": false,
+					"Mscrm.IsMultiSequenceFFOff": false,
+					"Mscrm.IsSalesAccFeatureEnabled": true,
+					"Mscrm.NotOffline": true,
+					"Mscrm.SelectionCountAtLeastOne": true,
+					"Mscrm.ShowOnlyOnModern": true
+				}
+			},
+			"msdyn.HomepageGrid.contact.DisconnectSequence.Button": {
+				"label": "Disconnect sequence (hidden)",
+				"command": "Mscrm.HomepageGrid.Sequence.Disconnect",
+				"flags": "H",
+				"rules": {
+					"Mscrm.DoesUserHaveSequencePrivileges": null,
+					"Mscrm.HideOnMobile": true,
+					"Mscrm.HideOnOutlookClient": true,
+					"Mscrm.IsMultiSequenceFFOff": false,
+					"Mscrm.IsSalesAccFeatureEnabled": true,
+					"Mscrm.NotOffline": true,
+					"Mscrm.SelectionCountAtLeastOne": true,
+					"Mscrm.Sequence.Grid.IsApplicableForDisconnect": false,
+					"Mscrm.ShowOnlyOnModern": true
+				}
+			},
+			"msdyn.HomepageGrid.contact.LaunchPlaybook.Button": {
+				"label": "Launch playbook (hidden)",
+				"command": "Playbook.HomepageGrid.Launch",
+				"flags": "H",
+				"rules": {
+					"Mscrm.CanLaunchPlaybook": null,
+					"Mscrm.IsPlaybookFeatureEnabled": null,
+					"Mscrm.IsPlaybookTemplateAvailableFromGrid": null,
+					"Mscrm.SelectionCountExactlyOne": false,
+					"Mscrm.ShowOnlyOnModern": null
+				}
+			},
+			"msdyn.HomepageGrid.contact.OpenFocusedView.Button": {
+				"label": "Focused view (hidden) (hidden by selection)",
+				"command": "Mscrm.HomepageGrid.AcceleratedSales.OpenFocusedView",
+				"flags": "HS",
+				"rules": {
+					"AcceleratedSales.IsFocusedViewCommandVisible": null,
+					"AcceleratedSales.IsFocusedViewEnabled": false,
+					"Mscrm.HideOnMobile": true,
+					"Mscrm.HideOnOutlookClient": null,
+					"Mscrm.IsEntityEnabledForFocusedView": true,
+					"Mscrm.NotOffline": true,
+					"Mscrm.ShowOnlyOnModern": null
+				}
+			},
+			"msdyn.HomepageGrid.contact.SequencesMulti.Button": {
+				"label": "Sequences",
+				"command": "Mscrm.HomepageGrid.Cadence.SequencesMulti",
+				"flags": "V",
+				"rules": {
+					"Mscrm.DoesUserHaveSequencePrivileges": true,
+					"Mscrm.HideOnMobile": true,
+					"Mscrm.HideOnOutlookClient": true,
+					"Mscrm.IsEntityForCadenceConnectOrDisconnect": true,
+					"Mscrm.IsMultiSequenceFFOn": true,
+					"Mscrm.IsSalesAccFeatureEnabled": true,
+					"Mscrm.NotOffline": true,
+					"Mscrm.SelectionCountAtLeastOne": true,
+					"Mscrm.ShowOnlyOnModern": true
+				}
+			}
+		}
+	}
+}

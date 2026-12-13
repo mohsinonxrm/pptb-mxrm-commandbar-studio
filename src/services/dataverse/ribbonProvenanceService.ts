@@ -2,6 +2,7 @@ import { useRuntimeLogStore } from "@/store/runtimeLogStore";
 import type { ButtonProvenance } from "@/utils/ribbonProvenance";
 import type { LocLabel } from "@/types/ribbon";
 import { queryAll } from "@/services/dataverse/ribbonLayerService";
+import { plural } from "@/utils/plural";
 
 /** The platform's own layer: its controls are out-of-the-box, not a managed solution's. */
 const SYSTEM_SOLUTION = "System";
@@ -112,7 +113,7 @@ export async function fetchRibbonProvenance(
 		}
 		logs.logInfo(
 			"provenance",
-			`${rows.length} managed CustomAction(s) for ${entityLogicalName}: ${result.size} control(s) from managed solutions.`,
+			`${plural(rows.length, "managed CustomAction")} for ${entityLogicalName}: ${plural(result.size, "control")} from managed solutions.`,
 		);
 	} catch (e) {
 		logs.logWarn(
@@ -169,7 +170,7 @@ export async function fetchManagedLocLabels(entityLogicalName: string): Promise<
 			.getState()
 			.logInfo(
 				"provenance",
-				`${labels.length} label text(s) from managed solutions for ${entityLogicalName}.`,
+				`${plural(labels.length, "label text")} from managed solutions for ${entityLogicalName}.`,
 			);
 		return labels;
 	} catch (e) {

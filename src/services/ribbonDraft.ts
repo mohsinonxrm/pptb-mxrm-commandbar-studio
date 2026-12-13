@@ -145,6 +145,14 @@ type BaselineState = Pick<
 
 let lastFingerprint: { of: unknown[]; value: string } | null = null;
 
+/** Layer snapshot fields added by #325 and #324, left out of the fingerprint (see baselineFingerprint). */
+const DERIVED_LAYER_KEYS = new Set([
+	"enableRuleIds",
+	"displayRuleIds",
+	"ruleRefIds",
+	"overriddenIds",
+]);
+
 /** Fingerprint of the loaded ribbon (cached: state is updated immutably). */
 export function baselineFingerprint(state: BaselineState): string {
 	const of = [
@@ -158,7 +166,16 @@ export function baselineFingerprint(state: BaselineState): string {
 	];
 	if (lastFingerprint && lastFingerprint.of.every((v, i) => v === of[i]))
 		return lastFingerprint.value;
-	const value = hash(JSON.stringify(of));
+	// A control's loaded place (#191) is derived from the ribbon, and the layer's rule lists (#325)
+	// from the layer: drafts saved before they existed still match. A rule changed on the server
+	// still changes the loaded rules.
+	const value = hash(
+		JSON.stringify(of, (key, v) =>
+			(key === "position" && v?.groupId !== undefined) || DERIVED_LAYER_KEYS.has(key)
+				? undefined
+				: v,
+		),
+	);
 	lastFingerprint = { of, value };
 	return value;
 }
@@ -366,6 +383,15 @@ const isScopeLists = (v: unknown) =>
 	isArray((v as Record<string, unknown>).entity) &&
 	isArray((v as Record<string, unknown>).application);
 
+/** `{ entity: { enable, display }, application: { enable, display } }` of string lists (#325). */
+const isScopeRuleLists = (v: unknown) =>
+	!!v &&
+	typeof v === "object" &&
+	(["entity", "application"] as const).every((scope) => {
+		const lists = (v as Record<string, unknown>)[scope] as Record<string, unknown> | undefined;
+		return !!lists && isArray(lists.enable) && isArray(lists.display);
+	});
+
 /** Whether `d` has everything a delta needs (a damaged or hand-edited draft is not restored). */
 function isDelta(d: unknown): d is WorkspaceDelta {
 	if (!d || typeof d !== "object") return false;
@@ -389,10 +415,11 @@ function isDelta(d: unknown): d is WorkspaceDelta {
 			isListDelta((x.lists as Record<string, unknown>)[f]),
 		) &&
 		isObject(x.other) &&
-		["pendingUnhides", "uncustomisedCommandIds"].every(
+		["pendingUnhides", "uncustomisedCommandIds", "removedOverrideIds"].every(
 			(f) => !(f in other) || isScopeLists(other[f]),
 		) &&
-		(!("customisedCommandIds" in other) || isArray(other.customisedCommandIds))
+		(!("customisedCommandIds" in other) || isArray(other.customisedCommandIds)) &&
+		(!("uncustomisedRuleIds" in other) || isScopeRuleLists(other.uncustomisedRuleIds))
 	);
 }
 
@@ -458,17 +485,27 @@ export function readDraft(key: DraftKey): RibbonDraft | null {
  * the checks readDraft makes, without decoding the changes.
  */
 export function hasDraft(key: DraftKey): boolean {
+	return draftSavedAt(key) !== null;
+}
+
+/**
+ * When the usable draft saved for `key` was saved, or null when there is none (the publish
+ * dialog's list of other entities' drafts, #115): the checks readDraft makes, without decoding.
+ */
+export function draftSavedAt(key: DraftKey): string | null {
 	try {
 		const raw = localStorage.getItem(draftStorageKey(key));
-		if (!raw) return false;
+		if (!raw) return null;
 		const stored = JSON.parse(raw) as Partial<StoredDraft>;
-		return (
-			stored.format === DRAFT_FORMAT &&
+		return stored.format === DRAFT_FORMAT &&
 			sameDraftKey(stored.key, key) &&
 			typeof stored.data === "string"
-		);
+			? typeof stored.savedAt === "string"
+				? stored.savedAt
+				: ""
+			: null;
 	} catch {
-		return false;
+		return null;
 	}
 }
 

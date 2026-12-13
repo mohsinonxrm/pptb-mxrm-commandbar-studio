@@ -418,6 +418,16 @@ export interface ScopeMergeOptions {
 	/** Buttons un-hidden this session: HideCustomActions targeting them are removed. */
 	unhiddenControlIds?: Iterable<string>;
 	/**
+	 * Menu items written inside their flyout or split button's override this time (#112): an
+	 * override of the item at its own id, left from an earlier edit, is removed.
+	 */
+	foldedControlIds?: Iterable<string>;
+	/**
+	 * Your own menu items now written inline in your own flyout, written whole this time (#326):
+	 * the separate `…._children` CustomActions that added them go. Their inline copies stay.
+	 */
+	inlinedControlIds?: Iterable<string>;
+	/**
 	 * Commands still used by a button in the edited ribbon. A deleted control's
 	 * command (and its now-unused rules) is removed from the layer unless it is
 	 * listed here or another control in the layer still uses it.
@@ -450,6 +460,22 @@ export interface ScopeMergeOptions {
 	 */
 	retainedEnableRuleIds?: Iterable<string>;
 	retainedDisplayRuleIds?: Iterable<string>;
+	/**
+	 * Rules the user uncustomised (#325): the layer's EnableRule / DisplayRule is removed, so the
+	 * out-of-the-box / other solution's rule applies again. Never your own rule that a command of
+	 * the layer still uses (see canUncustomiseRule).
+	 */
+	uncustomisedEnableRuleIds?: Iterable<string>;
+	uncustomisedDisplayRuleIds?: Iterable<string>;
+	/**
+	 * Controls whose override the user removed (#324): the CustomAction at the control's own id
+	 * goes, menu included, so the original control shows again. The labels only it used go too.
+	 * Its commands go only when no control of the edited ribbon uses them (`retainedCommandIds`):
+	 * the canvas shows the override as loaded until a reload, so its own command stays in the
+	 * layer, unused. That's the safe side: it can't tell your command from a customised copy of
+	 * Microsoft's that the original control uses.
+	 */
+	removedOverrideIds?: Iterable<string>;
 }
 
 /** Elements of a `<Menu>` that are containers, not controls. */
@@ -502,6 +528,23 @@ function findById(root: Element, id: string): Element | null {
  */
 function innerControls(root: Element): Element[] {
 	return isContainer(root) ? nestedControls(root) : menuControlsWithin(root);
+}
+
+/**
+ * Controls your layer overrides (#112): a CustomAction whose Location is the control's own id,
+ * not a `…._children` collection. Unified Interface draws the override's control in its place,
+ * menu included, so items added to its menu with `_children` don't show (CRM279420, 2026-11-28).
+ */
+export function overriddenControlIds(parts: RibbonDiffParts): Set<string> {
+	const out = new Set<string>();
+	for (const xml of parts.customActions.values()) {
+		const ca = elementOf(xml);
+		const location = ca.getAttribute("Location");
+		if (ca.tagName !== "CustomAction" || !location || isChildrenLocation(location)) continue;
+		const ctrl = firstChild(ca, "CommandUIDefinition")?.firstElementChild;
+		if (ctrl?.getAttribute("Id") === location) out.add(location);
+	}
+	return out;
 }
 
 /**
@@ -723,6 +766,25 @@ export function canUncustomiseCommand(
 	return true;
 }
 
+/** Rules the layer's CommandDefinitions use (#325), by kind, read from the elements. */
+export function layerRuleRefs(parts: RibbonDiffParts): {
+	enable: Set<string>;
+	display: Set<string>;
+} {
+	const refs = rulesReferenced(parts.commandDefinitions.values());
+	return { enable: refs.EnableRule, display: refs.DisplayRule };
+}
+
+/**
+ * Whether the layer's EnableRule / DisplayRule can be removed with "Uncustomise" (#325), as for
+ * commands (#31): another definition must apply once it's gone — a platform rule, or one no
+ * command of the layer uses (so the commands using it come from other solutions, which define
+ * it themselves).
+ */
+export function canUncustomiseRule(ruleId: string, layerRuleRefIds: Iterable<string>): boolean {
+	return canUncustomiseCommand(ruleId, layerRuleRefIds);
+}
+
 /** The container a `…._children` location adds to (`X.Controls._children` → X). */
 function childrenParent(location: string | null): string | null {
 	const m = location?.match(/^(.+)\.(?:Controls|Groups)\._children$/);
@@ -760,6 +822,26 @@ function copyAttributes(from: Element, to: Element): void {
  * commands and labels. Items for which `elsewhere(id)` holds are left out
  * (the layer adds them with CustomActions of their own).
  */
+/**
+ * Your own flyout written whole (#326) from the canvas lacks the items your layer hides
+ * (RetrieveEntityRibbon leaves them out): they're put back from the layer's menu, in their own
+ * section when it's still there, else in the first one, so neither they nor their hides are lost.
+ */
+function keepHiddenItems(imported: Element, original: Element, hidden: ReadonlySet<string>): void {
+	if (hidden.size === 0 || !directChildren(imported, "Menu")[0]) return;
+	const present = new Set(menuControlsWithin(imported).map((e) => e.getAttribute("Id")));
+	for (const item of menuControlsWithin(original)) {
+		const id = item.getAttribute("Id") ?? "";
+		if (!hidden.has(id) || present.has(id)) continue;
+		const controlsId = item.parentElement?.getAttribute("Id");
+		const all = Array.from(imported.getElementsByTagName("Controls"));
+		const target = all.find((c) => c.getAttribute("Id") === controlsId) ?? all[0];
+		if (!target) continue;
+		target.appendChild(imported.ownerDocument.importNode(item, true));
+		present.add(id);
+	}
+}
+
 function mergeMovedMenu(
 	original: Element,
 	imported: Element,
@@ -876,10 +958,21 @@ export function mergeScopeChanges(
 	const editedDisplayRules = new Set(options.editedDisplayRuleIds ?? []);
 	const deleted = new Set(options.deletedControlIds ?? []);
 	const unhidden = new Set(options.unhiddenControlIds ?? []);
+	const folded = new Set(options.foldedControlIds ?? []);
 	const retainedCommands = new Set(options.retainedCommandIds ?? []);
 	const s = serializer();
 
 	const merged = mergeRibbonDiffParts(existing, emptyRibbonDiffParts());
+	// Controls the layer hides: RetrieveEntityRibbon leaves them out, so a menu written from the
+	// canvas lacks them (#326 review).
+	const layerHidden = new Set<string>();
+	for (const xml of existing.customActions.values()) {
+		const el = elementOf(xml);
+		if (el.tagName === "HideCustomAction") {
+			const location = el.getAttribute("Location");
+			if (location) layerHidden.add(location);
+		}
+	}
 
 	// Index the layer's own controls (control id → CustomAction key; menu items
 	// written inline map to their flyout's CustomAction, #27) and its existing
@@ -995,7 +1088,10 @@ export function mergeScopeChanges(
 					const itemKey = ownControl.get(id);
 					return !!itemKey && itemKey !== targetKey;
 				});
-			} else imported = withChildrenOf(imported, original);
+			} else {
+				imported = withChildrenOf(imported, original);
+				keepHiddenItems(imported, original, layerHidden);
+			}
 			original.parentNode!.replaceChild(imported, original);
 			if (!nested) {
 				if (adds) target.setAttribute("Location", ca.getAttribute("Location")!);
@@ -1022,6 +1118,37 @@ export function mergeScopeChanges(
 			continue;
 		}
 		merged.customActions.set(key, xml);
+	}
+
+	// Your own items now inline in your own flyout's menu (#326): their own CustomActions go.
+	const inlined = new Set(options.inlinedControlIds ?? []);
+	if (inlined.size > 0) {
+		// The sections' Controls of the menus this publish writes whole.
+		const wholeMenus = new Set<string>();
+		for (const xml of delta.customActions.values())
+			for (const c of Array.from(elementOf(xml).getElementsByTagName("Controls")))
+				if (c.parentElement?.tagName === "MenuSection")
+					wholeMenus.add(c.getAttribute("Id") ?? "");
+		for (const [key, xml] of Array.from(merged.customActions)) {
+			const ca = elementOf(xml);
+			const location = ca.getAttribute("Location") ?? "";
+			if (ca.tagName !== "CustomAction" || !isChildrenLocation(location)) continue;
+			const id = controlOf(xml)?.getAttribute("Id");
+			if (
+				id &&
+				inlined.has(id) &&
+				!delta.customActions.has(key) &&
+				wholeMenus.has(location.replace(/\._children$/, ""))
+			)
+				merged.customActions.delete(key);
+		}
+	}
+
+	// Item overrides of menu items now written inside their menu's override (#112).
+	for (const id of folded) {
+		const key = overrideAt.get(id);
+		if (key && merged.customActions.get(key) === existing.customActions.get(key))
+			merged.customActions.delete(key);
 	}
 
 	// Reordered tabs and groups the layer adds (#163, #194): the Tab or Group
@@ -1094,6 +1221,7 @@ export function mergeScopeChanges(
 	// remaining control references them.
 	const removedCommands = new Set<string>();
 	const removedLabels = new Set<string>();
+	const removedOverrides = new Set(options.removedOverrideIds ?? []);
 	for (const [key, xml] of Array.from(merged.customActions)) {
 		const el = elementOf(xml);
 		if (el.tagName === "HideCustomAction") {
@@ -1103,7 +1231,21 @@ export function mergeScopeChanges(
 		// The control of THIS parsed CustomAction: menu items are removed from it in place.
 		const ctrl = firstChild(el, "CommandUIDefinition")?.firstElementChild ?? null;
 		const ctrlId = ctrl?.getAttribute("Id");
-		if (!ctrl || !isChildrenLocation(el.getAttribute("Location"))) continue;
+		const location = el.getAttribute("Location");
+		// A removed override (#324): the CustomAction at the control's own id, menu included.
+		if (
+			ctrl &&
+			location &&
+			!isChildrenLocation(location) &&
+			ctrlId === location &&
+			removedOverrides.has(location)
+		) {
+			merged.customActions.delete(key);
+			for (const m of xml.matchAll(LOC_LABEL_REF)) removedLabels.add(m[1]);
+			for (const c of commandsWithin(ctrl)) removedCommands.add(c);
+			continue;
+		}
+		if (!ctrl || !isChildrenLocation(location)) continue;
 		if (ctrlId && deleted.has(ctrlId) && !readded.has(ctrlId)) {
 			merged.customActions.delete(key);
 			// Only the labels this control references — not every id that merely
@@ -1128,6 +1270,21 @@ export function mergeScopeChanges(
 			item.parentNode?.removeChild(item);
 		}
 		merged.customActions.set(key, s.serializeToString(el));
+	}
+
+	// A deleted item your own flyout's whole menu already leaves out (#326 review): it's gone
+	// from the merged layer, but its commands and labels still go when nothing else uses them.
+	for (const xml of existing.customActions.values()) {
+		const el = elementOf(xml);
+		const ctrl = firstChild(el, "CommandUIDefinition")?.firstElementChild ?? null;
+		if (el.tagName !== "CustomAction" || !ctrl) continue;
+		for (const item of innerControls(ctrl)) {
+			const id = item.getAttribute("Id") ?? "";
+			if (!deleted.has(id) || readded.has(id)) continue;
+			for (const m of s.serializeToString(item).matchAll(LOC_LABEL_REF))
+				removedLabels.add(m[1]);
+			for (const c of commandsWithin(item)) removedCommands.add(c);
+		}
 	}
 
 	// Deleted tabs / groups (#48), and everything placed inside them.
@@ -1249,6 +1406,30 @@ export function mergeScopeChanges(
 				rules.delete(id);
 			}
 	}
+	// Uncustomised rules (#325): the layer's copy goes and the original applies again. Judged on
+	// the merged layer, commands this publish writes included: a rule one of them uses that isn't a
+	// platform rule stays (the publish then refuses the uncustomise).
+	const ruleRefsNow = layerRuleRefs(merged);
+	for (const [ids, rules, fromDelta, refs] of [
+		[
+			options.uncustomisedEnableRuleIds,
+			merged.enableRules,
+			delta.enableRules,
+			ruleRefsNow.enable,
+		],
+		[
+			options.uncustomisedDisplayRuleIds,
+			merged.displayRules,
+			delta.displayRules,
+			ruleRefsNow.display,
+		],
+	] as const)
+		for (const id of ids ?? []) {
+			if (!rules.has(id) || fromDelta.has(id)) continue;
+			// Your own rule (no definition below the layer): never removed here.
+			if (!canUncustomiseRule(id, refs)) continue;
+			rules.delete(id);
+		}
 
 	for (const [id, xml] of delta.tabDisplayRules) merged.tabDisplayRules.set(id, xml);
 	for (const [id, xml] of delta.templates) merged.templates.set(id, xml);

@@ -55,6 +55,12 @@ export interface RibbonButton {
 	managed: boolean;
 	/** Provenance from solution layers; undefined until resolved. */
 	origin?: RibbonOrigin;
+	/**
+	 * Your layer overrides this control that isn't yours (a CustomAction at its id), or Create
+	 * override was chosen this session (#112). Its origin stays as loaded, apart from Create
+	 * override, which marks it yours so it can be edited.
+	 */
+	overridden?: boolean;
 	/** Owning solution friendly name (for managed/unmanaged buttons). */
 	solutionName?: string;
 	/** Owning publisher name (for managed buttons — e.g. "Microsoft Dynamics 365"). */
@@ -115,6 +121,13 @@ export interface RibbonMenuSection {
 }
 
 export interface RibbonButtonSource {
+	/**
+	 * Where the merged ribbon (RetrieveEntityRibbon) had the control when it was loaded: its
+	 * group and its index among the group's controls. Unified Interface keeps that order (#191);
+	 * a control moved or re-sequenced since goes where the merge puts it. Absent for menu items
+	 * and controls not loaded from a merged ribbon.
+	 */
+	position?: { groupId: string; index: number };
 	labelToken?: string;
 	tooltipTitleToken?: string;
 	tooltipBodyToken?: string;
@@ -138,6 +151,11 @@ export interface RibbonGroup {
 	/** `Description` as loaded (absent when the element has none); written back when set (#42). */
 	description?: string;
 	buttons: RibbonButton[];
+	/**
+	 * Hidden with a HideCustomAction at its id (#323), buttons included. Set this session or by
+	 * a publish of it: the merged ribbon leaves hidden groups out, so a load never has one.
+	 */
+	hidden?: boolean;
 	/** The `<Group>` as imported from a RibbonDiffXml (#30); absent otherwise. */
 	source?: RibbonContainerSource;
 }
@@ -161,6 +179,8 @@ export interface RibbonTab {
 	description?: string;
 	tabDisplayRules: TabDisplayRule[];
 	groups: RibbonGroup[];
+	/** Hidden with a HideCustomAction at its id (#323), groups included; as RibbonGroup.hidden. */
+	hidden?: boolean;
 	/** The `<Tab>` as imported from a RibbonDiffXml (#30); absent otherwise. */
 	source?: RibbonContainerSource;
 }

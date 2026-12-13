@@ -19,8 +19,14 @@ import { useModernAppNames, useModernCanvas } from "@/hooks/useModernCommands";
 import { overrideNote } from "@/services/modernCommands";
 import { ModernCommandChip } from "./modern/ModernCommandChip";
 import { ClassicModernOverrideBadge } from "./modern/ClassicModernOverrideBadge";
-import { CONTROL_KIND_LABELS, isReadOnlyControlKind } from "@/utils/controlKinds";
+import {
+	CONTROL_KIND_LABELS,
+	isReadOnlyControlKind,
+	isUnrenderedInUci,
+	UNRENDERED_IN_UCI_NOTE,
+} from "@/utils/controlKinds";
 import { newButtonBlockedReason } from "@/utils/globalTab";
+import { isMenuNotYours } from "@/utils/ribbonMenu";
 
 const DRAG_MIME = "application/x-rw-btn";
 // Drag-source MIME emitted by SolutionElementsPane when the user drags an
@@ -176,7 +182,9 @@ export function ModernCommandBar({ tab, location }: ModernCommandBarProps) {
 	// ToggleButton, Label, DropDown, …: shown, hidden / moved / deleted, never edited (#42).
 	const isReadOnlyKind = (button: RibbonButton) => isReadOnlyControlKind(button.kind);
 	const kindNote = (button: RibbonButton) =>
-		isReadOnlyKind(button) ? ` (${CONTROL_KIND_LABELS[button.kind]}, read-only)` : "";
+		isReadOnlyKind(button)
+			? ` (${CONTROL_KIND_LABELS[button.kind]}, read-only${isUnrenderedInUci(button.kind) ? ", not rendered in Unified Interface" : ""})`
+			: "";
 
 	// Flatten all buttons in group order. Unlike the old design, ALL buttons are
 	// rendered in a horizontally-scrollable lane — no truncation/overflow menu —
@@ -270,6 +278,10 @@ export function ModernCommandBar({ tab, location }: ModernCommandBarProps) {
 		setDragging(null);
 	}
 
+	// Hidden itself, or by its hidden group or tab (#323).
+	const hiddenHere = (button: RibbonButton, groupId: string) =>
+		button.hidden || !!tab.hidden || !!tab.groups.find((g) => g.id === groupId)?.hidden;
+
 	return (
 		<>
 			<div className={styles.root}>
@@ -290,7 +302,7 @@ export function ModernCommandBar({ tab, location }: ModernCommandBarProps) {
 								content={
 									isGlobalOobReadOnly(button)
 										? "OOB global command bar buttons cannot be customized."
-										: `${captionOf(button.label, locLabels, undefined, button.source?.labelToken)}${kindNote(button)}${button.hidden ? " — hidden" : ""}${modernNote(button)}`
+										: `${captionOf(button.label, locLabels, undefined, button.source?.labelToken)}${kindNote(button)}${hiddenHere(button, groupId) ? " — hidden" : ""}${modernNote(button)}`
 								}
 								relationship="label"
 							>
@@ -299,7 +311,7 @@ export function ModernCommandBar({ tab, location }: ModernCommandBarProps) {
 									className={[
 										styles.button,
 										selectedButtonId === button.id ? styles.buttonSelected : "",
-										button.hidden ? styles.buttonHidden : "",
+										hiddenHere(button, groupId) ? styles.buttonHidden : "",
 										button.custom ? styles.buttonCustom : "",
 									]
 										.filter(Boolean)
@@ -307,7 +319,7 @@ export function ModernCommandBar({ tab, location }: ModernCommandBarProps) {
 									aria-current={
 										selectedButtonId === button.id ? "true" : undefined
 									}
-									aria-label={`${captionOf(button.label, locLabels, undefined, button.source?.labelToken)}${kindNote(button)}${button.hidden ? " — hidden" : ""}${modernNote(button)}`}
+									aria-label={`${captionOf(button.label, locLabels, undefined, button.source?.labelToken)}${kindNote(button)}${hiddenHere(button, groupId) ? " — hidden" : ""}${modernNote(button)}`}
 									onClick={() =>
 										selectButtonInContext(location, tab.id, groupId, button.id)
 									}
@@ -316,7 +328,11 @@ export function ModernCommandBar({ tab, location }: ModernCommandBarProps) {
 										selectButtonInContext(location, tab.id, groupId, button.id);
 										setBtnMenu({ button, groupId, anchor: e.currentTarget });
 									}}
-									draggable={!button.managed && !isGlobalOobReadOnly(button)}
+									draggable={
+										!button.managed &&
+										!isGlobalOobReadOnly(button) &&
+										!isMenuNotYours(button)
+									}
 									onDragStart={(e) => onDragStart(e, groupId, button.id)}
 									onDragEnd={onDragEnd}
 									onDragOver={(e) => onDragOverBtn(e, button.id)}
@@ -342,11 +358,25 @@ export function ModernCommandBar({ tab, location }: ModernCommandBarProps) {
 											{CONTROL_KIND_LABELS[button.kind]}
 										</Badge>
 									)}
+									{/* #37: Unified Interface draws it as an empty, zero-size item. */}
+									{isUnrenderedInUci(button.kind) && (
+										<Badge
+											style={{ flexShrink: 0 }}
+											size="medium"
+											appearance="tint"
+											color="warning"
+											title={UNRENDERED_IN_UCI_NOTE}
+										>
+											Not rendered
+										</Badge>
+									)}
 									{/* Flyout / split button: its menu opens under the bar when selected (#27). */}
 									{button.menu && (
 										<ChevronDownRegular fontSize={12} aria-label="Has a menu" />
 									)}
-									{button.hidden && <EyeOffRegular fontSize={12} aria-hidden />}
+									{hiddenHere(button, groupId) && (
+										<EyeOffRegular fontSize={12} aria-hidden />
+									)}
 									{button.custom && (
 										<Badge
 											style={{ flexShrink: 0 }}

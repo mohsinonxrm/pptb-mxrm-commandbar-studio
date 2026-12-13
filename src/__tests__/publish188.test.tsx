@@ -308,7 +308,7 @@ describe("#188 the publish dialog", () => {
 		});
 		act(() => buttonNamed("View XML")!.click());
 		await flush();
-		expect(dialogText()).toContain("What Publish imports");
+		expect(dialogText()).toContain("What publishing imports");
 		expect(useUIStore.getState().bulkPublishOpen).toBe(true);
 		act(() => buttonNamed("Back to summary")!.click());
 		await flush();

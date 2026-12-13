@@ -5,13 +5,13 @@ customizations** — the spiritual successor to [Ribbon Workbench](https://www.d
 reimagined with React 18, Fluent UI v9, and live Dataverse integration via
 [Power Platform ToolBox](https://www.powerplatformtoolbox.com/).
 
-![Version](https://raw.githubusercontent.com/mohsinonxrm/pptb-mxrm-commandbar-studio/refs/tags/v0.10.0/assets/badges/version.svg)
-![Power Platform ToolBox 1.2.7 or later](https://raw.githubusercontent.com/mohsinonxrm/pptb-mxrm-commandbar-studio/refs/tags/v0.10.0/assets/badges/pptb.svg)
-![@pptb/types 1.2.7](https://raw.githubusercontent.com/mohsinonxrm/pptb-mxrm-commandbar-studio/refs/tags/v0.10.0/assets/badges/pptb-types.svg)
-![React 18](https://raw.githubusercontent.com/mohsinonxrm/pptb-mxrm-commandbar-studio/refs/tags/v0.10.0/assets/badges/react.svg)
-![TypeScript 5.8](https://raw.githubusercontent.com/mohsinonxrm/pptb-mxrm-commandbar-studio/refs/tags/v0.10.0/assets/badges/typescript.svg)
-![Fluent UI v9](https://raw.githubusercontent.com/mohsinonxrm/pptb-mxrm-commandbar-studio/refs/tags/v0.10.0/assets/badges/fluent-ui.svg)
-![License AGPL-3.0-only](https://raw.githubusercontent.com/mohsinonxrm/pptb-mxrm-commandbar-studio/refs/tags/v0.10.0/assets/badges/license.svg)
+![Version](https://raw.githubusercontent.com/mohsinonxrm/pptb-mxrm-commandbar-studio/refs/tags/v1.0.0/assets/badges/version.svg)
+![Power Platform ToolBox 1.2.8 or later](https://raw.githubusercontent.com/mohsinonxrm/pptb-mxrm-commandbar-studio/refs/tags/v1.0.0/assets/badges/pptb.svg)
+![@pptb/types 1.2.8](https://raw.githubusercontent.com/mohsinonxrm/pptb-mxrm-commandbar-studio/refs/tags/v1.0.0/assets/badges/pptb-types.svg)
+![React 18](https://raw.githubusercontent.com/mohsinonxrm/pptb-mxrm-commandbar-studio/refs/tags/v1.0.0/assets/badges/react.svg)
+![TypeScript 5.8](https://raw.githubusercontent.com/mohsinonxrm/pptb-mxrm-commandbar-studio/refs/tags/v1.0.0/assets/badges/typescript.svg)
+![Fluent UI v9](https://raw.githubusercontent.com/mohsinonxrm/pptb-mxrm-commandbar-studio/refs/tags/v1.0.0/assets/badges/fluent-ui.svg)
+![License AGPL-3.0-only](https://raw.githubusercontent.com/mohsinonxrm/pptb-mxrm-commandbar-studio/refs/tags/v1.0.0/assets/badges/license.svg)
 
 > **Classic commands only.** CBS targets Dataverse `RibbonDiffXml` — the
 > classic commanding system. It does not modify Power Fx / Modern Commanding
@@ -28,12 +28,18 @@ reimagined with React 18, Fluent UI v9, and live Dataverse integration via
 - All 4 ribbon locations: **Home Grid**, **Sub Grid**, **Form**, **Application**
 - Built-in buttons show their captions (managed solutions' label texts; a platform key shows its last segment, e.g. "New") and icons (out-of-the-box `ModernImage` names, `$webresource:` images)
 - Tab drag-to-reorder, inline rename (double-click), `+ Add tab`
-- Context menus on buttons and groups — hide/show, duplicate, move, rename, delete, override OOB
+- Context menus on buttons, groups and tabs — hide/show (a whole tab or group too, #323), duplicate, move, rename, delete, override OOB
+  (an out-of-the-box flyout or split button is overridden with its whole menu, so its label, icon
+  and command can change, its items can be reordered (#112) and its sections added, renamed or
+  removed (#326, also on your own flyout whose items are all yours). **Remove override** in Properties
+  takes your override away again on publish, so the original control shows (#324)
+- **New button** can start from a template (#38, a button or split button): **Open a URL** or **Open a web resource**, optionally passing the record (`id` and `typename`; on a grid the button then needs exactly one selected). The command is created with that `Url` action, and stays editable in the command editor
 - A copy (duplicate, customise button) keeps the labels another solution defines, so it shows the same text; edit its text to give it labels of its own. A duplicated group with a platform or another solution's title keeps it: rename the copy before publishing if it should read differently
 - If your unmanaged ribbon customizations can't be read when an entity loads, a warning says so (labels may show as ids, ownership is unknown), with **Retry**
+- Controls Unified Interface doesn't draw (Label, ToggleButton, DropDown, CheckBox, Spinner, ComboBox, TextBox) are marked **Not rendered**: they import fine but show as an empty, zero-size item. They're shown read-only, left out of "How users see it", and the publish dialog warns when a publish adds or changes one
 
 ### 📋 Properties Pane
-- Identity: label, translations (multi-LCID), tooltip, icon picker, image16/32, kind (for new controls; a menu item is a button or a flyout), sequence, template alias
+- Identity: label, translations (multi-LCID), tooltip, icon picker, image16/32, kind (for new controls: a button, flyout or split button; a menu item is a button or a flyout), sequence, template alias
 - Translations edit the labels a button publishes to; another solution's label, shared with every control that uses it, is read-only there
 - Command binding with action summary chips
 - Display rules + Enable rules pill lists with inline add/remove
@@ -43,7 +49,7 @@ reimagined with React 18, Fluent UI v9, and live Dataverse integration via
 
 ### ⚡ Command Editor
 - JavaScript function: library (with Browse… to Web Resource Browser), function name, positional CrmParameter editor
-- URL action: address, PassParams, WinMode, named CrmParameters with querystring key
+- URL action: address, PassParams, WinMode, named CrmParameters with querystring key; for a web resource, **Values for data** packs name / value pairs into its one `data` parameter and shows the page code that reads them back
 - Power Fx and Custom API actions belong to modern commands (`appaction`), not the classic ribbon: they aren't offered, and an existing one shows as not supported ([#28](https://github.com/mohsinonxrm/pptb-mxrm-commandbar-studio/issues/28))
 - Enable rules + Display rules binding
 - References tab showing exact buttons + tab/group breadcrumb
@@ -57,6 +63,7 @@ reimagined with React 18, Fluent UI v9, and live Dataverse integration via
 - InvertResult + Default value toggles per step
 - Plain-English `summarizeRule()` output
 - CustomRule async note (Promise\<boolean\> on Unified Interface)
+- Editing a Microsoft or another solution's rule copies it into your layer; **Uncustomise** removes the copy so the original applies again (per layer, read-only until you reload the entity)
 
 ### 🔤 Translations
 - A view of the editor drawer: changes apply as you type, and one Ctrl Z undoes the whole edit
@@ -102,6 +109,7 @@ reimagined with React 18, Fluent UI v9, and live Dataverse integration via
 - Import → publish → re-import → publish, so Unified Interface picks up the change
 - Waits and retries while the environment is busy with another import, publish or ribbon-metadata job
 - Post-publish verification — reads the published layer back and checks every element this publish changed has the imported content
+- Other entities' drafts in the same solution can be published from the same dialog (#115): each is loaded afresh with its draft on top and published after the open entity, one import each, with the same check and verification; a draft that can't be published this way (its ribbon changed on the server since, it also changes the application ribbon, or it has a change that can't be published yet) stays, and the dialog says why
 - The package carries the solution's description and its publisher's description, e-mail, website, addresses and option-value prefix as they are, so an import never clears them; if they can't be read, nothing is imported
 - Labels are written in the organization's base language, read before every publish; if it can't be read, the publish stops. The system Default solution isn't offered as a target
 - `Mscrm.OpenRecordItem` override support — emitted as a system-command override when the user defines a JS action on it
@@ -124,10 +132,12 @@ reimagined with React 18, Fluent UI v9, and live Dataverse integration via
 ### 💾 Persistence
 - Unpublished changes are saved as a draft in `localStorage` after every change, per org,
   solution and entity: everything the publish needs (canvas, commands, rules, labels,
-  un-hides, customised / uncustomised commands). Only what differs from the loaded ribbon
+  un-hides, customised / uncustomised commands and rules). Only what differs from the loaded ribbon
   is stored, compressed: a few KB per entity
 - When the entity loads again, a dialog offers to **Restore** the draft on top of the ribbon
   as loaded (one undo step) or **Discard** it. Drafts older than 30 days are discarded
+- The publish dialog lists the other entities with a draft in the solution: tick them to
+  publish them too (#115)
 - Switching entity or solution with unpublished changes asks first: **Keep as draft**,
   **Discard** or **Cancel**. When the browser storage is full, a banner says so and
   **Keep as draft** is disabled, so the changes are never dropped silently
@@ -148,7 +158,7 @@ started (if the tool's connection changes in Power Platform ToolBox, the operati
 
 | Operation | When | What it does in Dataverse |
 |---|---|---|
-| **Publish** | **Publish n changes** in the top bar, or Ctrl+S | Builds a solution package for the selected unmanaged solution with the entity's **complete** ribbon customization (what is in the solution's layer, plus your changes) and imports it **twice** (`ImportSolutionAsync` with `OverwriteUnmanagedCustomizations`, following the system job it starts; **Cancel** stops waiting and asks Dataverse to cancel it, and **View import log** shows a failed import's log), then publishes the entity (`PublishXml`) and reads the layer back to verify it. It first publishes the entity (`PublishXml`), so ribbon changes imported elsewhere but not yet published become part of the layer it reads, instead of being replaced; the publish at the end would publish them anyway. Just before each import it reads the layer again: if it changed since it was read (published from another session or tool), nothing is imported. The same for the application ribbon, when the solution contains the Application Ribbons component. **Also publish all customizations** adds `PublishAllXmlAsync`, which publishes everything unpublished in the environment (anyone's), so it asks for its own confirmation. The **Publish comment** is written to the Console log. |
+| **Publish** | **Publish n changes** in the top bar, or Ctrl+S | Builds a solution package for the selected unmanaged solution with the entity's **complete** ribbon customization (what is in the solution's layer, plus your changes) and imports it **twice** (`ImportSolutionAsync` with `OverwriteUnmanagedCustomizations`, following the system job it starts; **Cancel** stops waiting and asks Dataverse to cancel it, and **View import log** shows a failed import's log), then publishes the entity (`PublishXml`) and reads the layer back to verify it. It first publishes the entity (`PublishXml`), so ribbon changes imported elsewhere but not yet published become part of the layer it reads, instead of being replaced; the publish at the end would publish them anyway. Just before each import it reads the layer again: if it changed since it was read (published from another session or tool), nothing is imported. The same for the application ribbon, when the solution contains the Application Ribbons component. After an application-ribbon publish it also reads the application ribbon Unified Interface draws from, and says which of your commands and rules Dataverse hasn't added to it yet: it adds new buttons on publish but their commands later (in a live check, 20 to 40 minutes), and a button without its command isn't shown (#306). Other entities' drafts you tick in the dialog are published the same way, one after another, after the open entity (#115). **Also publish all customizations** adds `PublishAllXmlAsync`, which publishes everything unpublished in the environment (anyone's), so it asks for its own confirmation. The **Publish comment** is written to the Console log. |
 | **Upload a web resource** | Web resource browser → **Upload**; icon picker → **Upload SVG** | Creates a web resource named `<prefix>_/<folder>/<file name>` and adds it to the selected unmanaged solution (`AddSolutionComponent`). If one with that name exists you choose **Replace** (its content changes everywhere it is used), **Keep existing** or **Cancel**; a managed one can only be kept. It is published (`PublishXml`), so a replaced file is live at once. |
 | **Pick a Fluent icon** | Icon picker → Fluent icons | Creates the SVG web resource `<prefix>_/icons/cbs/<icon>.svg` (an existing one is reused, never overwritten), adds it to the solution and publishes it (`PublishXml`). |
 | **Pick an existing web resource as an icon** | Icon picker → Web resource | Adds the web resource to the selected unmanaged solution (`AddSolutionComponent`). |
@@ -201,7 +211,7 @@ Properties opens as a drawer when you select something, so the canvas keeps the 
 
 Command Bar Studio runs **inside [Power Platform ToolBox](https://www.powerplatformtoolbox.com/)**. It requires the PPTB host to be available — authentication and Dataverse connectivity are provided by the host.
 
-1. Install Power Platform ToolBox **1.2.7 or later**
+1. Install Power Platform ToolBox **1.2.8 or later**
 2. Connect to a Dataverse environment
 3. Open Command Bar Studio from the tool list
 4. Pick an unmanaged solution from the TopBar
@@ -212,7 +222,7 @@ Icons you pick or upload, and scripts you save, are created as web resources and
 added to the selected solution. A Fluent icon is uploaded as an SVG web resource named
 `<prefix>_/icons/cbs/<icon>.svg` (`<icon>.filled.svg` for the filled variant).
 
-If you turn on Dataverse impersonation for the tool in PPTB 1.2.7, web resources,
+If you turn on Dataverse impersonation for the tool in PPTB (1.2.7 and later), web resources,
 the solution import and the publish run as the impersonated user.
 
 ---
@@ -286,7 +296,7 @@ CBS runs in two modes:
 | **@fluentui-contrib/react-data-grid-react-window** | 1.4 | Virtualized entity list + web resource browser |
 | **Zustand** | 5 | Global state (ribbons, selection, UI, session) |
 | **fflate** | 0.8 | ZIP compression for solution package + ribbon XML decompression |
-| **@pptb/types** | 1.2.7 | Power Platform ToolBox host API types (`window.dataverseAPI`, `window.toolboxAPI`) |
+| **@pptb/types** | 1.2.8 | Power Platform ToolBox host API types (`window.dataverseAPI`, `window.toolboxAPI`) |
 | **Vitest** | 5 | Test runner (`npm test`) |
 
 ---

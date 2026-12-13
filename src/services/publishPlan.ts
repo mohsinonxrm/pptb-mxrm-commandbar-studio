@@ -1,5 +1,7 @@
 import {
 	effectiveModernImage,
+	frozenMenuKeys,
+	menuSectionShape,
 	hasOobOverrideChanges,
 	indexButtons,
 	planNewGroupScaling,
@@ -19,7 +21,11 @@ import type {
 	RibbonButton,
 	RibbonDefinition,
 } from "@/types/ribbon";
-import { canUncustomiseCommand, type MovedControl } from "@/services/ribbonDiffMerge";
+import {
+	canUncustomiseCommand,
+	canUncustomiseRule,
+	type MovedControl,
+} from "@/services/ribbonDiffMerge";
 import type { LayerOrphan } from "@/services/layerOrphans";
 import {
 	MENU_ITEM_KINDS,
@@ -53,6 +59,13 @@ export interface PlanLayerOwnership {
 	commandIds?: ReadonlySet<string> | readonly string[];
 	/** Commands the layer's own CustomActions use (#31). Unknown when absent. */
 	commandRefIds?: ReadonlySet<string> | readonly string[];
+	/** EnableRules / DisplayRules the layer defines (#325). Unknown when absent. */
+	enableRuleIds?: ReadonlySet<string> | readonly string[];
+	displayRuleIds?: ReadonlySet<string> | readonly string[];
+	/** Rules the layer's CommandDefinitions use (#325). Unknown when absent. */
+	ruleRefIds?: { enable: readonly string[]; display: readonly string[] };
+	/** Controls the layer overrides (#324). Unknown when absent. */
+	overriddenIds?: ReadonlySet<string> | readonly string[];
 }
 
 export interface PlanInput {
@@ -97,6 +110,29 @@ export interface PlanInput {
 	 * layer's CommandDefinition is removed, so the original applies again.
 	 */
 	uncustomisedCommandIds?: readonly string[];
+	/**
+	 * Rules the layer defines that the user chose to uncustomise (#325): the layer's EnableRule /
+	 * DisplayRule is removed, so the original applies again.
+	 */
+	uncustomisedEnableRuleIds?: readonly string[];
+	uncustomisedDisplayRuleIds?: readonly string[];
+	/**
+	 * Rules the loaded entity's layer has its commands use, for the application ribbon's plan
+	 * (#325 review): an entity's commands can use an application-ribbon rule, so removing the
+	 * application ribbon's copy of a rule that isn't a platform rule could leave them without it.
+	 */
+	otherLayerRuleRefIds?: { enable: readonly string[]; display: readonly string[] };
+	/**
+	 * Commands and rules uncustomised and published, read-only until a reload (#31, #325): an
+	 * undo past that publish can bring back an old edit, which mustn't be written again.
+	 */
+	reloadRequiredCommandIds?: readonly string[];
+	reloadRequiredEnableRuleIds?: readonly string[];
+	reloadRequiredDisplayRuleIds?: readonly string[];
+	/** Controls whose override in this scope's layer the user removed (#324). */
+	removedOverrideIds?: readonly string[];
+	/** Overrides removed and published: the control waits for a reload (#324). */
+	reloadRequiredOverrideIds?: readonly string[];
 }
 
 /**
@@ -122,10 +158,29 @@ export interface ScopePlan {
 	 */
 	editedEnableRuleIds: string[];
 	editedDisplayRuleIds: string[];
+	/** Rules whose layer EnableRule / DisplayRule is removed (#325, "Uncustomise"). */
+	uncustomisedEnableRuleIds: string[];
+	uncustomisedDisplayRuleIds: string[];
+	/** Controls whose override CustomAction is removed (#324, "Remove override"). */
+	removedOverrideIds: string[];
 	/** Unmanaged buttons removed this session. */
 	deletedButtonIds: string[];
+	/**
+	 * Menu items written inside their flyout or split button's override (#112): an override of one
+	 * at its own id, left in the layer from an earlier edit, goes.
+	 */
+	foldedMenuItemIds: string[];
+	/**
+	 * Your own items written inline in your own flyout, now written whole (#326): the separate
+	 * `_children` CustomActions that added them go.
+	 */
+	inlinedMenuItemIds?: string[];
 	/** Buttons hidden when loaded / last published and visible now. */
 	unhiddenButtonIds: string[];
+	/** Loaded tabs and groups hidden this session (#323): a HideCustomAction at their id. */
+	hiddenContainerIds: string[];
+	/** Tabs and groups hidden by a publish of this session and shown again (#323). */
+	unhiddenContainerIds: string[];
 	/** Tabs and groups the layer adds that were removed this session (#48). */
 	deletedContainerIds: string[];
 	/** Buttons the layer adds that were moved or re-sequenced (#26). */
@@ -203,22 +258,15 @@ function buttonLabelRefs(button: RibbonButton): string[] {
 	return out;
 }
 
-/** The sections of a button's menu, as compared for "did the menu's structure change" (#27). */
-function sectionShape(button: RibbonButton) {
-	return (button.menu?.sections ?? []).map((s) => ({
-		id: s.id,
-		title: s.title ?? "",
-		sequence: s.sequence,
-		displayMode: s.displayMode ?? "",
-		controlsId: s.controlsId,
-	}));
-}
-
 export function planScope(input: PlanInput): ScopePlan {
 	const unsupported: string[] = [];
 	const warnings: string[] = [];
 	const deleted: string[] = [];
+	const folded: string[] = [];
+	const inlined: string[] = [];
 	const unhidden: string[] = [];
+	const hiddenContainers: string[] = [];
+	const unhiddenContainers: string[] = [];
 	const deletedContainers: string[] = [];
 	const moved: MovedControl[] = [];
 	const editedTabIds: string[] = [];
@@ -355,6 +403,31 @@ export function planScope(input: PlanInput): ScopePlan {
 		// Keyed by occurrence: the application ribbon repeats control ids.
 		const cur = indexButtons(current);
 		const base = indexButtons(baseline);
+		// Flyouts / split buttons that aren't yours, written whole with their menu (#112).
+		const frozen = frozenMenuKeys(base, cur);
+		// Items your layer added to such a menu with `_children` are written inside the override
+		// now; Unified Interface ignores `_children` once an override exists, so their own
+		// CustomActions go (#112).
+		for (const [key, c] of cur) {
+			for (let p = c.menu?.parentKey; p; p = cur.get(p)?.menu?.parentKey)
+				if (frozen.has(p)) {
+					if (!folded.includes(c.button.id)) folded.push(c.button.id);
+					break;
+				}
+			const b = base.get(key)?.button;
+			if (!b || b.origin !== "unmanaged" || b.overridden || deleted.includes(c.button.id))
+				continue;
+			for (let p = c.menu?.parentKey; p; p = cur.get(p)?.menu?.parentKey)
+				if (frozen.has(p)) {
+					// In your own flyout written whole (#326), the item is written inline in its
+					// CustomAction: only its separate one goes, never the inline copy.
+					const parent = base.get(p)?.button;
+					if (parent?.origin === "unmanaged" && !parent.overridden) {
+						if (!inlined.includes(c.button.id)) inlined.push(c.button.id);
+					} else deleted.push(c.button.id);
+					break;
+				}
+		}
 		// Every command a control uses: a verbatim control's QueryCommand, … too (#42).
 		for (const { button } of cur.values())
 			for (const id of controlCommandIds(button)) referencedCommandIds.add(id);
@@ -367,7 +440,7 @@ export function planScope(input: PlanInput): ScopePlan {
 			// Only an item this publish writes: a loaded one is left as it is (#154).
 			if (emitted && menu && !MENU_ITEM_KINDS.includes(button.kind ?? "button")) {
 				unsupported.push(
-					`Menu item "${button.label}" (${button.id}) is a ${CONTROL_TAG_BY_KIND[button.kind] ?? button.kind} — a menu can hold buttons and flyouts only; change its Kind`,
+					`Menu item "${button.label}" (${button.id}) is a ${CONTROL_TAG_BY_KIND[button.kind] ?? button.kind} — a menu can hold buttons and flyouts only; ${isReadOnlyControlKind(button.kind) ? "delete it" : "change its Kind"}`,
 				);
 			}
 			for (const id of [
@@ -429,21 +502,48 @@ export function planScope(input: PlanInput): ScopePlan {
 					`Editing the <${CONTROL_TAG_BY_KIND[c.button.kind]}> "${c.button.label}" (${id}) — CBS shows it read-only; it can be hidden, or moved and deleted when it's your own`,
 				);
 			}
-			// Any control with a <Menu> (a ComboBox too): an override would drop it.
-			if (
+			// A flyout / split button that isn't yours: its override carries the whole
+			// menu (#112), which then stays a frozen copy. A dynamic menu has no items
+			// to carry, and a read-only kind (a ComboBox since #37) is already reported
+			// above and written verbatim.
+			if (frozen.has(key) && (b.button.origin !== "unmanaged" || b.button.overridden)) {
+				warnings.push(
+					`"${c.button.label}" (${id}) is written with its whole menu, as your copy: later changes Microsoft or another solution makes to that menu won't show (#112)`,
+				);
+			} else if (
 				edited &&
+				!isReadOnlyControlKind(c.button.kind) &&
 				(isMenuKind(c.button.kind) || !!c.button.menu) &&
 				b.button.origin !== "unmanaged"
 			) {
-				// An override replaces the whole control, menu included, and the
-				// loaded menu also holds what other solutions add to it (#27).
+				const dynamic = isDynamicMenuValue(
+					c.button.source?.attributes["PopulateDynamically"],
+				);
 				unsupported.push(
-					`Editing the flyout / split button "${c.button.label}" (${id}) itself — only your own can be edited; its menu items can be edited, hidden or added to`,
+					dynamic
+						? `Editing the dynamic menu "${c.button.label}" (${id}) itself — its items come from its command when it opens, so an override can't carry them; hide it and add a button beside it instead`
+						: `Editing the flyout / split button "${c.button.label}" (${id}) itself — its menu isn't loaded, so an override would drop it; its menu items can be edited, hidden or added to`,
 				);
 			}
-			if (!same(sectionShape(b.button), sectionShape(c.button))) {
+			// Unified Interface never draws a control whose command has Mscrm.HideOnModern
+			// (Detect and Copy on grids): an edit to it shows nowhere (#112).
+			if (edited || frozen.has(key)) {
+				const command = input.commands.find((x) => x.id === c.button.commandId);
+				if (command?.displayRules.includes("Mscrm.HideOnModern"))
+					warnings.push(
+						`"${c.button.label}" (${id}): its command ${command.id} has Mscrm.HideOnModern, so Unified Interface doesn't show it, and this change won't be seen there`,
+					);
+			}
+			// Written whole, a menu carries its sections (#326); otherwise they can't change.
+			if (!frozen.has(key) && !same(menuSectionShape(b.button), menuSectionShape(c.button))) {
 				unsupported.push(
-					`Adding, removing or changing menu sections of "${c.button.label}" (${id}) — not supported yet for an existing menu; add, edit or remove its items instead`,
+					isDynamicMenuValue(c.button.source?.attributes["PopulateDynamically"])
+						? `Changing menu sections of the dynamic menu "${c.button.label}" (${id}) — its items come from its command when it opens; undo the section change`
+						: c.button.hidden
+							? `Changing menu sections of "${c.button.label}" (${id}) — it's hidden; show it, or undo the section change`
+							: b.button.origin === "unmanaged" && !b.button.overridden
+								? `Changing menu sections of "${c.button.label}" (${id}) — your flyout's menu holds items of another solution, which writing its sections would copy into your customizations; undo the section change`
+								: `Changing menu sections of "${c.button.label}" (${id}) — its menu wasn't loaded, so it can't be written whole; undo the section change`,
 				);
 			}
 			if (
@@ -467,7 +567,24 @@ export function planScope(input: PlanInput): ScopePlan {
 				// #26), so what reaches here is a flyout / split button, a hidden or
 				// read-only button, or a menu item. A menu item moves within its menu
 				// section's Controls (#27).
-				if (b.button.origin === "unmanaged") {
+				// A Microsoft item moved within its menu: written inside the menu's override (#112).
+				const withinFrozenMenu =
+					!!c.menu &&
+					c.menu.parentKey === b.menu?.parentKey &&
+					frozen.has(c.menu.parentKey);
+				// Into or out of your own flyout written whole (#326 review): its menu is replaced
+				// in place, so the move and the section change can't go in one publish.
+				const ownWhole = (k: string | undefined) => {
+					const p = k ? base.get(k)?.button : undefined;
+					return !!k && frozen.has(k) && p?.origin === "unmanaged" && !p.overridden;
+				};
+				if (withinFrozenMenu) {
+					// nothing more to publish for it
+				} else if (ownWhole(c.menu?.parentKey) || ownWhole(b.menu?.parentKey)) {
+					unsupported.push(
+						`Moving "${c.button.label}" (${id}) into or out of a menu whose sections change — publish the section change first, then move it`,
+					);
+				} else if (b.button.origin === "unmanaged") {
 					moved.push({
 						id,
 						groupId: c.groupId,
@@ -602,10 +719,64 @@ export function planScope(input: PlanInput): ScopePlan {
 			}
 		}
 
+		// Hidden and shown tabs and groups (#323). A new one isn't hidden: it's deleted.
+		for (const tab of current.tabs) {
+			const bt = baseTabs.get(tab.id);
+			const containers = [
+				{
+					kind: "tab",
+					id: tab.id,
+					label: tab.label,
+					hidden: !!tab.hidden,
+					was: bt && !!bt.hidden,
+				},
+				...tab.groups.map((g) => {
+					const bg = baseGroups.get(g.id);
+					return {
+						kind: "group",
+						id: g.id,
+						label: g.label,
+						hidden: !!g.hidden,
+						was: bg && !!bg.hidden,
+					};
+				}),
+			];
+			for (const c of containers) {
+				if (c.was === undefined) {
+					if (c.hidden)
+						unsupported.push(
+							`Hiding new ${c.kind} "${c.label}" (${c.id}) — it isn't published yet; delete it instead`,
+						);
+				} else if (c.hidden && !c.was) hiddenContainers.push(c.id);
+				else if (!c.hidden && c.was) unhiddenContainers.push(c.id);
+			}
+		}
+
+		// What this publish adds to a hidden tab or group won't show (#323 review).
+		const loadedControls = new Set(
+			baseline.tabs.flatMap((t) =>
+				t.groups.flatMap((g) => groupControls(g).map((b) => b.id)),
+			),
+		);
+		for (const tab of current.tabs)
+			for (const g of tab.groups) {
+				const hiddenBy = tab.hidden ? `tab ${tab.id}` : g.hidden ? `group ${g.id}` : null;
+				if (!hiddenBy) continue;
+				if (!baseGroups.has(g.id))
+					warnings.push(
+						`New group "${g.label}" (${g.id}) is in hidden ${hiddenBy}, so it won't show`,
+					);
+				for (const b of groupControls(g))
+					if (!loadedControls.has(b.id))
+						warnings.push(
+							`"${b.label}" (${b.id}) is in hidden ${hiddenBy}, so it won't show`,
+						);
+			}
+
 		// Deleted tabs and groups (#48). A group goes with its deleted tab.
 		const notOwn = (kind: string, id: string) =>
 			unsupported.push(
-				`Removing ${kind} ${id} — only tabs and groups your unmanaged customizations add can be deleted; hide it instead`,
+				`Removing ${kind} ${id} — only tabs and groups your unmanaged customizations add can be deleted; hide it instead (Hide ${kind} in its menu)`,
 			);
 		for (const bt of baseline.tabs) {
 			if (!curTabIds.has(bt.id)) {
@@ -682,12 +853,14 @@ export function planScope(input: PlanInput): ScopePlan {
 	// A customised command is written even unchanged — unless the layer already
 	// has it (then only an edit replaces the layer's verbatim copy).
 	const customised = new Set(input.customisedCommandIds ?? []);
+	const reloadRequiredCommands = new Set(input.reloadRequiredCommandIds ?? []);
 	const baseCmd = new Map(input.baselineCommands.map((c) => [c.id, c]));
 	const editedCommandIds = input.commands
 		.filter(
 			(c) =>
 				referencedCommandIds.has(c.id) &&
 				!uncustomised.has(c.id) &&
+				!reloadRequiredCommands.has(c.id) &&
 				(!baseCmd.has(c.id) ||
 					!same(baseCmd.get(c.id), c) ||
 					(customised.has(c.id) && !layerCommands?.has(c.id))),
@@ -719,25 +892,71 @@ export function planScope(input: PlanInput): ScopePlan {
 			if (m) (m[1] === "EnableRule" ? enableInScope : displayInScope).add(m[2]);
 		}
 	}
+	// Uncustomise (#325): only a rule this scope's layer defines can be removed from it (without
+	// layer data, the publish checks the layer it reads). Never your own rule: a command of the
+	// layer, of the entity's layer for the application ribbon, or one this publish writes uses it,
+	// and nothing else would define it once removed.
+	const writtenCommands = new Set(editedCommandIds);
+	const uncustomisedRules = (
+		kind: "enable" | "display",
+		ids: readonly string[] | undefined,
+	): string[] => {
+		const defined =
+			kind === "enable" ? input.layer?.enableRuleIds : input.layer?.displayRuleIds;
+		const inLayer = defined ? asSet(defined) : null;
+		const out = [...new Set(ids ?? [])].filter((id) => !inLayer || inLayer.has(id));
+		const refs = [
+			...(input.layer?.ruleRefIds?.[kind] ?? []),
+			...(input.otherLayerRuleRefIds?.[kind] ?? []),
+		];
+		for (const c of input.commands)
+			if (writtenCommands.has(c.id))
+				refs.push(...(kind === "enable" ? c.enableRules : c.displayRules));
+		for (const id of out)
+			if (!canUncustomiseRule(id, refs))
+				unsupported.push(
+					`Uncustomising ${kind} rule ${id} — it is your own rule (your commands use it and no other solution defines it); undo the uncustomise`,
+				);
+		return out;
+	};
+	const uncustomisedEnableRuleIds = uncustomisedRules("enable", input.uncustomisedEnableRuleIds);
+	const uncustomisedDisplayRuleIds = uncustomisedRules(
+		"display",
+		input.uncustomisedDisplayRuleIds,
+	);
+
 	const editedRules = <R extends { id: string }>(
 		rules: R[],
 		baseline: R[],
 		inScope: Set<string>,
+		uncustomisedIds: readonly string[] | undefined,
+		reloadRequiredIds: readonly string[] | undefined,
 	) => {
 		const base = new Map(baseline.map((r) => [r.id, r] as const));
+		// An uncustomised rule is removed, never written (#325), nor one waiting for a reload.
+		const removed = new Set([...(uncustomisedIds ?? []), ...(reloadRequiredIds ?? [])]);
 		return rules
-			.filter((r) => inScope.has(r.id) && (!base.has(r.id) || !same(base.get(r.id), r)))
+			.filter(
+				(r) =>
+					inScope.has(r.id) &&
+					!removed.has(r.id) &&
+					(!base.has(r.id) || !same(base.get(r.id), r)),
+			)
 			.map((r) => r.id);
 	};
 	const editedEnableRuleIds = editedRules(
 		input.enableRules,
 		input.baselineEnableRules,
 		enableInScope,
+		input.uncustomisedEnableRuleIds,
+		input.reloadRequiredEnableRuleIds,
 	);
 	const editedDisplayRuleIds = editedRules(
 		input.displayRules,
 		input.baselineDisplayRules,
 		displayInScope,
+		input.uncustomisedDisplayRuleIds,
+		input.reloadRequiredDisplayRuleIds,
 	);
 
 	// Translation edits (#49). The generator writes the labels of new / edited
@@ -792,6 +1011,37 @@ export function planScope(input: PlanInput): ScopePlan {
 
 	const unhiddenLayer = (input.unhiddenLayerHideIds ?? []).filter((id) => !unhidden.includes(id));
 
+	// Remove override (#324): only an override this scope's layer has (without layer data, the
+	// publish removes what the layer it reads has). The control stays as loaded until the entity
+	// is reloaded: a change to it would write a new override.
+	const layerOverrides = input.layer?.overriddenIds ? asSet(input.layer.overriddenIds) : null;
+	const removedOverrideIds = [...new Set(input.removedOverrideIds ?? [])].filter(
+		(id) => !layerOverrides || layerOverrides.has(id),
+	);
+	const lockedOverrides = new Map<string, string>();
+	for (const id of input.removedOverrideIds ?? [])
+		lockedOverrides.set(
+			id,
+			"its override is removed on publish; undo the change, or keep the override",
+		);
+	for (const id of input.reloadRequiredOverrideIds ?? [])
+		lockedOverrides.set(id, "its override was removed; reload the entity before changing it");
+	for (const { current, baseline } of input.locations)
+		for (const tab of current.tabs)
+			for (const group of tab.groups)
+				for (const b of groupControls(group)) {
+					const why = lockedOverrides.get(b.id);
+					if (!why) continue;
+					const loaded = baseline.tabs
+						.find((t) => t.id === tab.id)
+						?.groups.find((g) => g.id === group.id);
+					const was = loaded
+						? groupControls(loaded).find((c) => c.id === b.id)
+						: undefined;
+					if (!was || !same(was, b))
+						unsupported.push(`Changes to "${b.label}" (${b.id}) — ${why}`);
+				}
+
 	return {
 		hasChanges:
 			generatorChange ||
@@ -799,9 +1049,14 @@ export function planScope(input: PlanInput): ScopePlan {
 			uncustomisedCommandIds.length > 0 ||
 			editedEnableRuleIds.length > 0 ||
 			editedDisplayRuleIds.length > 0 ||
+			uncustomisedEnableRuleIds.length > 0 ||
+			uncustomisedDisplayRuleIds.length > 0 ||
+			removedOverrideIds.length > 0 ||
 			deleted.length > 0 ||
 			unhidden.length > 0 ||
 			unhiddenLayer.length > 0 ||
+			hiddenContainers.length > 0 ||
+			unhiddenContainers.length > 0 ||
 			deletedContainers.length > 0 ||
 			moved.length > 0 ||
 			editedLocLabelIds.length > 0 ||
@@ -813,8 +1068,15 @@ export function planScope(input: PlanInput): ScopePlan {
 		uncustomisedCommandIds,
 		editedEnableRuleIds,
 		editedDisplayRuleIds,
+		uncustomisedEnableRuleIds,
+		uncustomisedDisplayRuleIds,
+		removedOverrideIds,
 		deletedButtonIds: deleted,
+		foldedMenuItemIds: folded,
+		inlinedMenuItemIds: inlined,
 		unhiddenButtonIds: [...unhidden, ...unhiddenLayer],
+		hiddenContainerIds: hiddenContainers,
+		unhiddenContainerIds: unhiddenContainers,
 		deletedContainerIds: deletedContainers,
 		movedButtons: moved,
 		editedLocLabelIds,

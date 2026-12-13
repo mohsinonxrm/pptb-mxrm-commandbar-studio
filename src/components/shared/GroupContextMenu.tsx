@@ -14,6 +14,8 @@ import {
 	ArrowPreviousRegular,
 	CopyRegular,
 	DeleteRegular,
+	EyeOffRegular,
+	EyeRegular,
 	RenameRegular,
 	TranslateRegular,
 } from "@fluentui/react-icons";
@@ -31,7 +33,7 @@ import {
 } from "@/utils/ribbonProvenance";
 import type { RibbonGroup, RibbonLocation, RibbonTab } from "@/types/ribbon";
 import { idCaption } from "@/utils/displayText";
-import { newButtonBlockedReason, newGroupBlockedReason } from "@/utils/globalTab";
+import { isGlobalTab, newButtonBlockedReason, newGroupBlockedReason } from "@/utils/globalTab";
 
 /**
  * The one menu for a ribbon group (#194), wherever it is shown: the Classic
@@ -93,6 +95,7 @@ export function GroupContextMenu({
 	const setGroupTemplate = useRibbonStore((s) => s.setGroupTemplate);
 	const renameGroup = useRibbonStore((s) => s.renameGroup);
 	const deleteGroup = useRibbonStore((s) => s.deleteGroup);
+	const setContainerHidden = useRibbonStore((s) => s.setContainerHidden);
 	const moveGroup = useRibbonStore((s) => s.moveGroup);
 	const ribbons = useRibbonStore((s) => s.ribbons);
 	const openNewButton = useUIStore((s) => s.openNewButton);
@@ -233,6 +236,31 @@ export function GroupContextMenu({
 									</MenuItem>
 								);
 							})}
+							{/* A loaded group that isn't yours, with a HideCustomAction (#323): yours and
+							    new ones are deleted. Not on the global command bar, read-only (#166). */}
+							{(group.hidden ||
+								(baseline[location].tabs.some((t) =>
+									t.groups.some((g) => g.id === group.id),
+								) &&
+									!ownContainerIds({ layers }, location)?.includes(group.id) &&
+									!isGlobalTab(location, tab.id))) && (
+								<>
+									<MenuDivider />
+									<MenuItem
+										icon={group.hidden ? <EyeRegular /> : <EyeOffRegular />}
+										onClick={run(() =>
+											setContainerHidden(
+												location,
+												tab.id,
+												group.id,
+												!group.hidden,
+											),
+										)}
+									>
+										{group.hidden ? "Show group" : "Hide group"}
+									</MenuItem>
+								</>
+							)}
 							{/* Only your own group with only your own buttons (#17 review). */}
 							{canDeleteGroup(
 								group,

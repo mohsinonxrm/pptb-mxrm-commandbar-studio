@@ -1,7 +1,10 @@
+import { isMenuNotYours } from "@/utils/ribbonMenu";
 import { useRef, useState } from "react";
 import {
 	Badge,
 	Button,
+	MessageBar,
+	MessageBarBody,
 	Text,
 	Tooltip,
 	makeStyles,
@@ -37,7 +40,12 @@ import { useDisplayText } from "@/hooks/useDisplayText";
 import { RibbonButtonIcon } from "@/components/shared/RibbonButtonIcon";
 import { ButtonContextMenu, type ButtonMenuTarget } from "@/components/shared/ButtonContextMenu";
 import { GroupContextMenu, type GroupMenuTarget } from "@/components/shared/GroupContextMenu";
-import { CONTROL_KIND_LABELS, isReadOnlyControlKind } from "@/utils/controlKinds";
+import {
+	CONTROL_KIND_LABELS,
+	isReadOnlyControlKind,
+	isUnrenderedInUci,
+	UNRENDERED_IN_UCI_NOTE,
+} from "@/utils/controlKinds";
 import { isGlobalOobReadOnly } from "@/utils/ribbonProvenance";
 import { dropPlace, type DropSpot } from "@/utils/groupCards";
 import type { RibbonButton, RibbonGroup, RibbonLocation, RibbonTab } from "@/types/ribbon";
@@ -126,6 +134,8 @@ const useStyles = makeStyles({
 		border: `1px solid ${tokens.colorBrandStroke1}`,
 	},
 	rowHidden: { color: tokens.colorNeutralForeground3 },
+	// A hidden group (#323): its buttons don't show either.
+	cardHidden: { opacity: 0.6 },
 	handle: { color: tokens.colorNeutralForeground3, flexShrink: 0 },
 	handleOff: { visibility: "hidden" },
 	label: { flex: 1, minWidth: 0 },
@@ -290,6 +300,14 @@ export function GroupCards({ tab, location }: { tab: RibbonTab; location: Ribbon
 					},
 				}}
 			>
+				{tab.hidden && (
+					<MessageBar intent="info">
+						<MessageBarBody>
+							This tab is hidden, so none of its groups and buttons show. Show it from
+							its menu in the structure pane.
+						</MessageBarBody>
+					</MessageBar>
+				)}
 				<div
 					ref={rootRef}
 					className={styles.root}
@@ -400,12 +418,13 @@ function GroupCard({
 		<section
 			ref={setNodeRef}
 			role="listitem"
-			aria-label={title}
+			aria-label={group.hidden ? `${title} — hidden` : title}
 			data-group-card={group.id}
 			className={mergeClasses(
 				styles.card,
 				selected && styles.cardSelected,
 				dropping && styles.cardOver,
+				(group.hidden || tab.hidden) && styles.cardHidden,
 			)}
 		>
 			<div className={styles.header}>
@@ -434,6 +453,11 @@ function GroupCard({
 						</Text>
 					</Button>
 				</Tooltip>
+				{group.hidden && (
+					<Badge size="medium" appearance="outline" color="subtle">
+						Hidden
+					</Badge>
+				)}
 				<Tooltip content="Group options" relationship="label">
 					<Button
 						appearance="subtle"
@@ -455,7 +479,11 @@ function GroupCard({
 							button={b}
 							groupId={group.id}
 							text={buttonText(b)}
-							locked={b.managed || isGlobalOobReadOnly(location, tab.id, b)}
+							locked={
+								b.managed ||
+								isGlobalOobReadOnly(location, tab.id, b) ||
+								isMenuNotYours(b)
+							}
 							selected={selectedButtonId === b.id}
 							onSelect={() => onSelectButton(b)}
 							onMenu={(anchor) => onButtonMenu(b, anchor)}
@@ -500,7 +528,8 @@ function ButtonRow({ button, groupId, text, locked, selected, onSelect, onMenu }
 	});
 	const yours = button.custom && !button.managed;
 	const kind = isReadOnlyControlKind(button.kind) ? CONTROL_KIND_LABELS[button.kind] : undefined;
-	const name = `${text}${kind ? ` (${kind}, read-only)` : ""}${button.hidden ? ", hidden" : ""}${yours ? ", yours" : ""}, Sequence ${button.sequence}`;
+	const unrendered = isUnrenderedInUci(button.kind);
+	const name = `${text}${kind ? ` (${kind}, read-only)` : ""}${unrendered ? ", not rendered in Unified Interface" : ""}${button.hidden ? ", hidden" : ""}${yours ? ", yours" : ""}, Sequence ${button.sequence}`;
 	return (
 		<div role="listitem" style={{ opacity: isDragging ? 0.4 : 1 }}>
 			<Tooltip content={`${text} (${button.id})`} relationship="description">
@@ -540,15 +569,27 @@ function ButtonRow({ button, groupId, text, locked, selected, onSelect, onMenu }
 					/>
 					<RibbonButtonIcon button={button} size={16} />
 					<span className={mergeClasses(styles.label, styles.ellipsis)}>{text}</span>
-					{button.hidden ? (
+					{button.hidden && (
 						<Badge size="medium" appearance="outline" color="subtle">
 							Hidden
 						</Badge>
-					) : yours ? (
+					)}
+					{!button.hidden && unrendered && (
+						// #37: Unified Interface draws it as an empty, zero-size item.
+						<Badge
+							size="medium"
+							appearance="tint"
+							color="warning"
+							title={UNRENDERED_IN_UCI_NOTE}
+						>
+							Not rendered
+						</Badge>
+					)}
+					{!button.hidden && yours && (
 						<Badge size="medium" appearance="tint" color="brand">
 							Yours
 						</Badge>
-					) : null}
+					)}
 					<Text size={200} className={styles.muted}>
 						{button.sequence}
 					</Text>

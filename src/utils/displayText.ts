@@ -1,5 +1,5 @@
 import type { LocLabel } from "@/types/ribbon";
-import { resolveDisplayLabel } from "@/utils/displayLabel";
+import { fillParameter, locLabelParameter, resolveDisplayLabel } from "@/utils/displayLabel";
 
 /** Key segments that name what the text is for, not what it says. */
 const GENERIC_SEGMENTS = new Set([
@@ -112,8 +112,8 @@ function titleIn(label: LocLabel, languageCode: number): string | undefined {
 	);
 }
 
-/** A `$Resources:` (parameterised too) or `$LocLabels:` reference. */
-const REFERENCE = /^\$(Resources(\([^)]*\))?|LocLabels):/;
+/** A `$Resources:` or `$LocLabels:` reference, parameterised too. */
+const REFERENCE = /^\$(Resources|LocLabels)(\([^)]*\))?:/;
 
 /**
  * The placeholders Dataverse fills in with the table a ribbon is shown for
@@ -124,8 +124,36 @@ const PLACEHOLDERS: [RegExp, string][] = [
 	[/\{!EntityPluralDisplayName\}/g, "‹entity name, plural›"],
 	[/\{!EntityDisplayName\}/g, "‹entity name›"],
 ];
+/**
+ * `{!EntityDisplayName:task}` names another entity (the activity menus): its display name where
+ * the environment's entities are known, else its logical name (#303 review).
+ */
+const NAMED_ENTITY = /\{!Entity(Plural)?DisplayName:([A-Za-z0-9_]+)\}/g;
+let entityNames: (logicalName: string, plural: boolean) => string | undefined = () => undefined;
+/** Where `{!EntityDisplayName:name}` finds names (the session's entity list). */
+export function setEntityNames(lookup: typeof entityNames): void {
+	entityNames = lookup;
+}
+/** The platform's activity entities the activity menus name, where the entity list hasn't them. */
+const KNOWN_ENTITIES: Record<string, string> = {
+	task: "Task",
+	email: "Email",
+	phonecall: "Phone Call",
+	letter: "Letter",
+	fax: "Fax",
+	appointment: "Appointment",
+	recurringappointmentmaster: "Recurring Appointment",
+	serviceappointment: "Service Activity",
+	campaignresponse: "Campaign Response",
+	campaignactivity: "Campaign Activity",
+	socialactivity: "Social Activity",
+};
 export function readablePlaceholders(text: string): string {
-	return PLACEHOLDERS.reduce((t, [re, words]) => t.replace(re, words), text);
+	return PLACEHOLDERS.reduce((t, [re, words]) => t.replace(re, words), text).replace(
+		NAMED_ENTITY,
+		(_, plural: string | undefined, name: string) =>
+			entityNames(name, !!plural) ?? KNOWN_ENTITIES[name.toLowerCase()] ?? name,
+	);
 }
 
 /**
@@ -164,7 +192,10 @@ function displayTextRaw(
 	const reference = unchanged ? token : (value ?? "");
 	if (!REFERENCE.test(reference)) return resolved;
 	const fromManaged = managed[resolved];
-	if (fromManaged) return titleIn(fromManaged, languageCode) ?? resolved;
+	if (fromManaged) {
+		const title = titleIn(fromManaged, languageCode);
+		return title ? fillParameter(title, locLabelParameter(reference)) : resolved;
+	}
 	// Any underscore key reads as a caption only when nothing resolved the
 	// reference: a label's own text (`Send_Email`) is left as it is (review).
 	const unresolved = resolved === reference.replace(REFERENCE, "");

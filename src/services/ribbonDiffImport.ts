@@ -18,6 +18,7 @@ import {
 	isReadOnlyControlKind,
 	KIND_BY_CONTROL_TAG,
 } from "@/utils/controlKinds";
+import { plural } from "@/utils/plural";
 
 /**
  * Applies a RibbonDiffXml (e.g. exported by Ribbon Workbench or from a
@@ -73,14 +74,10 @@ export interface RibbonDiffImportResult {
 
 const ENTITY_LOCATIONS: RibbonLocation[] = ["HomepageGrid", "SubGrid", "Form"];
 const LOCATIONS: RibbonLocation[] = [...ENTITY_LOCATIONS, "Application"];
-const CONTROL_TAGS = new Set([
-	"Button",
-	"FlyoutAnchor",
-	"SplitButton",
-	"TextBox",
-	"ComboBox",
-	"CheckBox",
-]);
+// The controls an import adds or overrides. TextBox, ComboBox and CheckBox are read-only
+// since #37 (Unified Interface doesn't draw them), like ToggleButton and the other #42 kinds.
+const CONTROL_TAGS = new Set(["Button", "FlyoutAnchor", "SplitButton"]);
+const readOnlyTag = (tag: string) => isReadOnlyControlKind(KIND_BY_CONTROL_TAG[tag]);
 const MENU_KINDS = new Set<RibbonButton["kind"]>(["flyout", "splitButton"]);
 const ENTITY_PREFIX = /^Mscrm\.(HomepageGrid|SubGrid|Form)\.([^.]+)\./;
 const CHILDREN = "._children";
@@ -437,7 +434,12 @@ export function importRibbonDiffXml(input: RibbonDiffImportInput): RibbonDiffImp
 				image32: incoming.image32,
 				commandId: incoming.commandId,
 				templateAlias: incoming.templateAlias || button.templateAlias,
-				source: structuredClone(incoming.source),
+				// Overriding keeps the control where the merged ribbon had it (#191), as an edit
+				// in CBS does: only a new Sequence moves it.
+				source: incoming.source && {
+					...structuredClone(incoming.source),
+					...(button.source?.position ? { position: button.source.position } : {}),
+				},
 			});
 			const sequence = incoming.source?.attributes["Sequence"]
 				? incoming.sequence
@@ -527,7 +529,10 @@ export function importRibbonDiffXml(input: RibbonDiffImportInput): RibbonDiffImp
 				groupEl.getAttribute("Sequence") === null
 					? (caSequence ?? parsedGroup.sequence)
 					: parsedGroup.sequence,
-			buttons: groupControls(groupEl, parsedGroup),
+			// New controls: none has a place in the merged ribbon yet (#191).
+			buttons: groupControls(groupEl, parsedGroup).map((b) =>
+				b.source?.position ? { ...b, source: { ...b.source, position: undefined } } : b,
+			),
 		};
 	};
 
@@ -559,7 +564,7 @@ export function importRibbonDiffXml(input: RibbonDiffImportInput): RibbonDiffImp
 		noteId(ca.getAttribute("Id"), `${id}.CustomAction`);
 		ribbonChanged = true;
 		applied.push(
-			`Added group ${group.label} (${id}) with ${group.buttons.length} control(s) to ${tabId} on ${target.location}`,
+			`Added group ${group.label} (${id}) with ${plural(group.buttons.length, "control")} to ${tabId} on ${target.location}`,
 		);
 	};
 
@@ -611,7 +616,7 @@ export function importRibbonDiffXml(input: RibbonDiffImportInput): RibbonDiffImp
 		}
 		ribbonChanged = true;
 		applied.push(
-			`Added tab ${tab.label} (${id}) with ${groups.length} group(s) to ${location}`,
+			`Added tab ${tab.label} (${id}) with ${plural(groups.length, "group")} to ${location}`,
 		);
 		if (el.querySelector(":scope > Scaling > Scale")) {
 			notApplied.push(
@@ -636,10 +641,24 @@ export function importRibbonDiffXml(input: RibbonDiffImportInput): RibbonDiffImp
 			}
 			return;
 		}
-		if (findGroup(location) || findTab(location)) {
-			return notApplied.push(
-				`Hiding ${location}: hiding whole groups or tabs isn't supported yet — hide their buttons.`,
+		// A whole group or tab (#323): hidden on the canvas, written as the same HideCustomAction.
+		const groupHit = findGroup(location);
+		const tabHit = groupHit ? undefined : findTab(location);
+		const target: RibbonGroup | RibbonTab | undefined = groupHit?.group ?? tabHit?.tab;
+		const at = groupHit?.location ?? tabHit?.location;
+		if (target && at) {
+			if (target.hidden) {
+				upToDate++;
+				return;
+			}
+			target.hidden = true;
+			noteScope(at, location);
+			noteId(el.getAttribute("HideActionId"), `${location}.HideAction`);
+			ribbonChanged = true;
+			applied.push(
+				`Hid ${groupHit ? "group" : "tab"} ${target.label} (${location}) on ${at}`,
 			);
+			return;
 		}
 		notApplied.push(
 			`Hiding ${location}: not found in the loaded ribbon (it may belong to another entity, or already be hidden by your customizations).`,
@@ -659,6 +678,11 @@ export function importRibbonDiffXml(input: RibbonDiffImportInput): RibbonDiffImp
 			const parent = location.slice(0, -CHILDREN.length);
 			if (parent.endsWith(".Controls") && CONTROL_TAGS.has(tag)) {
 				return addControl(ca, def, parent.slice(0, -".Controls".length), caSequence);
+			}
+			if (parent.endsWith(".Controls") && readOnlyTag(tag)) {
+				return notApplied.push(
+					`${def.getAttribute("Id") ?? caId}: adding a <${tag}> isn't supported — Command Bar Studio shows it read-only.`,
+				);
 			}
 			if (parent.endsWith(".Groups") && tag === "Group") {
 				return addGroup(ca, def, parent.slice(0, -".Groups".length), caSequence);
@@ -681,6 +705,11 @@ export function importRibbonDiffXml(input: RibbonDiffImportInput): RibbonDiffImp
 				return;
 			}
 			return unknownLocation(`Override ${caId}`, location);
+		}
+		if (readOnlyTag(tag) && def.getAttribute("Id") === location) {
+			return notApplied.push(
+				`CustomAction ${caId}: overriding the <${tag}> ${location} isn't supported — Command Bar Studio shows it read-only.`,
+			);
 		}
 		if (findControl(location) || findGroup(location) || findTab(location)) {
 			return notApplied.push(
@@ -764,7 +793,9 @@ export function importRibbonDiffXml(input: RibbonDiffImportInput): RibbonDiffImp
 		);
 	}
 	if (unchanged + upToDate > 0) {
-		applied.push(`${unchanged + upToDate} control(s) / definition(s) were already up to date`);
+		applied.push(
+			`${plural(unchanged + upToDate, "control or definition", "controls and definitions")} ${unchanged + upToDate === 1 ? "was" : "were"} already up to date`,
+		);
 	}
 	const changed =
 		ribbonChanged ||

@@ -68,8 +68,13 @@ function getPublisherPrefix(): string {
 }
 
 function sanitize(value: string): string {
-	// Remove characters not valid in XML IDs; collapse spaces to nothing
-	return value.replace(/[^a-zA-Z0-9._]/g, "").replace(/^[^a-zA-Z]/, "x");
+	// A word after a space starts with a capital, so sentence-case labels give the same ids as
+	// Title Case ones ("New group" → NewGroup, #310). Then remove characters not valid in XML
+	// IDs, spaces included.
+	return value
+		.replace(/\s+([a-z])/g, (_, c: string) => c.toUpperCase())
+		.replace(/[^a-zA-Z0-9._]/g, "")
+		.replace(/^[^a-zA-Z]/, "x");
 }
 
 function ensureUnique(base: string, existingIds: Set<string>): string {
@@ -93,7 +98,11 @@ export function newButtonIds(
 	label: string,
 	existingIds: Set<string>,
 ): { id: string; commandId: string } {
-	const safeName = label.replace(/[^a-zA-Z0-9_]/g, "") || "Button";
+	// "New button" gives NewButton, as "New Button" does (#310).
+	const safeName =
+		label
+			.replace(/\s+([a-z])/g, (_, c: string) => c.toUpperCase())
+			.replace(/[^a-zA-Z0-9_]/g, "") || "Button";
 	const base = `${prefix}.${entityName}.${location}.${safeName}`;
 	let stem = base;
 	for (let n = 2; existingIds.has(`${stem}.Button`) || existingIds.has(`${stem}.Command`); n++) {

@@ -22,6 +22,8 @@ import {
 	ownContainerIds,
 	layerCommandRefs,
 	canUncustomiseCommand,
+	canUncustomiseRule,
+	layerRuleRefs,
 	compareRibbonDiffParts,
 	layerScalingSteps,
 	normalizeLayerScaling,
@@ -31,6 +33,8 @@ import {
 	type RibbonDiffParts,
 } from "@/services/ribbonDiffMerge";
 import { fetchUnmanagedRibbonParts } from "@/services/dataverse/ribbonLayerService";
+import { decompressRibbonZip } from "@/utils/decompressRibbonZip";
+import { hasGaps, mergedRibbonGaps, type MergedRibbonGaps } from "@/services/mergedRibbonGaps";
 import { ConnectionChangedError, writeGuard, type WriteGuard } from "@/services/hostConnection";
 import {
 	fetchOrganizationLanguageCode,
@@ -62,6 +66,7 @@ import type {
 	LocLabel,
 	ScalingDefinition,
 } from "@/types/ribbon";
+import { plural } from "@/utils/plural";
 
 const dataverseAPI = (window as Window & typeof globalThis).dataverseAPI!;
 
@@ -538,6 +543,8 @@ export interface PublishRibbonInput {
 		Partial<
 			Pick<
 				ScopePlan,
+				| "foldedMenuItemIds"
+				| "inlinedMenuItemIds"
 				| "deletedContainerIds"
 				| "movedButtons"
 				| "editedLocLabelIds"
@@ -546,6 +553,10 @@ export interface PublishRibbonInput {
 				| "resequencedGroups"
 				| "renamedLabels"
 				| "uncustomisedCommandIds"
+				| "uncustomisedEnableRuleIds"
+				| "uncustomisedDisplayRuleIds"
+				| "removedOverrideIds"
+				| "unhiddenContainerIds"
 			>
 		>;
 	/** Organisation base language for edited labels (#50). Read from the organisation when omitted. */
@@ -802,6 +813,23 @@ export async function buildMergedRibbonDiffXml(
 		);
 	}
 
+	// …and never your own rule (#325): a command of the layer uses it and nothing else defines it.
+	const ruleRefs = layerRuleRefs(existing);
+	const ownRules = [
+		...(input.plan.uncustomisedEnableRuleIds ?? []).filter(
+			(id) => existing.enableRules.has(id) && !canUncustomiseRule(id, ruleRefs.enable),
+		),
+		...(input.plan.uncustomisedDisplayRuleIds ?? []).filter(
+			(id) => existing.displayRules.has(id) && !canUncustomiseRule(id, ruleRefs.display),
+		),
+	];
+	if (ownRules.length > 0) {
+		throw new Error(
+			`Can't uncustomise ${ownRules.join(", ")}: it is your own rule (your commands use it and no other ` +
+				`solution defines it), so removing it would leave those commands without the rule. Undo the uncustomise.`,
+		);
+	}
+
 	const retainedCommandIds = new Set<string>();
 	for (const loc of input.locations)
 		for (const tab of loc.current.tabs)
@@ -831,7 +859,13 @@ export async function buildMergedRibbonDiffXml(
 		editedEnableRuleIds: input.plan.editedEnableRuleIds,
 		editedDisplayRuleIds: input.plan.editedDisplayRuleIds,
 		deletedControlIds: input.plan.deletedButtonIds,
-		unhiddenControlIds: input.plan.unhiddenButtonIds,
+		// A shown tab or group (#323) loses its hide the same way.
+		unhiddenControlIds: [
+			...input.plan.unhiddenButtonIds,
+			...(input.plan.unhiddenContainerIds ?? []),
+		],
+		foldedControlIds: input.plan.foldedMenuItemIds,
+		inlinedControlIds: input.plan.inlinedMenuItemIds,
 		deletedContainerIds: plan.deletedContainerIds,
 		movedControls: plan.movedButtons,
 		resequencedContainers: [...plan.resequencedTabs, ...plan.resequencedGroups],
@@ -839,7 +873,27 @@ export async function buildMergedRibbonDiffXml(
 		uncustomisedCommandIds,
 		retainedEnableRuleIds,
 		retainedDisplayRuleIds,
+		uncustomisedEnableRuleIds: input.plan.uncustomisedEnableRuleIds,
+		uncustomisedDisplayRuleIds: input.plan.uncustomisedDisplayRuleIds,
+		removedOverrideIds: input.plan.removedOverrideIds,
 	});
+
+	// The merge keeps a rule a command of the merged layer still uses (#325 review): say so instead
+	// of publishing a removal that didn't happen.
+	const keptRules = [
+		...(input.plan.uncustomisedEnableRuleIds ?? []).filter(
+			(id) => existing.enableRules.has(id) && merged.enableRules.has(id),
+		),
+		...(input.plan.uncustomisedDisplayRuleIds ?? []).filter(
+			(id) => existing.displayRules.has(id) && merged.displayRules.has(id),
+		),
+	];
+	if (keptRules.length > 0) {
+		throw new Error(
+			`Can't uncustomise ${keptRules.join(", ")}: a command this publish writes uses it, and no other ` +
+				`solution defines it. Undo the uncustomise, or remove the rule from that command first.`,
+		);
+	}
 
 	// A renamed tab / group whose title label other controls share gets a label
 	// of its own (#66 review t3).
@@ -1087,7 +1141,7 @@ export async function checkBeforePublish(
 			lookupFindings.push({
 				severity: "warning",
 				code: "webresource-lookup",
-				message: `Couldn't check the ${names.length} referenced web resource(s): ${err instanceof Error ? err.message : String(err)}`,
+				message: `Couldn't check the ${plural(names.length, "referenced web resource")}: ${err instanceof Error ? err.message : String(err)}`,
 			});
 		}
 	}
@@ -1145,7 +1199,7 @@ export async function verifyPublishedLayer(
 				message:
 					"Verified: the published ribbon layer has every element that was imported" +
 					(changed > 0
-						? `, and the ${changed} element(s) this publish changed have the imported content.`
+						? `, and the ${plural(changed, "element")} this publish changed ${changed === 1 ? "has" : "have"} the imported content.`
 						: "."),
 			};
 		}
@@ -1162,6 +1216,77 @@ export async function verifyPublishedLayer(
 			". Reload the entity and check before publishing again.",
 	};
 }
+
+/**
+ * After an application-ribbon publish: what Unified Interface gets of it (#306). `warning` names
+ * the commands and rules of buttons the merged application ribbon (what Unified Interface draws
+ * from) has but whose definitions it doesn't have yet, or says it couldn't be read; `note` says
+ * changed commands and rules reach it later (their content can't be checked). Both absent when
+ * there's nothing to say.
+ */
+export async function applicationRibbonPending(
+	layer: RibbonDiffParts,
+	changedKeys: readonly string[] = [],
+): Promise<{ warning?: string; note?: string }> {
+	let gaps: MergedRibbonGaps;
+	try {
+		const result = await dataverseAPI.execute({
+			operationName: "RetrieveApplicationRibbon",
+			operationType: "function",
+		});
+		const compressed = (result as { CompressedApplicationRibbonXml?: unknown } | undefined)
+			?.CompressedApplicationRibbonXml;
+		if (typeof compressed !== "string" || !compressed) throw new Error("no ribbon returned");
+		gaps = mergedRibbonGaps(await decompressRibbonZip(compressed), layer);
+	} catch (err) {
+		return {
+			warning:
+				`CBS couldn't read the application ribbon Unified Interface draws from to check your ` +
+				`buttons' commands reached it (${err instanceof Error ? err.message : String(err)}).`,
+		};
+	}
+	if (hasGaps(gaps)) {
+		const sample = (ids: string[]) =>
+			ids.slice(0, 3).join(", ") + (ids.length > 3 ? ", …" : "");
+		const parts = [
+			gaps.commands.length
+				? `${plural(gaps.commands.length, "command")} (${sample(gaps.commands)})`
+				: "",
+			gaps.enableRules.length
+				? `${plural(gaps.enableRules.length, "enable rule")} (${sample(gaps.enableRules)})`
+				: "",
+			gaps.displayRules.length
+				? `${plural(gaps.displayRules.length, "display rule")} (${sample(gaps.displayRules)})`
+				: "",
+		].filter(Boolean);
+		return {
+			warning:
+				`Dataverse hasn't added ${parts.join(", ")} to the application ribbon Unified Interface ` +
+				`draws from yet. It adds the application ribbon's buttons when you publish, but their ` +
+				`commands and rules later, on its own schedule: ${APPLICATION_COMMANDS_LAG}. Until then, ` +
+				`a button whose command is missing isn't shown. You don't need to publish again.`,
+		};
+	}
+	const changedDefinitions = changedKeys.some((k) =>
+		/^(commandDefinitions|enableRules|displayRules):/.test(k),
+	);
+	return changedDefinitions
+		? {
+				note:
+					`Changed commands and rules reach Unified Interface later than buttons: ` +
+					`${APPLICATION_COMMANDS_LAG}.`,
+			}
+		: {};
+}
+
+/**
+ * How long Dataverse took to add newly published application-ribbon commands (#306). Measured on
+ * CRM279420, 2026-11-18, reading RetrieveApplicationRibbon every 5 minutes: about 18 and 40
+ * minutes after two publishes, and reads in between returned older command sets in turn (each of
+ * Dataverse's servers caches them).
+ */
+export const APPLICATION_COMMANDS_LAG =
+	"in a live check, 20 to 40 minutes after publishing, with reads in between still returning older commands";
 
 /**
  * The table's ribbon changed in Dataverse while it was being published (#102):
@@ -1380,8 +1505,8 @@ async function publishRibbonUnguarded(
 		if (log || blocking.length > 0) {
 			logs.logInfo(
 				"publish",
-				`RibbonDiffXml for ${scopeLabel}: ${result.preservedCount} existing element(s) preserved, ` +
-					`${result.changedCount} element(s) from this session, ${result.elementCount} total.`,
+				`RibbonDiffXml for ${scopeLabel}: ${plural(result.preservedCount, "existing element")} preserved, ` +
+					`${plural(result.changedCount, "element")} from this session, ${result.elementCount} total.`,
 			);
 			for (const c of result.scalingChanges)
 				logs.logWarn("publish", describeScalingChange(c));
@@ -1391,7 +1516,7 @@ async function publishRibbonUnguarded(
 		if (blocking.length > 0) {
 			for (const f of blocking) logs.logError("publish", f.message);
 			throw new Error(
-				`The pre-publish check found ${blocking.length} error(s), so nothing was imported: ` +
+				`The pre-publish check found ${plural(blocking.length, "error")}, so nothing was imported: ` +
 					blocking.map((f) => f.message).join("; "),
 			);
 		}
@@ -1701,6 +1826,24 @@ async function publishRibbonUnguarded(
 					contentKeys: merged.changedKeys,
 				},
 			);
+			// The application ribbon's commands and rules reach the merged ribbon on Dataverse's own
+			// schedule, not with the publish: until they do, its new buttons aren't drawn (#306).
+			if (verification.ok && isApplication) {
+				onProgress?.("Checking what Unified Interface gets…");
+				const pending = await applicationRibbonPending(merged.parts, merged.changedKeys);
+				// The layer verified: that stays said, with what Unified Interface doesn't have yet.
+				if (pending.warning)
+					verification = {
+						...verification,
+						ok: false,
+						message: `${verification.message} ${pending.warning}`,
+					};
+				else if (pending.note)
+					verification = {
+						...verification,
+						message: `${verification.message} ${pending.note}`,
+					};
+			}
 			if (verification.ok) logs.logInfo("publish", verification.message);
 			else logs.logWarn("publish", verification.message);
 		}
@@ -1746,7 +1889,7 @@ async function publishAllAsyncUnguarded(
 	const pollIntervalMs = options?.pollIntervalMs ?? 2000;
 	const timeoutMs = options?.timeoutMs ?? 10 * 60 * 1000;
 
-	onProgress?.("Starting asynchronous publish (PublishAllXmlAsync)...");
+	onProgress?.("Publishing all customizations…");
 	logs.logInfo("publish", "Calling PublishAllXmlAsync action.");
 
 	await guard("Publishing");
@@ -1761,7 +1904,7 @@ async function publishAllAsyncUnguarded(
 	}
 
 	logs.logInfo("publish", `PublishAllXmlAsync job id: ${asyncOperationId}`);
-	onProgress?.("Async publish job started. Waiting for completion...");
+	onProgress?.("Publishing all customizations: waiting for the system job…");
 
 	const startedAt = Date.now();
 	let attempt = 0;
@@ -1794,12 +1937,15 @@ async function publishAllAsyncUnguarded(
 					job.friendlymessage || job.message || `statuscode=${job.statuscode}`;
 				throw new Error(`Asynchronous publish failed: ${details}`);
 			}
-			onProgress?.("Asynchronous publish completed successfully.");
-			logs.logInfo("publish", `PublishAllXmlAsync completed in ${attempt} poll(s).`);
+			onProgress?.("Published all customizations.");
+			logs.logInfo(
+				"publish",
+				`PublishAllXmlAsync completed in ${plural(attempt, "status check")}.`,
+			);
 			return { asyncOperationId, statusCode: job.statuscode };
 		}
 
-		onProgress?.(`Waiting for async publish job... (poll ${attempt})`);
+		onProgress?.(`Publishing all customizations: check ${attempt}…`);
 		await new Promise((resolve) => setTimeout(resolve, pollIntervalMs));
 	}
 

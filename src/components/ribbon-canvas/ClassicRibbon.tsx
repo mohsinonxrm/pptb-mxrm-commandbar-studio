@@ -28,9 +28,14 @@ import { useUIStore } from "@/store/uiStore";
 import { ButtonContextMenu, type ButtonMenuTarget } from "@/components/shared/ButtonContextMenu";
 import { GroupContextMenu, type GroupMenuTarget } from "@/components/shared/GroupContextMenu";
 import { RibbonButtonIcon } from "@/components/shared/RibbonButtonIcon";
-import { CONTROL_KIND_LABELS, isReadOnlyControlKind } from "@/utils/controlKinds";
+import {
+	CONTROL_KIND_LABELS,
+	isReadOnlyControlKind,
+	isUnrenderedInUci,
+} from "@/utils/controlKinds";
 import type { RibbonButton, RibbonGroup, RibbonTab, RibbonLocation } from "@/types/ribbon";
 import { idCaption } from "@/utils/displayText";
+import { isMenuNotYours } from "@/utils/ribbonMenu";
 import { newButtonBlockedReason, newGroupBlockedReason } from "@/utils/globalTab";
 
 // ---------------------------------------------------------------------------
@@ -475,7 +480,13 @@ export function ClassicRibbon({ tab, location }: ClassicRibbonProps) {
 								}
 							}}
 						>
-							<div style={useStyles.groupButtons}>
+							<div
+								style={{
+									...useStyles.groupButtons,
+									// A hidden group or tab (#323): its buttons don't show either.
+									...(group.hidden || tab.hidden ? { opacity: 0.5 } : {}),
+								}}
+							>
 								{group.buttons.map((button) => (
 									<React.Fragment key={button.id}>
 										{/* Drop slot BEFORE this button — visible only when drag is active */}
@@ -528,7 +539,10 @@ export function ClassicRibbon({ tab, location }: ClassicRibbonProps) {
 								content={`Template: ${group.template || "Flexible2"}`}
 								relationship="description"
 							>
-								<div style={useStyles.groupLabel}>{groupText(group)}</div>
+								<div style={useStyles.groupLabel}>
+									{groupText(group)}
+									{(group.hidden || tab.hidden) && " (hidden)"}
+								</div>
 							</Tooltip>
 						</DroppableGroupContainer>
 					))}
@@ -541,7 +555,7 @@ export function ClassicRibbon({ tab, location }: ClassicRibbonProps) {
 								tabId: tab.id,
 								location,
 								group: {
-									label: "New Group",
+									label: "New group",
 									sequence: (tab.groups.length + 1) * 10,
 									template: "Flexible2",
 									buttons: [],
@@ -614,12 +628,14 @@ const RibbonButtonTile = React.memo(function RibbonButtonTile({
 	const readOnlyKind = isReadOnlyControlKind(button.kind)
 		? CONTROL_KIND_LABELS[button.kind]
 		: undefined;
-	const kindNote = readOnlyKind ? ` (${readOnlyKind}, read-only)` : "";
+	const kindNote = readOnlyKind
+		? ` (${readOnlyKind}, read-only${isUnrenderedInUci(button.kind) ? ", not rendered in Unified Interface" : ""})`
+		: "";
 
 	const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
 		id: button.id,
 		data: { type: "button", button, groupId },
-		disabled: button.managed || isGlobalOobReadOnly,
+		disabled: button.managed || isGlobalOobReadOnly || isMenuNotYours(button),
 	});
 
 	const isBeingDragged = isDragging || activeId === button.id;

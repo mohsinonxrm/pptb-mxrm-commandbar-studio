@@ -1196,7 +1196,7 @@ describe("#57 review — post-publish verification compares content", () => {
 			],
 		});
 		expect(v).toMatchObject({ ok: true, missing: [], unexpected: [], differing: [] });
-		expect(v.message).toMatch(/3 element\(s\) this publish changed have the imported content/);
+		expect(v.message).toMatch(/3 elements this publish changed have the imported content/);
 	});
 
 	it("reports a changed command whose action didn't land", () => {

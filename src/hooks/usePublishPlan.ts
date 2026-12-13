@@ -2,12 +2,98 @@ import { useCallback, useMemo } from "react";
 import { useDisplayText } from "@/hooks/useDisplayText";
 import { planScope, type ScopePlan } from "@/services/publishPlan";
 import { summarizePublish, type PublishChange } from "@/services/publishSummary";
-import { useRibbonStore } from "@/store/ribbonStore";
+import { useRibbonStore, type LayerScope, type RibbonStoreState } from "@/store/ribbonStore";
 import { useSessionStore } from "@/store/sessionStore";
 import type { RibbonLocation } from "@/types/ribbon";
 import { groupControls } from "@/utils/ribbonMenu";
 
 export const ENTITY_LOCATIONS: RibbonLocation[] = ["HomepageGrid", "SubGrid", "Form"];
+
+/** What a scope's publish plan is computed from: the ribbon store's workspace and what was loaded. */
+export type PlanState = Pick<
+	RibbonStoreState,
+	| "ribbons"
+	| "baseline"
+	| "commands"
+	| "baselineCommands"
+	| "enableRules"
+	| "baselineEnableRules"
+	| "displayRules"
+	| "baselineDisplayRules"
+	| "locLabels"
+	| "baselineLocLabels"
+	| "layers"
+	| "pendingUnhides"
+	| "orphans"
+	| "pendingOrphanDeletes"
+	| "customisedCommandIds"
+	| "uncustomisedCommandIds"
+	| "uncustomisedRuleIds"
+	| "reloadRequiredCommandIds"
+	| "reloadRequiredRuleIds"
+	| "removedOverrideIds"
+	| "reloadRequiredOverrideIds"
+>;
+
+/**
+ * The publish plan of one scope of `state` (the entity's locations, or the application ribbon).
+ * Pure: the publish dialog also plans other entities' drafts with it (#115).
+ */
+export function planForScope(
+	state: PlanState,
+	locations: RibbonLocation[],
+	scope: LayerScope,
+	excludeCommandIds?: Set<string>,
+): ScopePlan {
+	return planScope({
+		locations: locations.map((l) => ({
+			current: state.ribbons[l],
+			baseline: state.baseline[l],
+		})),
+		excludeCommandIds,
+		locLabels: state.locLabels,
+		baselineLocLabels: state.baselineLocLabels,
+		layer: state.layers[scope] ?? undefined,
+		unhiddenLayerHideIds: state.pendingUnhides[scope],
+		deletedOrphans: state.orphans[scope].filter((o) =>
+			state.pendingOrphanDeletes[scope].includes(o.id),
+		),
+		customisedCommandIds: state.customisedCommandIds,
+		// Per scope: uncustomising for the table leaves the application ribbon's copy (#31).
+		uncustomisedCommandIds: state.uncustomisedCommandIds[scope],
+		uncustomisedEnableRuleIds: state.uncustomisedRuleIds[scope].enable,
+		uncustomisedDisplayRuleIds: state.uncustomisedRuleIds[scope].display,
+		// An entity's commands can use the application ribbon's rules (#325 review).
+		otherLayerRuleRefIds:
+			scope === "application" ? (state.layers.entity?.ruleRefIds ?? undefined) : undefined,
+		reloadRequiredCommandIds: state.reloadRequiredCommandIds,
+		reloadRequiredEnableRuleIds: state.reloadRequiredRuleIds.enable,
+		reloadRequiredDisplayRuleIds: state.reloadRequiredRuleIds.display,
+		removedOverrideIds: state.removedOverrideIds[scope],
+		reloadRequiredOverrideIds: state.reloadRequiredOverrideIds,
+		commands: state.commands,
+		baselineCommands: state.baselineCommands,
+		enableRules: state.enableRules,
+		baselineEnableRules: state.baselineEnableRules,
+		displayRules: state.displayRules,
+		baselineDisplayRules: state.baselineDisplayRules,
+	});
+}
+
+/**
+ * The commands the entity's buttons use. They are published with the entity only: most
+ * out-of-the-box commands are shared with the application ribbon, and an edit made for this
+ * entity must not reach every entity.
+ */
+export function entityCommandIds(ribbons: PlanState["ribbons"]): Set<string> {
+	const ids = new Set<string>();
+	for (const l of ENTITY_LOCATIONS)
+		for (const tab of ribbons[l].tabs)
+			for (const group of tab.groups)
+				for (const button of groupControls(group))
+					if (button.commandId) ids.add(button.commandId);
+	return ids;
+}
 
 export interface PublishPlan {
 	/** The table's three locations; null without a table. */
@@ -46,6 +132,11 @@ export function usePublishPlan(): PublishPlan {
 	const pendingOrphanDeletes = useRibbonStore((s) => s.pendingOrphanDeletes);
 	const customisedCommandIds = useRibbonStore((s) => s.customisedCommandIds);
 	const uncustomisedCommandIds = useRibbonStore((s) => s.uncustomisedCommandIds);
+	const uncustomisedRuleIds = useRibbonStore((s) => s.uncustomisedRuleIds);
+	const reloadRequiredCommandIds = useRibbonStore((s) => s.reloadRequiredCommandIds);
+	const reloadRequiredRuleIds = useRibbonStore((s) => s.reloadRequiredRuleIds);
+	const removedOverrideIds = useRibbonStore((s) => s.removedOverrideIds);
+	const reloadRequiredOverrideIds = useRibbonStore((s) => s.reloadRequiredOverrideIds);
 	const activeEntity = useSessionStore((s) => s.activeEntity);
 	const solutionRibbonComponentIds = useSessionStore((s) => s.solutionRibbonComponentIds);
 	const captionOf = useDisplayText();
@@ -58,29 +149,37 @@ export function usePublishPlan(): PublishPlan {
 	const planFor = useCallback(
 		(
 			locations: RibbonLocation[],
-			scope: "entity" | "application",
+			scope: LayerScope,
 			excludeCommandIds?: Set<string>,
 		): ScopePlan =>
-			planScope({
-				locations: locations.map((l) => ({ current: ribbons[l], baseline: baseline[l] })),
+			planForScope(
+				{
+					ribbons,
+					baseline,
+					commands,
+					baselineCommands,
+					enableRules,
+					baselineEnableRules,
+					displayRules,
+					baselineDisplayRules,
+					locLabels,
+					baselineLocLabels,
+					layers,
+					pendingUnhides,
+					orphans,
+					pendingOrphanDeletes,
+					customisedCommandIds,
+					uncustomisedCommandIds,
+					uncustomisedRuleIds,
+					reloadRequiredCommandIds,
+					reloadRequiredRuleIds,
+					removedOverrideIds,
+					reloadRequiredOverrideIds,
+				},
+				locations,
+				scope,
 				excludeCommandIds,
-				locLabels,
-				baselineLocLabels,
-				layer: layers[scope] ?? undefined,
-				unhiddenLayerHideIds: pendingUnhides[scope],
-				deletedOrphans: orphans[scope].filter((o) =>
-					pendingOrphanDeletes[scope].includes(o.id),
-				),
-				customisedCommandIds,
-				// Per scope: uncustomising for the table leaves the application ribbon's copy (#31).
-				uncustomisedCommandIds: uncustomisedCommandIds[scope],
-				commands,
-				baselineCommands,
-				enableRules,
-				baselineEnableRules,
-				displayRules,
-				baselineDisplayRules,
-			}),
+			),
 		[
 			ribbons,
 			baseline,
@@ -98,6 +197,11 @@ export function usePublishPlan(): PublishPlan {
 			pendingOrphanDeletes,
 			customisedCommandIds,
 			uncustomisedCommandIds,
+			uncustomisedRuleIds,
+			reloadRequiredCommandIds,
+			reloadRequiredRuleIds,
+			removedOverrideIds,
+			reloadRequiredOverrideIds,
 		],
 	);
 	const entityPlan = useMemo(
@@ -107,17 +211,15 @@ export function usePublishPlan(): PublishPlan {
 	// Commands used by the table's buttons are published with the table only:
 	// most out-of-the-box commands are shared with the application ribbon, and
 	// an edit made for this table must not reach every table.
-	const appPlan = useMemo(() => {
-		const tableCommands = new Set<string>();
-		if (activeEntity) {
-			for (const l of ENTITY_LOCATIONS)
-				for (const tab of ribbons[l].tabs)
-					for (const group of tab.groups)
-						for (const button of groupControls(group))
-							if (button.commandId) tableCommands.add(button.commandId);
-		}
-		return planFor(["Application"], "application", tableCommands);
-	}, [planFor, activeEntity, ribbons]);
+	const appPlan = useMemo(
+		() =>
+			planFor(
+				["Application"],
+				"application",
+				activeEntity ? entityCommandIds(ribbons) : new Set<string>(),
+			),
+		[planFor, activeEntity, ribbons],
+	);
 	const includeApplicationRibbon = appPlan.hasChanges && solutionSupportsAppRibbon;
 
 	const changes = useMemo(() => {

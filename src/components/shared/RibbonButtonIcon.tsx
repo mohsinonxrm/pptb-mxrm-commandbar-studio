@@ -65,13 +65,20 @@ export function RibbonButtonIcon({
 	button,
 	size,
 	style,
+	light,
+	onDark,
 }: {
 	button: RibbonButton;
 	size: number;
 	style?: React.CSSProperties;
+	/** Drawn on a light surface whatever CBS's theme (Simulate's Dynamics 365 page): no inverting. */
+	light?: boolean;
+	/** Drawn on a dark surface whatever CBS's theme (the Dynamics 365 header, #191 C3): dark glyphs inverted. */
+	onDark?: boolean;
 }) {
 	const environment = useSessionStore((s) => s.connectionUrl);
-	const dark = useUIStore((s) => s.themeMode === "dark");
+	const themeDark = useUIStore((s) => s.themeMode === "dark");
+	const dark = onDark || (themeDark && !light);
 	const resource = webResourceImageOf(button);
 	const key = resource ? `${environment}|${resource}` : "";
 	const [loaded, setLoaded] = useState<{ key: string; src: string | null }>({
@@ -121,5 +128,13 @@ export function RibbonButtonIcon({
 			/>
 		);
 	}
-	return <FluentIcon name={button.icon || "apps_add_in"} size={size} style={style} />;
+	// On the header, or on Dynamics 365's light bar, a Fluent glyph takes the surface's colour, not
+	// the theme's foreground: in CBS's dark theme that was white on the white bar (#303 review).
+	return (
+		<FluentIcon
+			name={button.icon || "apps_add_in"}
+			size={size}
+			style={onDark || light ? { color: "inherit", ...style } : style}
+		/>
+	);
 }
