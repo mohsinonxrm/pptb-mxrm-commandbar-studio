@@ -9,6 +9,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.0-beta.1] - 2026-12-12
+
+The first beta of 1.1.0 (npm `beta`): modern commands with JavaScript actions, next to the
+classic ribbon, and a command designer laid out like the one in Power Apps.
+- **Modern commands:** see each one's scope and layer, create, edit and delete JavaScript
+  commands, customise Microsoft's (layer, hide, use the classic button, revert), and publish them
+  with your ribbon changes (#207–#210). Power Fx commands are shown read-only (#211).
+- **The command designer** (#303), and moving items into, out of and within menus (#350).
+- **Uploads** ask for the publisher and the name (#341), and **Browse…** lists every web
+  resource, not just the first 5,000.
+- Requires Power Platform ToolBox 1.2.8 or later, as 1.0 does.
+
 ### ✨ Added
 
 - **Choose the publisher and name of an upload (#341).** Uploading a script or an SVG asks first:
