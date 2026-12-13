@@ -201,6 +201,7 @@ export const WebResourceBrowser: React.FC<WebResourceBrowserProps> = ({ onSelect
 	const [search, setSearch] = useState("");
 	const [typeFilter, setTypeFilter] = useState("all");
 	const [customOnly, setCustomOnly] = useState(true);
+	const [reloadKey, setReloadKey] = useState(0);
 	const [selectedId, setSelectedId] = useState<string | null>(null);
 
 	// The list fills its box, measured whenever what's around it changes (the
@@ -249,26 +250,30 @@ export const WebResourceBrowser: React.FC<WebResourceBrowserProps> = ({ onSelect
 		if (!open) return;
 		// Each opening starts with no choice: the last one may be another caller's (review).
 		setSelectedId(null);
-		setLoading(true);
-		setError(null);
 		setWarning(null);
-		loadWebResources()
-			.then((rows) => setWebResources(rows))
-			.catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)))
-			.finally(() => setLoading(false));
 	}, [open]);
-
-	const reloadResources = async () => {
+	useEffect(() => {
+		if (!open) return;
+		// Custom only reads yours from Dataverse; turned off, every web resource is read (#341).
+		// Only the latest read lands: a slow full read doesn't replace a quicker one after it.
+		let live = true;
 		setLoading(true);
 		setError(null);
-		try {
-			setWebResources(await loadWebResources());
-		} catch (err) {
-			setError(err instanceof Error ? err.message : String(err));
-		} finally {
-			setLoading(false);
-		}
-	};
+		loadWebResources(undefined, { customOnly })
+			.then((rows) => live && setWebResources(rows))
+			.catch(
+				(err: unknown) =>
+					live && setError(err instanceof Error ? err.message : String(err)),
+			)
+			.finally(() => live && setLoading(false));
+		return () => {
+			live = false;
+		};
+	}, [open, customOnly, reloadKey]);
+
+	// Read again through the effect, so a reload after an upload honours Custom only as it is
+	// then, and a later read still wins.
+	const reloadResources = () => setReloadKey((k) => k + 1);
 
 	const encodeFile = (file: File) =>
 		new Promise<string>((resolve, reject) => {
@@ -318,7 +323,7 @@ export const WebResourceBrowser: React.FC<WebResourceBrowserProps> = ({ onSelect
 				guard,
 				onExisting: replaceConfirm.onExisting,
 			});
-			await reloadResources();
+			reloadResources();
 			setWarning(
 				[saved.solutionWarning, saved.publishWarning].filter(Boolean).join(" ") || null,
 			);
