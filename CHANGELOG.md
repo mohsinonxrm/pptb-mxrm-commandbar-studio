@@ -22,6 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   your own web resources. If a later page fails, or Dataverse ever has more than 40 pages, what was
   read is listed and the runtime log says so.
 
+## [1.0.0] - 2026-12-12
 
 Ribbon Workbench parity, a live preview of Unified Interface's command bar, and stable. This
 release is 1.0.0-beta.6 with no further changes; the betas' notes below are the full list.
