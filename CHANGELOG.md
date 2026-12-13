@@ -9,6 +9,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-12
+
+Ribbon Workbench parity, a live preview of Unified Interface's command bar, and stable. This
+release is 1.0.0-beta.6 with no further changes; the betas' notes below are the full list.
+**Requires Power Platform ToolBox 1.2.8 or later** (#292), where 0.10 needed 1.2.7.
+
+### Highlights
+
+- **Everything Microsoft documents for classic ribbon customization**, including Microsoft's own
+  menus: edit their flyouts and split buttons with the whole menu (#112), add, rename or remove
+  menu sections (#326), hide a tab or group (#323), remove an override (#324), and uncustomise an
+  enable or display rule (#325).
+- **Simulate mode (#191, #36):** each location's command bar as Dynamics 365 draws it, including
+  the global command bar, with **Why it shows here**, and adding and moving commands on the bar.
+  Checked side by side with Dynamics 365.
+- **Publish several entities at once** (#115), and say when Unified Interface will lag behind an
+  application-ribbon publish (#306).
+- **Smart-button templates** that open a URL or a web resource (#38), and several values for a web
+  resource's data parameter (#275).
+- **Wording** follows the style shared with FetchXML Studio and Dataverse Request Studio (#310).
+
+### Fixed during the betas
+
+- Simulate shows Open Dashboards only for an entity with an entity dashboard (#337, beta.3).
+- DOMPurify 3.5.1 in the Monaco editor, for a new advisory (beta.4).
+- Simulate's icons in the dark theme, ⋯ menus at their row, entity names in labels, Edit override,
+  and the unhide's location in the publish list (beta.5).
+- A flyout or split button that isn't yours can't be moved, so Publish isn't left refusing a move
+  nobody meant to make (#336, beta.6).
+
 ## [1.0.0-beta.6] - 2026-12-10
 
 A fix to 1.0.0-beta.5 (npm `beta`): #336, the last open 1.0 bug (#318).
