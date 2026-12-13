@@ -193,6 +193,9 @@ Before promoting a beta to `latest`:
   no `support/0.8` line, since 0.9.0 needs the same PPTB (1.2.7).
 - **0.9.x is end of life at 0.10.0** (2026-11-28, by the rule above): 0.9.0 is deprecated on npm
   and gets no `support/0.9` line, since 0.10.0 needs the same PPTB (1.2.7).
+- **0.10.x gets a support window at 1.0.0** (2026-12-12, by the rule above): 1.0.0 needs PPTB
+  1.2.8, where 0.10 needs 1.2.7, so 0.10.x gets critical and security fixes until 2027-01-11, on
+  `support/0.10` if one is needed.
 - Older versions aren't supported. `SECURITY.md` lists the supported versions.
 
 ## Milestones and tracking
