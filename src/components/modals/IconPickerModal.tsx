@@ -32,6 +32,8 @@ import { useRuntimeLogStore } from "@/store/runtimeLogStore";
 import FluentIcon, { fluentIconToSvg } from "@/components/shared/FluentIcon";
 import { WordBreaks } from "@/components/shared/WordBreaks";
 import { AppDialog } from "@/components/shared/AppDialog";
+import { UploadAsDialog } from "@/components/modals/UploadAsDialog";
+import { uploadDisplayName } from "@/utils/webResourceName";
 import { EnvironmentBadge } from "@/components/shell/EnvironmentBadge";
 import {
 	addExistingWebResourceToActiveSolution,
@@ -482,16 +484,11 @@ export const IconPickerModal: React.FC = () => {
 		closeIconPicker();
 	};
 
-	const handleUploadSvg = async (file: File) => {
-		const guard = writeGuard();
-		// Same rule as the Fluent tab: the SVG must land in an unmanaged solution,
-		// or a ribbon referencing it fails to import elsewhere (#19).
-		if (!activeSolution || activeSolution.isManaged) {
-			setIconError(
-				"Select an unmanaged solution first — the SVG is added to it as a web resource.",
-			);
-			return;
-		}
+	const handleUploadSvg = async (
+		file: File,
+		name: string,
+		guard: ReturnType<typeof writeGuard>,
+	) => {
 		setIconError(null);
 		setUploading(true);
 		try {
@@ -504,9 +501,8 @@ export const IconPickerModal: React.FC = () => {
 				};
 				reader.readAsDataURL(file);
 			});
-			const name = `${publisherPrefix || "new"}_/icons/${file.name}`;
 			const saved = await saveWebResource(name, content, 11, {
-				displayName: file.name,
+				displayName: uploadDisplayName(file.name),
 				guard,
 				onExisting: replaceConfirm.onExisting,
 			});
@@ -528,13 +524,30 @@ export const IconPickerModal: React.FC = () => {
 		}
 	};
 
+	// The SVG picked, waiting for its publisher and name (#341), with the connection it was picked
+	// on (#120).
+	const [pendingSvg, setPendingSvg] = useState<{
+		file: File;
+		guard: ReturnType<typeof writeGuard>;
+	} | null>(null);
+	const cancelPendingSvg = React.useCallback(() => setPendingSvg(null), []);
 	const uploadFile = (file: File | undefined) => {
-		if (!file) return;
+		// One at a time: not while one is uploading or waiting for its name.
+		if (!file || uploading || pendingSvg) return;
+		// Same rule as the Fluent tab, checked before asking anything: the SVG must land in an
+		// unmanaged solution, or a ribbon referencing it fails to import elsewhere (#19).
+		if (!activeSolution || activeSolution.isManaged) {
+			setIconError(
+				"Select an unmanaged solution first — the SVG is added to it as a web resource.",
+			);
+			return;
+		}
 		if (!/\.svg$/i.test(file.name)) {
 			setIconError(`${file.name} isn't an SVG file.`);
 			return;
 		}
-		void handleUploadSvg(file);
+		// Its publisher and name first (Upload as, #341).
+		setPendingSvg({ file, guard: writeGuard() });
 	};
 
 	const selectedWebResource = webResourcePath.startsWith("$webresource:")
@@ -544,6 +557,16 @@ export const IconPickerModal: React.FC = () => {
 	return (
 		<>
 			{replaceConfirm.dialog}
+			<UploadAsDialog
+				file={pendingSvg?.file ?? null}
+				folder="icons"
+				onCancel={cancelPendingSvg}
+				onUpload={(name) => {
+					const picked = pendingSvg;
+					setPendingSvg(null);
+					if (picked) void handleUploadSvg(picked.file, name, picked.guard);
+				}}
+			/>
 			<AppDialog
 				open={open}
 				onOpenChange={(o) => !o && closeIconPicker()}

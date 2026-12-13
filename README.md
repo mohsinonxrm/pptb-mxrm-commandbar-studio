@@ -53,7 +53,7 @@ reimagined with React 18, Fluent UI v9, and live Dataverse integration via
 - Provenance notice — names the managed solution and publisher a button comes from
 
 ### ⚡ Command Editor
-- JavaScript function: library (with Browse… to Web Resource Browser), function name, positional CrmParameter editor
+- JavaScript function: library (with Browse… to Web Resource Browser, which lists every web resource and uploads one with the publisher and name you choose, [#341](https://github.com/mohsinonxrm/pptb-mxrm-commandbar-studio/issues/341)), function name, positional CrmParameter editor
 - URL action: address, PassParams, WinMode, named CrmParameters with querystring key; for a web resource, **Values for data** packs name / value pairs into its one `data` parameter and shows the page code that reads them back
 - Power Fx and Custom API actions belong to modern commands (`appaction`), not the classic ribbon: they aren't offered, and an existing one shows as not supported ([#28](https://github.com/mohsinonxrm/pptb-mxrm-commandbar-studio/issues/28))
 - Enable rules + Display rules binding
@@ -80,7 +80,7 @@ reimagined with React 18, Fluent UI v9, and live Dataverse integration via
 ### 🖼️ Icon Picker
 - **Fluent icons** tab — 87 icons with search, a category filter and Regular / Filled; arrow keys move between them, Enter picks one. **Use** uploads it as an SVG web resource in your solution
 - **Web resources** tab — the environment's SVG web resources with search; the first 300 show, and the count says when to search for the rest
-- **Upload SVG** tab — drop an SVG or choose one; it's uploaded as a web resource in your solution
+- **Upload SVG** tab — drop an SVG or choose one; it's uploaded as a web resource in your solution, named with the publisher and name you choose ([#341](https://github.com/mohsinonxrm/pptb-mxrm-commandbar-studio/issues/341))
 
 ### 🗂️ Scaling
 - Read-only for now: Properties shows a tab's groups and scaling steps. Scaling only shapes the classic ribbon; Unified Interface ignores it.

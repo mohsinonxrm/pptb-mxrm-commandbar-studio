@@ -1,6 +1,7 @@
 import { writeGuard } from "@/services/hostConnection";
 import React, {
 	createContext,
+	useCallback,
 	useContext,
 	useEffect,
 	useLayoutEffect,
@@ -49,10 +50,11 @@ import {
 	WebResourceSaveCancelled,
 } from "@/services/dataverse/webResourceService";
 import { useReplaceWebResourceConfirm } from "@/hooks/useReplaceWebResourceConfirm";
-import { useSessionStore } from "@/store/sessionStore";
 import { useRuntimeLogStore } from "@/store/runtimeLogStore";
 import { EnvironmentBadge } from "@/components/shell/EnvironmentBadge";
 import { webResourceBrowserCallbackRegistry } from "@/utils/webResourceBrowserCallback";
+import { UploadAsDialog } from "@/components/modals/UploadAsDialog";
+import { uploadDisplayName } from "@/utils/webResourceName";
 
 /**
  * Choose a web resource (a script library, an icon), or upload one. It uses
@@ -190,7 +192,6 @@ export const WebResourceBrowser: React.FC<WebResourceBrowserProps> = ({ onSelect
 	const replaceConfirm = useReplaceWebResourceConfirm();
 	const open = useUIStore((s) => s.webResourceBrowserOpen);
 	const closeWebResourceBrowser = useUIStore((s) => s.closeWebResourceBrowser);
-	const publisherPrefix = useSessionStore((s) => s.publisherPrefix);
 	const uploadInputRef = useRef<HTMLInputElement>(null);
 	const [webResources, setWebResources] = useState<WebResource[]>([]);
 	const [loading, setLoading] = useState(false);
@@ -249,20 +250,32 @@ export const WebResourceBrowser: React.FC<WebResourceBrowserProps> = ({ onSelect
 		if (!open) return;
 		// Each opening starts with no choice: the last one may be another caller's (review).
 		setSelectedId(null);
+		setWarning(null);
+	}, [open]);
+	useEffect(() => {
+		if (!open) return;
+		// Custom only reads yours from Dataverse; turned off, every web resource is read (#341).
+		// Only the latest read lands: a slow full read doesn't replace a quicker one after it.
+		let live = true;
 		setLoading(true);
 		setError(null);
-		setWarning(null);
-		loadWebResources()
-			.then((rows) => setWebResources(rows))
-			.catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)))
-			.finally(() => setLoading(false));
-	}, [open]);
+		loadWebResources(undefined, { customOnly })
+			.then((rows) => live && setWebResources(rows))
+			.catch(
+				(err: unknown) =>
+					live && setError(err instanceof Error ? err.message : String(err)),
+			)
+			.finally(() => live && setLoading(false));
+		return () => {
+			live = false;
+		};
+	}, [open, customOnly]);
 
 	const reloadResources = async () => {
 		setLoading(true);
 		setError(null);
 		try {
-			setWebResources(await loadWebResources());
+			setWebResources(await loadWebResources(undefined, { customOnly }));
 		} catch (err) {
 			setError(err instanceof Error ? err.message : String(err));
 		} finally {
@@ -281,19 +294,16 @@ export const WebResourceBrowser: React.FC<WebResourceBrowserProps> = ({ onSelect
 			reader.readAsDataURL(file);
 		});
 
-	const inferWebResourceName = (file: File) => {
-		const ext = getExt(file.name);
-		const folder =
-			ext === "js" || ext === "css" || ext === "html" || ext === "xml"
-				? "scripts"
-				: ext === "svg" || ext === "png"
-					? "icons"
-					: "webresources";
-		return `${publisherPrefix || "new"}_/${folder}/${file.name}`;
-	};
+	// The file picked, waiting for its publisher and name (Upload as, #341), with the connection it
+	// was picked on (#120): a switch while the dialog is open doesn't send it to the new one.
+	const [pending, setPending] = useState<{
+		file: File;
+		guard: ReturnType<typeof writeGuard>;
+	} | null>(null);
 
-	const handleUpload = async (file: File) => {
-		const guard = writeGuard(); // uploaded to the connection it was picked on (#120)
+	const cancelPending = useCallback(() => setPending(null), []);
+
+	const handleUpload = async (file: File, name: string, guard: ReturnType<typeof writeGuard>) => {
 		setUploading(true);
 		setWarning(null);
 		try {
@@ -313,8 +323,8 @@ export const WebResourceBrowser: React.FC<WebResourceBrowserProps> = ({ onSelect
 					svg: 11,
 					resx: 12,
 				}[ext] ?? 4;
-			const saved = await saveWebResource(inferWebResourceName(file), content, typeCode, {
-				displayName: file.name,
+			const saved = await saveWebResource(name, content, typeCode, {
+				displayName: uploadDisplayName(file.name),
 				guard,
 				onExisting: replaceConfirm.onExisting,
 			});
@@ -353,6 +363,15 @@ export const WebResourceBrowser: React.FC<WebResourceBrowserProps> = ({ onSelect
 	return (
 		<>
 			{replaceConfirm.dialog}
+			<UploadAsDialog
+				file={pending?.file ?? null}
+				onCancel={cancelPending}
+				onUpload={(name) => {
+					const picked = pending;
+					setPending(null);
+					if (picked) void handleUpload(picked.file, name, picked.guard);
+				}}
+			/>
 			<AppDialog
 				open={open}
 				onOpenChange={(next) => !next && close()}
@@ -394,7 +413,7 @@ export const WebResourceBrowser: React.FC<WebResourceBrowserProps> = ({ onSelect
 					onChange={(e) => {
 						const file = e.target.files?.[0];
 						e.currentTarget.value = "";
-						if (file) void handleUpload(file);
+						if (file) setPending({ file, guard: writeGuard() });
 					}}
 				/>
 				<div className={styles.toolbar}>

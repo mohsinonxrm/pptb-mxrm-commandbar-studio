@@ -88,7 +88,9 @@ export const XmlView: React.FC<{ location: RibbonLocation }> = ({ location }) =>
 		import("monaco-editor/editor/editor.api").IDisposable[]
 	>([]);
 	useEffect(() => {
-		void loadWebResources()
+		// Yours (unmanaged): what a $webresource: you type names, without reading the org's tens of
+		// thousands each time the XML view opens (#341).
+		void loadWebResources(undefined, { customOnly: true })
 			.then((rows) => setWebResourceNames(rows.map((r) => r.name)))
 			.catch(() => setWebResourceNames([]));
 	}, []);
