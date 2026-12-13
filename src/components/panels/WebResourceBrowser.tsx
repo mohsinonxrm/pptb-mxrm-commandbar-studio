@@ -202,6 +202,7 @@ export const WebResourceBrowser: React.FC<WebResourceBrowserProps> = ({ onSelect
 	const [search, setSearch] = useState("");
 	const [typeFilter, setTypeFilter] = useState("all");
 	const [customOnly, setCustomOnly] = useState(true);
+	const [reloadKey, setReloadKey] = useState(0);
 	const [selectedId, setSelectedId] = useState<string | null>(null);
 
 	// The list fills its box, measured whenever what's around it changes (the
@@ -269,19 +270,11 @@ export const WebResourceBrowser: React.FC<WebResourceBrowserProps> = ({ onSelect
 		return () => {
 			live = false;
 		};
-	}, [open, customOnly]);
+	}, [open, customOnly, reloadKey]);
 
-	const reloadResources = async () => {
-		setLoading(true);
-		setError(null);
-		try {
-			setWebResources(await loadWebResources(undefined, { customOnly }));
-		} catch (err) {
-			setError(err instanceof Error ? err.message : String(err));
-		} finally {
-			setLoading(false);
-		}
-	};
+	// Read again through the effect, so a reload after an upload honours Custom only as it is
+	// then, and a later read still wins.
+	const reloadResources = () => setReloadKey((k) => k + 1);
 
 	const encodeFile = (file: File) =>
 		new Promise<string>((resolve, reject) => {
@@ -328,7 +321,7 @@ export const WebResourceBrowser: React.FC<WebResourceBrowserProps> = ({ onSelect
 				guard,
 				onExisting: replaceConfirm.onExisting,
 			});
-			await reloadResources();
+			reloadResources();
 			setWarning(
 				[saved.solutionWarning, saved.publishWarning].filter(Boolean).join(" ") || null,
 			);
