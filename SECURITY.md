@@ -62,8 +62,12 @@ ToolBox (PPTB) and talks to Dataverse only through the host's
 - **0.6.x, 0.7.x, 0.8.x and 0.9.x:** they get no support window, because the next minor needs the same Power
   Platform ToolBox (1.2.7). Update to the latest release.
 
-Use 0.10.0 or later, which requires Power Platform ToolBox 1.2.7 or later; users on an older
-PPTB need to update it. A previous minor keeps a support window only when the next minor
+**0.10.x gets critical and security fixes until 2027-01-11**, 30 days after 1.0.0, on npm
+`support-0.10`, because 1.0 requires a newer Power Platform ToolBox (1.2.8, where 0.10 needs
+1.2.7). After that it gets no further fixes.
+
+Use 1.0.0 or later, which requires Power Platform ToolBox 1.2.8 or later; users on an older
+PPTB need to update it, or stay on 0.10.x until its window ends. A previous minor keeps a support window only when the next minor
 raises that requirement, because only then can users be unable to update. See
 [RELEASING.md](RELEASING.md) → *Supported versions*.
 
