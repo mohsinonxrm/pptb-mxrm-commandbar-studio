@@ -249,20 +249,32 @@ export const WebResourceBrowser: React.FC<WebResourceBrowserProps> = ({ onSelect
 		if (!open) return;
 		// Each opening starts with no choice: the last one may be another caller's (review).
 		setSelectedId(null);
+		setWarning(null);
+	}, [open]);
+	useEffect(() => {
+		if (!open) return;
+		// Custom only reads yours from Dataverse; turned off, every web resource is read (#341).
+		// Only the latest read lands: a slow full read doesn't replace a quicker one after it.
+		let live = true;
 		setLoading(true);
 		setError(null);
-		setWarning(null);
-		loadWebResources()
-			.then((rows) => setWebResources(rows))
-			.catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)))
-			.finally(() => setLoading(false));
-	}, [open]);
+		loadWebResources(undefined, { customOnly })
+			.then((rows) => live && setWebResources(rows))
+			.catch(
+				(err: unknown) =>
+					live && setError(err instanceof Error ? err.message : String(err)),
+			)
+			.finally(() => live && setLoading(false));
+		return () => {
+			live = false;
+		};
+	}, [open, customOnly]);
 
 	const reloadResources = async () => {
 		setLoading(true);
 		setError(null);
 		try {
-			setWebResources(await loadWebResources());
+			setWebResources(await loadWebResources(undefined, { customOnly }));
 		} catch (err) {
 			setError(err instanceof Error ? err.message : String(err));
 		} finally {
