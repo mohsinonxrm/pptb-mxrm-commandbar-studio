@@ -246,6 +246,35 @@ describe("#187 the icon picker", () => {
 		expect(dialog().textContent).toContain("logo.png isn't an SVG file.");
 		await drop(new File(["<svg/>"], "logo.svg", { type: "image/svg+xml" }));
 		await flush();
+		// Upload as (#341): the publisher and name come first, the working solution's offered.
+		expect(svc.saved).toEqual([]);
+		const upload = [...document.querySelectorAll("button")].find(
+			(b) => b.textContent === "Upload",
+		)!;
+		expect(document.body.textContent).toContain("cbs_/icons/logo.svg");
+		await act(async () => upload.click());
+		await flush();
 		expect(svc.saved).toEqual(["cbs_/icons/logo.svg"]);
+	});
+
+	it("without an unmanaged solution it says so before asking for a publisher (#341 review)", async () => {
+		const solution = useSessionStore.getState().activeSolution;
+		act(() => useSessionStore.setState({ activeSolution: null }));
+		act(() => tab("Upload SVG").click());
+		const zone = [...dialog().querySelectorAll("div")].find((d) =>
+			d.textContent?.startsWith("Drop an SVG file here"),
+		)!;
+		await act(async () => {
+			const event = new Event("drop", { bubbles: true }) as Event & {
+				dataTransfer: { files: File[] };
+			};
+			Object.defineProperty(event, "dataTransfer", {
+				value: { files: [new File(["<svg/>"], "logo.svg", { type: "image/svg+xml" })] },
+			});
+			zone.dispatchEvent(event);
+		});
+		expect(dialog().textContent).toContain("Select an unmanaged solution first");
+		expect(document.body.textContent).not.toContain("Upload logo.svg");
+		act(() => useSessionStore.setState({ activeSolution: solution }));
 	});
 });

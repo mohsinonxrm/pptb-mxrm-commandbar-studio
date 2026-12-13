@@ -11,6 +11,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### ✨ Added
 
+- **Choose the publisher and name of an upload (#341).** Uploading a script or an SVG asks first:
+  **Upload as** offers the working solution's publisher and the org's others, and the name after
+  the prefix, which you can change. The name is checked as Dataverse checks it, and the whole name
+  is shown before it's created. A file name with spaces is offered with underscores instead
+  (Dataverse refuses spaces).
+
 - **Move buttons into, out of and within menus (#350).** A flyout or split button's items move
   like any button, between sections, between menus, and between the bar and a menu, and publish
   writes only what the move needs.
@@ -122,6 +128,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     org's component types for this, since they differ between orgs.
 
 ### 🐛 Fixed
+
+- **Browse… listed only the first 5,000 web resources (#341).** Dataverse returns 5,000 rows a
+  page, and an org with Dynamics 365 apps has tens of thousands of web resources (56,241 on the
+  test org), so the list ended at `cc_…`. Web resources of most publishers (`new_`, `msdyn_`,
+  most custom prefixes) were never listed, so their scripts couldn't be chosen. Every page is now
+  read. **Custom only** is filtered by Dataverse, so it opens quickly; the whole list loads when
+  it's turned off. The icon picker's SVGs, the modern command dialog's scripts and the XML view's
+  completions had the same limit.
 
 - **With All apps, one app's modern hide no longer hides a classic button everywhere (#303).**
   Simulate, Why it shows and the command designer took a classic button off the bar when a

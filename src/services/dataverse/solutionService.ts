@@ -143,3 +143,49 @@ export async function fetchSolutionRibbonComponentIds(solutionId: string): Promi
 		);
 	return ids;
 }
+
+/** A publisher whose prefix web resources can be named with (#341). */
+export interface PublisherChoice {
+	prefix: string;
+	name: string;
+	uniqueName: string;
+}
+
+/** Read once per connection: the org's writable publishers that have a prefix. */
+const publishersByConnection = new Map<string, Promise<PublisherChoice[]>>();
+
+/**
+ * The org's publishers you can name an upload with (#341), by friendly name. Microsoft's own
+ * (no customization prefix, or read-only) are left out. An empty list when they can't be read:
+ * the working solution's publisher is still offered.
+ */
+export function fetchPublishers(connection: string): Promise<PublisherChoice[]> {
+	const cached = publishersByConnection.get(connection);
+	if (cached) return cached;
+	// No host API (tests, a lost connection): the working solution's publisher is still offered.
+	const read = Promise.resolve()
+		.then(() =>
+			getDataverseAPI().queryData(
+				"publishers?$select=customizationprefix,friendlyname,uniquename&$filter=isreadonly eq false",
+			),
+		)
+		.then((r) =>
+			((r.value as Array<Record<string, unknown>>) ?? [])
+				.map((p) => ({
+					prefix: String(p["customizationprefix"] ?? "").trim(),
+					name: String(p["friendlyname"] || p["uniquename"] || ""),
+					uniqueName: String(p["uniquename"] ?? ""),
+				}))
+				// Prefixes needn't be unique in Dataverse: one choice per prefix names the same.
+				.filter(
+					(p, i, all) => p.prefix && all.findIndex((x) => x.prefix === p.prefix) === i,
+				)
+				.sort((a, b) => a.name.localeCompare(b.name)),
+		)
+		.catch(() => {
+			publishersByConnection.delete(connection);
+			return [];
+		});
+	publishersByConnection.set(connection, read);
+	return read;
+}
