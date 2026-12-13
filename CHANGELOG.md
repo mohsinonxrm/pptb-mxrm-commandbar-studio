@@ -156,6 +156,19 @@ classic ribbon, and a command designer laid out like the one in Power Apps.
 
 ---
 
+## [1.0.1] - 2026-12-12
+
+### 🐛 Fixed
+
+- **Browse… listed only the first 5,000 web resources (#341).** Dataverse returns 5,000 rows a
+  page, and an org with Dynamics 365 apps has tens of thousands of web resources, so the list
+  ended around `cc_…`. A publisher's scripts named after that (`new_`, `msdyn_` and most custom
+  prefixes) couldn't be chosen. Browse now reads every page. **Custom only** (the default) is
+  filtered by Dataverse, so it still opens quickly; with it off, the whole list loads with a
+  spinner. The icon picker's SVGs are read the same way, and the XML view's completions offer
+  your own web resources. If a later page fails, or Dataverse ever has more than 40 pages, what was
+  read is listed and the runtime log says so.
+
 ## [1.0.0] - 2026-12-12
 
 Ribbon Workbench parity, a live preview of Unified Interface's command bar, and stable. This
