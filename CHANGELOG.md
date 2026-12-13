@@ -19,8 +19,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   prefixes) couldn't be chosen. Browse now reads every page. **Custom only** (the default) is
   filtered by Dataverse, so it still opens quickly; with it off, the whole list loads with a
   spinner. The icon picker's SVGs are read the same way, and the XML view's completions offer
-  your own web resources. If Dataverse ever has more than 40 pages, what was read is listed and
-  the runtime log says so.
+  your own web resources. If a later page fails, or Dataverse ever has more than 40 pages, what was
+  read is listed and the runtime log says so.
 
 
 Ribbon Workbench parity, a live preview of Unified Interface's command bar, and stable. This

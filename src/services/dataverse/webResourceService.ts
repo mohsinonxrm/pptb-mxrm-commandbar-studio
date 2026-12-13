@@ -62,21 +62,33 @@ export async function getWebResources(
 	const rows: unknown[] = [];
 	let page = await api.queryData(query);
 	rows.push(...page.value);
+	// What's read is listed; the rest is said, not silently left out.
+	const partial = (why: string) =>
+		useRuntimeLogStore
+			.getState()
+			.logWarn(
+				"webresource",
+				`Listed the first ${rows.length} web resources: ${why}. The rest aren't listed.`,
+			);
 	for (let n = 1; ; n++) {
 		const next = (page as { "@odata.nextLink"?: string })["@odata.nextLink"];
 		if (!next) break;
 		const relative = /\/api\/data\/v[0-9.]+\/(.+)$/.exec(next)?.[1];
-		if (!relative || n >= MAX_PAGES) {
-			// What's read is listed; the rest is said, not silently left out.
-			useRuntimeLogStore
-				.getState()
-				.logWarn(
-					"webresource",
-					`Listed the first ${rows.length} web resources: ${relative ? `more than ${MAX_PAGES} pages` : "Dataverse's next page couldn't be read"}. Search by name to find the others.`,
-				);
+		if (!relative) {
+			partial("Dataverse's next page couldn't be read");
 			break;
 		}
-		page = await api.queryData(relative);
+		if (n >= MAX_PAGES) {
+			partial(`more than ${MAX_PAGES} pages`);
+			break;
+		}
+		try {
+			page = await api.queryData(relative);
+		} catch (err) {
+			// A later page failing (a throttled request, say) keeps the pages already read.
+			partial(`page ${n + 1} failed (${err instanceof Error ? err.message : String(err)})`);
+			break;
+		}
 		rows.push(...page.value);
 	}
 

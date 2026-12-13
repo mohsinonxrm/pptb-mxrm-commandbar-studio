@@ -68,6 +68,34 @@ describe("#341 every web resource is listed, not the first 5,000", () => {
 		expect(warn[0].message).toContain("Listed the first 40 web resources");
 	});
 
+	it("keeps the pages already read when a later one fails, and says so", async () => {
+		const api = {
+			queryData: vi.fn(async (q: string) => {
+				if (q.includes("$skiptoken")) throw new Error("Too many requests");
+				return {
+					value: [row("cc_a.js")],
+					"@odata.nextLink":
+						"https://org.crm.dynamics.com/api/data/v9.2/webresourceset?$skiptoken=p2",
+				};
+			}),
+		} as unknown as DataverseAPI.API;
+		const list = await getWebResources(api);
+		expect(list.map((w) => w.name)).toEqual(["cc_a.js"]);
+		const warn = useRuntimeLogStore.getState().entries.filter((e) => e.level === "warn");
+		expect(warn[0]?.message).toBe(
+			"Listed the first 1 web resources: page 2 failed (Too many requests). The rest aren't listed.",
+		);
+	});
+
+	it("the first page failing is still an error: nothing was read", async () => {
+		const api = {
+			queryData: vi.fn(async () => {
+				throw new Error("Unauthorized");
+			}),
+		} as unknown as DataverseAPI.API;
+		await expect(getWebResources(api)).rejects.toThrow("Unauthorized");
+	});
+
 	it("stops and says so when the next page's link can't be read", async () => {
 		const api = {
 			queryData: vi.fn(async () => ({
