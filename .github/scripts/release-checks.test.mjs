@@ -4,7 +4,9 @@ import {
 	checkedBranch,
 	changelogSections,
 	checkReleaseFiles,
+	compareVersions,
 	expectedIconSource,
+	previousInLine,
 	readmeRef,
 	readmeUrlFor,
 	releaseNotes,
@@ -320,5 +322,75 @@ See [CHANGELOG.md](https://github.com/o/r/blob/v1.5.0-beta.18/CHANGELOG.md) for 
 				repository: "o/r",
 			}),
 		).toThrow(/no \[9\.9\.9\] section/);
+	});
+});
+
+describe("CHANGELOG headings stay in order and in place (the 1.0.1 slip)", () => {
+	it("orders versions as releases go: betas, rcs, then the release", () => {
+		const order = [
+			"0.9.1",
+			"0.10.0-beta.1",
+			"0.10.0-beta.2",
+			"0.10.0-rc.1",
+			"0.10.0",
+			"0.10.1",
+			"1.0.0",
+		];
+		for (let i = 1; i < order.length; i++) {
+			expect(compareVersions(order[i - 1], order[i])).toBeLessThan(0);
+			expect(compareVersions(order[i], order[i - 1])).toBeGreaterThan(0);
+		}
+		expect(compareVersions("1.0.0-beta.10", "1.0.0-beta.9")).toBeGreaterThan(0);
+		expect(compareVersions("1.0.0", "1.0.0")).toBe(0);
+	});
+
+	it("names the release just before a patch or a later beta, and nothing it can't tell", () => {
+		expect(previousInLine("1.0.1")).toBe("1.0.0");
+		expect(previousInLine("1.0.12")).toBe("1.0.11");
+		expect(previousInLine("1.1.0-beta.2")).toBe("1.1.0-beta.1");
+		expect(previousInLine("1.1.0-rc.3")).toBe("1.1.0-rc.2");
+		expect(previousInLine("1.1.0-beta.1")).toBeUndefined();
+		expect(previousInLine("1.1.0")).toBeUndefined();
+		expect(previousInLine("nonsense")).toBeUndefined();
+	});
+
+	it("fails when the release before this one lost its heading", () => {
+		const lost = changelog.replace("## [1.5.0-beta.17] - 2026-10-31\n\n", "");
+		expect(checkReleaseFiles({ ...files, changelog: lost }).join(" ")).toMatch(
+			/no \[1\.5\.0-beta\.17\] section\. 1\.5\.0-beta\.18 follows it/,
+		);
+		// The 1.0.1 case: a patch needs its X.Y.(Z-1).
+		const v = "1.5.1";
+		const p = {
+			...pkg,
+			version: v,
+			configurations: { readmeUrl: `${raw}/refs/heads/main/README.md` },
+		};
+		const patch = (cl) =>
+			checkReleaseFiles({
+				pkg: p,
+				lock: { version: v, packages: { "": { version: v } } },
+				changelog: cl,
+				badge: versionBadgeSvg(v),
+				readme: rewriteBadgeLines(readme, p),
+				branch: "main",
+			});
+		const withPrevious = changelog
+			.replace("## [1.5.0-beta.18] - 2026-11-01", "## [1.5.1] - 2026-11-02")
+			.replace("## [1.5.0-beta.17] - 2026-10-31", "## [1.5.0] - 2026-10-31");
+		expect(patch(withPrevious)).toEqual([]);
+		expect(patch(withPrevious.replace("## [1.5.0] - 2026-10-31\n\n", "")).join(" ")).toMatch(
+			/no \[1\.5\.0\] section/,
+		);
+	});
+
+	it("fails when an older section sits above a newer one", () => {
+		const swapped = changelog.replace(
+			"## [1.5.0-beta.17] - 2026-10-31\n\n- Older.\n",
+			"## [1.5.0-beta.17] - 2026-10-31\n\n- Older.\n\n## [1.5.0-beta.19] - 2026-10-30\n\n- Misplaced.\n",
+		);
+		expect(checkReleaseFiles({ ...files, changelog: swapped }).join(" ")).toMatch(
+			/\[1\.5\.0-beta\.19\] comes after the older \[1\.5\.0-beta\.17\]/,
+		);
 	});
 });
