@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.0-beta.2] - 2026-12-13
+
+The second beta of 1.1.0 (npm `beta`): modern commands get icons, and Power Fx commands open
+straight in Power Apps' command designer.
+
 ### ✨ Added
 
 - **A modern command's icon can be an SVG (#369).** The command dialog's **Icon** takes a font icon,
