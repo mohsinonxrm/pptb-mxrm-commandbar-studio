@@ -19,6 +19,7 @@ import {
 } from "@/services/modernChanges";
 import {
 	appActionRecord,
+	draftIcon,
 	groupRecord,
 	newModernUniqueName,
 	type ModernCommandDraft,
@@ -114,7 +115,7 @@ export async function createModernCommand(
 			entityLogicalName: target.entityLogicalName,
 			entityMetadataId: target.entityMetadataId,
 			webResourceId,
-			iconWebResourceId: await resolveIcon(draft.iconWebResource),
+			iconWebResourceId: await resolveIcon(draftIcon(draft)),
 		};
 		await guard("Creating the modern command");
 		const id = idOf(
@@ -219,10 +220,10 @@ export async function updateModernCommand(
 						: null
 					: await resolveLibrary(draft.library);
 		// The icon is looked up only when it changes to another one (#369).
-		const iconBefore = (original ? original.iconWebResource : iconWas) ?? "";
+		const iconBefore = (original ? draftIcon(original) : iconWas) ?? "";
 		const iconWebResourceId =
-			draft.iconWebResource.trim() && draft.iconWebResource.trim() !== iconBefore.trim()
-				? await resolveIcon(draft.iconWebResource)
+			draftIcon(draft) && draftIcon(draft) !== iconBefore.trim()
+				? await resolveIcon(draftIcon(draft))
 				: null;
 		const record = appActionRecord(
 			draft,

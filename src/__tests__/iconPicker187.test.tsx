@@ -20,6 +20,10 @@ import { iconPickerCallbackRegistry } from "@/utils/iconPickerCallback";
 const svc = vi.hoisted(() => ({
 	resources: [] as { id: string; name: string; webResourceType: string; isCustom: boolean }[],
 	saved: [] as string[],
+	/** Holds a Fluent icon's upload until it resolves (#369 review). */
+	gate: null as Promise<void> | null,
+	/** What adding an existing web resource to the solution says. */
+	added: {} as { solutionWarning?: string },
 }));
 vi.mock("@/services/dataverse/webResourceService", () => ({
 	loadWebResources: async () => svc.resources,
@@ -27,14 +31,17 @@ vi.mock("@/services/dataverse/webResourceService", () => ({
 		svc.saved.push(name);
 		return {};
 	},
-	addExistingWebResourceToActiveSolution: async () => ({}),
+	addExistingWebResourceToActiveSolution: async () => svc.added,
 	WebResourceSaveCancelled: class extends Error {},
 }));
 vi.mock("@/services/iconWebResource", () => ({
-	ensureFluentIconWebResource: async (name: string, variant: string, prefix: string) => ({
-		name: `${prefix}_/icons/fluent/${name.toLowerCase()}_${variant}.svg`,
-		created: true,
-	}),
+	ensureFluentIconWebResource: async (name: string, variant: string, prefix: string) => {
+		if (svc.gate) await svc.gate;
+		return {
+			name: `${prefix}_/icons/fluent/${name.toLowerCase()}_${variant}.svg`,
+			created: true,
+		};
+	},
 }));
 vi.mock("@/services/hostConnection", () => ({ writeGuard: () => () => {} }));
 
@@ -134,6 +141,8 @@ beforeEach(async () => {
 	useSelectionStore.getState().selectButtonInContext("HomepageGrid", MAIN, GROUP, "cbs.Approve");
 	svc.resources = [];
 	svc.saved = [];
+	svc.gate = null;
+	svc.added = {};
 	container = document.createElement("div");
 	document.body.appendChild(container);
 	root = createRoot(container);
@@ -328,5 +337,36 @@ describe("#369 for a caller waiting for an icon (the modern command dialog)", ()
 		await act(async () => buttonNamed("Use Add")!.click());
 		await flush();
 		expect(approve().image16).toBe("$webresource:cbs_/icons/fluent/add_regular.svg");
+	});
+
+	it("a Cancel while the icon uploads hands nothing back, nor sets the classic button (review)", async () => {
+		let release!: () => void;
+		svc.gate = new Promise<void>((r) => (release = r));
+		const got: string[] = [];
+		await reopenFor((n) => got.push(n));
+		act(() => buttonNamed("Add")!.click());
+		act(() => buttonNamed("Use Add")!.click());
+		act(() => buttonNamed("Cancel")!.click());
+		await act(async () => release());
+		await flush();
+		expect(got).toEqual([]);
+		expect(approve().image16).toBeUndefined();
+	});
+
+	it("hands the web resource back and closes even with a note, which goes to the Console (review)", async () => {
+		svc.resources = [
+			{ id: "wr1", name: "cbs_/icons/approve.svg", webResourceType: "svg", isCustom: true },
+		];
+		svc.added = { solutionWarning: "It isn't in an unmanaged solution." };
+		const got: string[] = [];
+		await reopenFor((n) => got.push(n));
+		act(() => tab("Web resources").click());
+		await flush();
+		act(() => buttonNamed("cbs_/icons/approve.svg")!.click());
+		await act(async () => buttonNamed("Use web resource")!.click());
+		await flush();
+		expect(got).toEqual(["cbs_/icons/approve.svg"]);
+		expect(useUIStore.getState().iconPickerOpen).toBe(false);
+		expect(approve().image16).toBeUndefined();
 	});
 });

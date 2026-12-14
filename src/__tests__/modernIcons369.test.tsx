@@ -17,7 +17,12 @@ import {
 	sameCustomisation,
 	type ModernCommandDraft,
 } from "@/services/modernCommandDraft";
-import { applyModernChanges, stageModernChange, type ModernChange } from "@/services/modernChanges";
+import {
+	applyModernChanges,
+	normalizeModernChanges,
+	stageModernChange,
+	type ModernChange,
+} from "@/services/modernChanges";
 import {
 	createModernCommand,
 	resolveIcon,
@@ -359,5 +364,75 @@ describe("#369 choosing the icon in the dialog", () => {
 		// The font icon was cleared when the SVG was chosen.
 		expect(after.value).toBe("");
 		expect(document.body.textContent).not.toContain(ICON);
+	});
+});
+
+describe("#369 review", () => {
+	it("a second edit keeps 'no icon' as loaded, so the first edit's icon is still written", () => {
+		const d = draftOf();
+		const first: ModernChange = {
+			kind: "update",
+			id: ID,
+			draft: { ...d, iconWebResource: ICON },
+			label: "Approve",
+			iconWas: "",
+		};
+		const second: ModernChange = {
+			kind: "update",
+			id: ID,
+			draft: { ...d, iconWebResource: ICON, tooltipTitle: "Approve it" },
+			label: "Approve",
+			iconWas: "",
+		};
+		const [folded] = stageModernChange(stageModernChange([], first), second);
+		expect(folded).toMatchObject({ iconWas: "" });
+		const record = appActionRecord(
+			(folded as Extract<ModernChange, { kind: "update" }>).draft,
+			ctx(),
+			{ create: false, iconWas: "" },
+		);
+		expect(record[BIND]).toBe(`/webresourceset(${ICON_ID})`);
+	});
+
+	it("a draft saved before #369 restores without an icon instead of breaking", () => {
+		const legacy = (d: ModernCommandDraft) => {
+			const { iconWebResource: _drop, ...rest } = d;
+			void _drop;
+			return rest as ModernCommandDraft;
+		};
+		const cmd = mapAppActionRow(row())!;
+		const old: ModernChange[] = [
+			{
+				kind: "update",
+				id: ID,
+				draft: legacy({ ...draftOfCommand(cmd).draft, label: "OK" }),
+				label: "Approve",
+			},
+			{
+				kind: "create",
+				id: "new:a",
+				draft: legacy({
+					...emptyModernDraft({
+						prefix: "cbstest",
+						location: 1,
+						sequence: 10,
+						appModuleId: null,
+					}),
+					label: "A",
+				}),
+			},
+		];
+		// Read as no icon even without normalising…
+		expect(() =>
+			applyModernChanges([cmd], old, {
+				logicalName: "cbstest_ribbontest",
+				metadataId: ENTITY_MD,
+			}),
+		).not.toThrow();
+		// …and restored with the field filled in.
+		const fixed = normalizeModernChanges(old);
+		for (const c of fixed)
+			if (c.kind === "create" || c.kind === "update")
+				expect(c.draft.iconWebResource).toBe("");
 	});
 });

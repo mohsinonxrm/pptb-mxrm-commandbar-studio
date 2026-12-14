@@ -292,7 +292,7 @@ export function sameCustomisation(a: ModernCommandDraft, b: ModernCommandDraft):
 			d.tooltipDescription.trim(),
 			d.accessibilityText.trim(),
 			d.fontIcon.trim(),
-			d.iconWebResource.trim(),
+			draftIcon(d),
 			d.sequence,
 			d.hidden,
 			d.disabled,
@@ -318,6 +318,12 @@ const bind = (set: string, id: string) => `/${set}(${id})`;
 const ICON_BIND = "IconWebResourceId@odata.bind";
 
 /**
+ * A draft's icon web resource, trimmed. A draft saved in the browser before #369 has none (review):
+ * it reads as no icon.
+ */
+export const draftIcon = (d: ModernCommandDraft): string => (d.iconWebResource ?? "").trim();
+
+/**
  * The icon's lookup (#369), sent only when it changes: bound to the new web resource, or cleared
  * when a command that had one no longer does. `was` is the icon the row has; unknown, an update
  * never clears.
@@ -328,7 +334,7 @@ function iconField(
 	create: boolean,
 	was?: string,
 ): Record<string, unknown> {
-	const now = draft.iconWebResource.trim();
+	const now = draftIcon(draft);
 	if (!create && now === (was ?? "").trim()) return {};
 	if (now)
 		return ctx.iconWebResourceId
@@ -365,7 +371,7 @@ export function appActionRecord(
 			),
 		);
 		// The icon by its name: both sides were built with the new one's id.
-		Object.assign(changed, iconField(draft, ctx, false, opts.original.iconWebResource));
+		Object.assign(changed, iconField(draft, ctx, false, draftIcon(opts.original)));
 		return changed;
 	}
 	const text = (s: string) => (s.trim() ? s.trim() : null);

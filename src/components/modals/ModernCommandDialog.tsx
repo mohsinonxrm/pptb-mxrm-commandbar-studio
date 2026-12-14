@@ -147,6 +147,12 @@ function ParameterRow({
  * Creates or edits a JavaScript modern command (#208). It's written to Dataverse on Save, not at
  * Publish, and joins the working solution.
  */
+/** A loaded command's icon web resource, "" for none; undefined for one not in Dataverse yet. */
+function loadedIcon(id: string): string | undefined {
+	const loaded = useModernCommandStore.getState().commands.find((c) => c.id === id);
+	return loaded ? (loaded.iconWebResourceName ?? "") : undefined;
+}
+
 export const ModernCommandDialog: React.FC = () => {
 	const styles = useStyles();
 	const dialog = useModernCommandStore((s) => s.dialog);
@@ -258,7 +264,8 @@ export const ModernCommandDialog: React.FC = () => {
 				draft,
 				label: customise ? customise.original.label : dialog.draft.label,
 				version: was?.pending === "create" ? undefined : was?.version,
-				iconWas: was?.iconWebResourceName,
+				// As loaded from Dataverse, not as shown with earlier edits applied (#369 review).
+				iconWas: loadedIcon(dialog.id),
 				...(customise ? { original: customise.original } : {}),
 			},
 			{

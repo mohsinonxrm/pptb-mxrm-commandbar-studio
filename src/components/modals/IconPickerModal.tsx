@@ -378,7 +378,9 @@ export const IconPickerModal: React.FC = () => {
 	const forCaller = () => iconPickerCallbackRegistry.hasPending();
 
 	const handleSelectFluentIcon = async () => {
-		if (!selectedIcon || (!forCaller() && (!selectedButtonId || !selectedGroupId))) return;
+		// Decided now (#369 review): a Cancel while it uploads mustn't send it to a classic button.
+		const caller = forCaller();
+		if (!selectedIcon || (!caller && (!selectedButtonId || !selectedGroupId))) return;
 		// Bound now (#120): the icon is saved to the connection it was picked on.
 		const guard = writeGuard();
 		const logs = useRuntimeLogStore.getState();
@@ -413,8 +415,10 @@ export const IconPickerModal: React.FC = () => {
 					`Publishing icon web resource ${wr.name} failed: ${wr.publishError}. Pick the icon again or publish customizations before using the button.`,
 				);
 			}
-			if (forCaller()) iconPickerCallbackRegistry.invoke(wr.name);
-			else if (selectedButtonId && selectedGroupId)
+			if (caller) {
+				// Still waiting, unless the picker was cancelled meanwhile.
+				if (forCaller()) iconPickerCallbackRegistry.invoke(wr.name);
+			} else if (selectedButtonId && selectedGroupId)
 				setButtonProp(location, tabId, selectedGroupId, selectedButtonId, {
 					icon: toSnakeCase(selectedIcon),
 					image16: `$webresource:${wr.name}`,
@@ -440,7 +444,8 @@ export const IconPickerModal: React.FC = () => {
 	};
 
 	const handleSelectWebResource = async () => {
-		if (!webResourcePath || (!forCaller() && (!selectedButtonId || !selectedGroupId))) return;
+		const caller = forCaller();
+		if (!webResourcePath || (!caller && (!selectedButtonId || !selectedGroupId))) return;
 		// Always with the `$webresource:` directive (#158): a typed bare name or
 		// /WebResources/ path made no solution dependency and lost the icon.
 		const path = webResourceRef(webResourcePath);
@@ -453,6 +458,12 @@ export const IconPickerModal: React.FC = () => {
 		const name = path.startsWith("$webresource:")
 			? path.slice("$webresource:".length).trim()
 			: null;
+		// A caller binds the web resource itself: it needs its name, which a typed path that isn't
+		// one (a URL, say) doesn't give.
+		if (caller && !name) {
+			setIconError("Choose a web resource: this icon needs one, not a path.");
+			return;
+		}
 		let note: string | null = null;
 		if (name) {
 			setUploading(true);
@@ -480,14 +491,13 @@ export const IconPickerModal: React.FC = () => {
 				setUploading(false);
 			}
 		}
-		if (forCaller()) {
-			// A caller binds the web resource itself: it needs its name, which a typed path that
-			// isn't one (a URL, say) doesn't give.
-			if (!name) {
-				setIconError("Choose a web resource: this icon needs one, not a path.");
-				return;
-			}
-			iconPickerCallbackRegistry.invoke(name);
+		if (caller) {
+			// Handed over once, unless the picker was cancelled meanwhile; the note goes to the
+			// Console, since the picker closes (a second Use would have no caller, review).
+			if (forCaller() && name) iconPickerCallbackRegistry.invoke(name);
+			if (note) logs.logWarn("webresource", note);
+			closeIconPicker();
+			return;
 		} else if (selectedButtonId && selectedGroupId)
 			setButtonProp(location, tabId, selectedGroupId, selectedButtonId, {
 				image16: path,

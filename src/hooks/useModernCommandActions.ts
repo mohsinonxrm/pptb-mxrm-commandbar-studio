@@ -56,7 +56,7 @@ export function useModernCommandActions(command: ModernCommand) {
 				draft: { ...draft, ...patch },
 				label: loaded?.label ?? command.label,
 				version: loaded?.version,
-				iconWas: loaded?.iconWebResourceName,
+				iconWas: loaded ? (loaded.iconWebResourceName ?? "") : undefined,
 				original: original ?? draft,
 			},
 			{ op: "Customise modern command", target: command.label },
@@ -78,7 +78,8 @@ export function useModernCommandActions(command: ModernCommand) {
 				draft: { ...draft, hidden: !command.hidden },
 				label: command.label,
 				version: command.version,
-				iconWas: command.iconWebResourceName,
+				// As loaded, not as shown with earlier edits applied (#369 review).
+				iconWas: loaded ? (loaded.iconWebResourceName ?? "") : undefined,
 			},
 			{
 				op: command.hidden ? "Show modern command" : "Hide modern command",

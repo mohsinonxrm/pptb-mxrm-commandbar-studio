@@ -6,6 +6,7 @@
  * (`publishModernChanges`), and the canvas draws the loaded commands with it applied.
  */
 import {
+	draftIcon,
 	sameCustomisation,
 	serializeModernParameters,
 	type ModernCommandDraft,
@@ -93,6 +94,31 @@ function pendingFamily(changes: readonly ModernChange[], id: string): Set<string
 			}
 	}
 	return family;
+}
+
+/**
+ * A restored draft's changes with today's fields (#369 review): a draft saved before an icon could
+ * be chosen has none, which is no icon.
+ */
+export function normalizeModernChanges(changes: readonly ModernChange[]): ModernChange[] {
+	const fill = (d: ModernCommandDraft): ModernCommandDraft =>
+		typeof d.iconWebResource === "string" ? d : { ...d, iconWebResource: "" };
+	return changes.map((c) => {
+		switch (c.kind) {
+			case "create":
+				return { ...c, draft: fill(c.draft) };
+			case "update":
+				return {
+					...c,
+					draft: fill(c.draft),
+					...(c.original ? { original: fill(c.original) } : {}),
+				};
+			case "createGroup":
+				return { ...c, menu: fill(c.menu) };
+			default:
+				return c;
+		}
+	});
 }
 
 /**
@@ -262,9 +288,9 @@ function applyDraft(cmd: ModernCommand, draft: ModernCommandDraft): ModernComman
 		tooltipDescription: text(draft.tooltipDescription),
 		accessibilityText: text(draft.accessibilityText),
 		fontIcon: text(draft.fontIcon),
-		iconWebResourceName: text(draft.iconWebResource),
+		iconWebResourceName: draftIcon(draft) || undefined,
 		iconWebResourceId:
-			draft.iconWebResource.trim() && draft.iconWebResource.trim() === cmd.iconWebResourceName
+			draftIcon(draft) && draftIcon(draft) === cmd.iconWebResourceName
 				? cmd.iconWebResourceId
 				: undefined,
 		sequence: draft.sequence,
@@ -366,7 +392,7 @@ function customisationText(was: ModernCommandDraft, now: ModernCommandDraft): st
 		now.tooltipDescription.trim() !== was.tooltipDescription.trim() ||
 		now.accessibilityText.trim() !== was.accessibilityText.trim() ||
 		now.fontIcon.trim() !== was.fontIcon.trim() ||
-		now.iconWebResource.trim() !== was.iconWebResource.trim() ||
+		draftIcon(now) !== draftIcon(was) ||
 		now.sequence !== was.sequence;
 	if (appearance) parts.push(parts.length ? "and more" : "its appearance or order");
 	return parts.length ? parts.join(", ") : undefined;
