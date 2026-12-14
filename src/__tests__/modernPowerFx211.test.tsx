@@ -21,6 +21,7 @@ import {
 } from "@/services/modernCommandDraft";
 import {
 	commandDesignerUrl,
+	opensInCommandDesigner,
 	fetchEnvironmentId,
 	makerPortalHost,
 } from "@/services/dataverse/makerPortal";
@@ -76,6 +77,29 @@ describe("#211 links into the maker portal", () => {
 		expect(commandDesignerUrl(ENV, "not-an-id")).toBe(
 			`https://make.powerapps.com/environments/${ENV}/apps`,
 		);
+	});
+
+	it("opens the command designer on an entity's command in one app (#370)", () => {
+		const at = (location: number, entity = "cbstest_ribbontest") =>
+			commandDesignerUrl(ENV, SALES, undefined, { entity, location });
+		const designer = (l: number) =>
+			`https://make.powerapps.com/e/${ENV}/s/00000001-0000-0000-0001-00000000009b/n/cbstest_ribbontest/a/${SALES}/l/${l}/command`;
+		for (const l of [0, 1, 2, 3]) expect(at(l)).toBe(designer(l));
+		expect(at(1, "CbsTest_RibbonTest")).toBe(designer(1));
+		const appDesigner = `https://make.powerapps.com/e/${ENV}/s/00000001-0000-0000-0001-00000000009b/app/edit/${SALES}`;
+		// The global header and dashboards aren't in the command designer; nor is a global command.
+		expect(at(5)).toBe(appDesigner);
+		expect(at(6)).toBe(appDesigner);
+		expect(commandDesignerUrl(ENV, SALES, undefined, { location: 1 })).toBe(appDesigner);
+		expect(at(1, "bad/entity")).toBe(appDesigner);
+		// Every app: no app to open it in.
+		expect(
+			commandDesignerUrl(ENV, null, undefined, { entity: "cbstest_ribbontest", location: 1 }),
+		).toBe(`https://make.powerapps.com/environments/${ENV}/apps`);
+		expect(opensInCommandDesigner(SALES, { entity: "cbstest_ribbontest", location: 0 })).toBe(
+			true,
+		);
+		expect(opensInCommandDesigner(SALES, { entity: "cbstest_ribbontest" })).toBe(false);
 	});
 
 	it("uses the maker portal of the connection's cloud (#211 review)", () => {
@@ -218,7 +242,7 @@ describe("#211 in the properties pane", () => {
 		return container.querySelector('[aria-label="Modern command properties"]')!;
 	};
 
-	it("names its functions, offers nothing that writes it, and opens the app designer", async () => {
+	it("names its functions, offers nothing that writes it, and opens the command designer (#370)", async () => {
 		const pane = show(powerFxRow());
 		expect(pane.textContent).toContain("Power Fx (edit in the command designer)");
 		expect(pane.textContent).toContain(
@@ -229,6 +253,25 @@ describe("#211 in the properties pane", () => {
 		const buttons = [...pane.querySelectorAll("button")].map((b) => b.textContent);
 		for (const write of ["Edit", "Delete", "Customise", "Hide", "Revert"])
 			expect(buttons).not.toContain(write);
+		expect(pane.textContent).toContain(
+			"Open it in the command designer in the browser, on Sales Hub's main grid.",
+		);
+		const link = [...pane.querySelectorAll("button, a")].find(
+			(l) => l.textContent === "Open it in the command designer",
+		) as HTMLElement;
+		await act(async () => {
+			link.click();
+			await new Promise((r) => setTimeout(r, 0));
+		});
+		expect(openInConnectionBrowser).toHaveBeenCalledWith(
+			`https://make.powerapps.com/e/${ENV}/s/00000001-0000-0000-0001-00000000009b/n/cbstest_ribbontest/a/${SALES}/l/1/command`,
+			"primary",
+		);
+	});
+
+	it("a global command keeps the app designer: the command designer needs one entity (#370)", async () => {
+		const pane = show(powerFxRow({ context: 0, contextvalue: null }));
+		expect(pane.textContent).toContain("then under Pages");
 		const link = [...pane.querySelectorAll("button, a")].find(
 			(l) => l.textContent === "Open Sales Hub in the app designer",
 		) as HTMLElement;
@@ -263,7 +306,7 @@ describe("#211 in the properties pane", () => {
 		useSessionStore.setState({ connectionUrl: "https://p211-offline.example" });
 		const pane = show(powerFxRow());
 		const link = [...pane.querySelectorAll("button, a")].find(
-			(l) => l.textContent === "Open Sales Hub in the app designer",
+			(l) => l.textContent === "Open it in the command designer",
 		) as HTMLElement;
 		await act(async () => {
 			link.click();
@@ -275,7 +318,7 @@ describe("#211 in the properties pane", () => {
 		root = createRoot(container);
 		delete (window as { toolboxAPI?: unknown }).toolboxAPI;
 		const noHost = show(powerFxRow());
-		expect(noHost.textContent).not.toContain("Open Sales Hub in the app designer");
+		expect(noHost.textContent).not.toContain("Open it in the command designer");
 		expect(noHost.textContent).toContain("Edit it in the app's app designer in Power Apps");
 	});
 
