@@ -19,6 +19,7 @@ import {
 } from "@/services/modernChanges";
 import {
 	appActionRecord,
+	draftIcon,
 	groupRecord,
 	newModernUniqueName,
 	type ModernCommandDraft,
@@ -47,6 +48,20 @@ export async function resolveLibrary(name: string): Promise<string | null> {
 	const wr = await loadWebResourceByName(trimmed);
 	if (!wr) throw new Error(`There's no web resource named ${trimmed}.`);
 	if (wr.webResourceType !== "js") throw new Error(`${trimmed} isn't a JavaScript web resource.`);
+	return wr.id;
+}
+
+/** Web resource types an icon can be (#369): SVG, PNG, JPG, GIF and ICO. */
+const ICON_TYPES = new Set(["svg", "png", "jpg", "gif", "ico"]);
+
+/** The icon's web resource id (#369): it must exist and be an image. Null for no icon. */
+export async function resolveIcon(name: string): Promise<string | null> {
+	const trimmed = name.trim().replace(/^\$webresource:/i, "");
+	if (!trimmed) return null;
+	const wr = await loadWebResourceByName(trimmed);
+	if (!wr) throw new Error(`There's no web resource named ${trimmed}.`);
+	if (!ICON_TYPES.has(wr.webResourceType))
+		throw new Error(`${trimmed} isn't an image web resource, so it can't be an icon.`);
 	return wr.id;
 }
 
@@ -100,6 +115,7 @@ export async function createModernCommand(
 			entityLogicalName: target.entityLogicalName,
 			entityMetadataId: target.entityMetadataId,
 			webResourceId,
+			iconWebResourceId: await resolveIcon(draftIcon(draft)),
 		};
 		await guard("Creating the modern command");
 		const id = idOf(
@@ -189,6 +205,8 @@ export async function updateModernCommand(
 	target: ModernWriteTarget,
 	guard: WriteGuard = assertWorkspaceConnection,
 	original?: ModernCommandDraft,
+	/** The icon's web resource name the row has (#369); a customisation's is in `original`. */
+	iconWas?: string,
 ): Promise<ModernWriteResult> {
 	try {
 		// A customisation that keeps the library needn't look it up: both sides of the diff match.
@@ -201,14 +219,21 @@ export async function updateModernCommand(
 						? "unchanged"
 						: null
 					: await resolveLibrary(draft.library);
+		// The icon is looked up only when it changes to another one (#369).
+		const iconBefore = (original ? draftIcon(original) : iconWas) ?? "";
+		const iconWebResourceId =
+			draftIcon(draft) && draftIcon(draft) !== iconBefore.trim()
+				? await resolveIcon(draftIcon(draft))
+				: null;
 		const record = appActionRecord(
 			draft,
 			{
 				entityLogicalName: target.entityLogicalName,
 				entityMetadataId: target.entityMetadataId,
 				webResourceId,
+				iconWebResourceId,
 			},
-			{ create: false, original },
+			{ create: false, original, iconWas },
 		);
 		// Into the solution first: it doesn't change the row, so if the PATCH fails a retry still
 		// finds the version it was loaded at (#209 review).
@@ -428,6 +453,7 @@ export async function publishModernChanges(
 					target,
 					guard,
 					change.original,
+					change.iconWas,
 				);
 				if (!result.ok) return fail(`${change.label}: ${result.error}`);
 				updated.set(change.id, change.version);

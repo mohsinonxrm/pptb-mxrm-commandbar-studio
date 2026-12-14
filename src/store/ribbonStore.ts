@@ -81,6 +81,7 @@ import {
 import { plural } from "@/utils/plural";
 import {
 	modernChangeKey,
+	normalizeModernChanges,
 	remapModernChanges,
 	stageModernChange,
 	type ModernChange,
@@ -1466,8 +1467,8 @@ export function restoredChange(
 	};
 	return {
 		...workspace,
-		// Drafts saved before #210 have none.
-		modernChanges: workspace.modernChanges ?? [],
+		// Drafts saved before #210 have none; before #369, no icon field.
+		modernChanges: normalizeModernChanges(workspace.modernChanges ?? []),
 		pendingUnhides: {
 			entity: stillHidden("entity"),
 			application: stillHidden("application"),

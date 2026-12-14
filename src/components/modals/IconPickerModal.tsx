@@ -27,6 +27,7 @@ import { CloudArrowUpRegular } from "@fluentui/react-icons";
 import { useUIStore } from "@/store/uiStore";
 import { useRibbonStore } from "@/store/ribbonStore";
 import { useSelectionStore } from "@/store/selectionStore";
+import { iconPickerCallbackRegistry } from "@/utils/iconPickerCallback";
 import { useSessionStore } from "@/store/sessionStore";
 import { useRuntimeLogStore } from "@/store/runtimeLogStore";
 import FluentIcon, { fluentIconToSvg } from "@/components/shared/FluentIcon";
@@ -345,6 +346,8 @@ export const IconPickerModal: React.FC = () => {
 		if (!open) {
 			setIconError(null);
 			setIconNote(null);
+			// Cancel, or closed some other way: a waiting caller gets nothing (#369).
+			iconPickerCallbackRegistry.clear();
 		}
 	}, [open]);
 
@@ -371,8 +374,13 @@ export const IconPickerModal: React.FC = () => {
 		);
 	}, [search, category]);
 
+	// For a caller waiting for an icon (the modern command dialog, #369), not the selected button.
+	const forCaller = () => iconPickerCallbackRegistry.hasPending();
+
 	const handleSelectFluentIcon = async () => {
-		if (!selectedIcon || !selectedButtonId || !selectedGroupId) return;
+		// Decided now (#369 review): a Cancel while it uploads mustn't send it to a classic button.
+		const caller = forCaller();
+		if (!selectedIcon || (!caller && (!selectedButtonId || !selectedGroupId))) return;
 		// Bound now (#120): the icon is saved to the connection it was picked on.
 		const guard = writeGuard();
 		const logs = useRuntimeLogStore.getState();
@@ -407,11 +415,15 @@ export const IconPickerModal: React.FC = () => {
 					`Publishing icon web resource ${wr.name} failed: ${wr.publishError}. Pick the icon again or publish customizations before using the button.`,
 				);
 			}
-			setButtonProp(location, tabId, selectedGroupId, selectedButtonId, {
-				icon: toSnakeCase(selectedIcon),
-				image16: `$webresource:${wr.name}`,
-				image32: `$webresource:${wr.name}`,
-			});
+			if (caller) {
+				// Still waiting, unless the picker was cancelled meanwhile.
+				if (forCaller()) iconPickerCallbackRegistry.invoke(wr.name);
+			} else if (selectedButtonId && selectedGroupId)
+				setButtonProp(location, tabId, selectedGroupId, selectedButtonId, {
+					icon: toSnakeCase(selectedIcon),
+					image16: `$webresource:${wr.name}`,
+					image32: `$webresource:${wr.name}`,
+				});
 			logs.logInfo(
 				"webresource",
 				`${wr.created ? "Uploaded" : "Reusing"} icon web resource ${wr.name} (solution ${activeSolution.uniqueName}).`,
@@ -432,7 +444,8 @@ export const IconPickerModal: React.FC = () => {
 	};
 
 	const handleSelectWebResource = async () => {
-		if (!webResourcePath || !selectedButtonId || !selectedGroupId) return;
+		const caller = forCaller();
+		if (!webResourcePath || (!caller && (!selectedButtonId || !selectedGroupId))) return;
 		// Always with the `$webresource:` directive (#158): a typed bare name or
 		// /WebResources/ path made no solution dependency and lost the icon.
 		const path = webResourceRef(webResourcePath);
@@ -445,6 +458,12 @@ export const IconPickerModal: React.FC = () => {
 		const name = path.startsWith("$webresource:")
 			? path.slice("$webresource:".length).trim()
 			: null;
+		// A caller binds the web resource itself: it needs its name, which a typed path that isn't
+		// one (a URL, say) doesn't give.
+		if (caller && !name) {
+			setIconError("Choose a web resource: this icon needs one, not a path.");
+			return;
+		}
 		let note: string | null = null;
 		if (name) {
 			setUploading(true);
@@ -472,10 +491,18 @@ export const IconPickerModal: React.FC = () => {
 				setUploading(false);
 			}
 		}
-		setButtonProp(location, tabId, selectedGroupId, selectedButtonId, {
-			image16: path,
-			image32: path,
-		});
+		if (caller) {
+			// Handed over once, unless the picker was cancelled meanwhile; the note goes to the
+			// Console, since the picker closes (a second Use would have no caller, review).
+			if (forCaller() && name) iconPickerCallbackRegistry.invoke(name);
+			if (note) logs.logWarn("webresource", note);
+			closeIconPicker();
+			return;
+		} else if (selectedButtonId && selectedGroupId)
+			setButtonProp(location, tabId, selectedGroupId, selectedButtonId, {
+				image16: path,
+				image32: path,
+			});
 		if (note) {
 			// Keep the dialog open so the note is seen; the icon is already applied.
 			setIconNote(note);

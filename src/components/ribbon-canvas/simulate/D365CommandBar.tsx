@@ -23,6 +23,7 @@ import {
 	SettingsRegular,
 } from "@fluentui/react-icons";
 import { RibbonButtonIcon } from "@/components/shared/RibbonButtonIcon";
+import { ModernCommandIcon } from "@/components/shared/ModernCommandIcon";
 import type { SimulatedEntry } from "@/services/uciPreview/bar";
 import { D365 } from "./d365Theme";
 import { BarEditingContext, COPY_DRAG_TYPE, type BarEditing } from "./barEditing";
@@ -610,6 +611,13 @@ const BarCommand = forwardRef<
 							<RibbonButtonIcon button={entry.button} size={20} onDark />
 						) : entry.kind === "system" ? (
 							(SYSTEM_ICONS[entry.id] ?? <AddRegular fontSize={20} />)
+						) : hasModernIcon(entry) ? (
+							<ModernCommandIcon
+								webResource={entry.command.iconWebResourceName}
+								fontIcon={entry.command.fontIcon}
+								size={20}
+								onDark
+							/>
 						) : (
 							<AddRegular fontSize={20} />
 						)}
@@ -623,6 +631,16 @@ const BarCommand = forwardRef<
 							<RibbonButtonIcon button={entry.button} size={16} light />
 						</span>
 					)}
+					{hasModernIcon(entry) && (
+						<span className={styles.icon}>
+							<ModernCommandIcon
+								webResource={entry.command.iconWebResourceName}
+								fontIcon={entry.command.fontIcon}
+								size={16}
+								light
+							/>
+						</span>
+					)}
 					<span className={styles.label}>{text}</span>
 					{menu && split && <span className={styles.splitDivider} aria-hidden="true" />}
 					{menu && <ChevronDownRegular fontSize={12} className={styles.chevron} />}
@@ -631,6 +649,16 @@ const BarCommand = forwardRef<
 		</button>
 	);
 });
+
+/** A modern command with an icon of its own (#369): an SVG web resource or a font icon. */
+function hasModernIcon(
+	entry: SimulatedEntry,
+): entry is Extract<SimulatedEntry, { kind: "modern" }> {
+	return (
+		entry.kind === "modern" &&
+		!!(entry.command.iconWebResourceName?.trim() || entry.command.fontIcon?.trim())
+	);
+}
 
 /** ⋮: the commands that didn't fit, in the bar's order. */
 function MoreCommands({
@@ -686,6 +714,13 @@ function MoreItem({ entry, text, reason, onChoose }: BarCommandProps) {
 			icon={
 				entry.kind === "classic" ? (
 					<RibbonButtonIcon button={entry.button} size={16} light />
+				) : hasModernIcon(entry) ? (
+					<ModernCommandIcon
+						webResource={entry.command.iconWebResourceName}
+						fontIcon={entry.command.fontIcon}
+						size={16}
+						light
+					/>
 				) : undefined
 			}
 			secondaryContent={

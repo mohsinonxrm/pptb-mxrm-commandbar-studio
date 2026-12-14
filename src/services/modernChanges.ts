@@ -6,6 +6,7 @@
  * (`publishModernChanges`), and the canvas draws the loaded commands with it applied.
  */
 import {
+	draftIcon,
 	sameCustomisation,
 	serializeModernParameters,
 	type ModernCommandDraft,
@@ -24,6 +25,8 @@ export type ModernChange =
 			label: string;
 			/** `versionnumber` when it was loaded: a different one at Publish means someone changed it. */
 			version?: string;
+			/** The icon's web resource name as loaded (#369): Publish writes the icon only if it changed. */
+			iconWas?: string;
 			/**
 			 * A managed command's values as loaded (#209): the change is a customisation, an Active
 			 * layer with only what differs from these, and the command joins the solution.
@@ -94,6 +97,31 @@ function pendingFamily(changes: readonly ModernChange[], id: string): Set<string
 }
 
 /**
+ * A restored draft's changes with today's fields (#369 review): a draft saved before an icon could
+ * be chosen has none, which is no icon.
+ */
+export function normalizeModernChanges(changes: readonly ModernChange[]): ModernChange[] {
+	const fill = (d: ModernCommandDraft): ModernCommandDraft =>
+		typeof d.iconWebResource === "string" ? d : { ...d, iconWebResource: "" };
+	return changes.map((c) => {
+		switch (c.kind) {
+			case "create":
+				return { ...c, draft: fill(c.draft) };
+			case "update":
+				return {
+					...c,
+					draft: fill(c.draft),
+					...(c.original ? { original: fill(c.original) } : {}),
+				};
+			case "createGroup":
+				return { ...c, menu: fill(c.menu) };
+			default:
+				return c;
+		}
+	});
+}
+
+/**
  * The list with one more change, folded into what's there: editing a command that isn't created
  * yet changes its create, deleting it drops the create and its items, and a second edit of a
  * loaded command replaces the first. The version is the one the command was loaded at for the
@@ -127,6 +155,8 @@ export function stageModernChange(
 							...change,
 							label: earlier.label,
 							version: change.version ?? earlier.version,
+							// As loaded, before the first edit: the command on screen has it applied.
+							iconWas: earlier.iconWas ?? change.iconWas,
 							// What it was before the first customisation.
 							original: earlier.original ?? change.original,
 						}
@@ -258,6 +288,11 @@ function applyDraft(cmd: ModernCommand, draft: ModernCommandDraft): ModernComman
 		tooltipDescription: text(draft.tooltipDescription),
 		accessibilityText: text(draft.accessibilityText),
 		fontIcon: text(draft.fontIcon),
+		iconWebResourceName: draftIcon(draft) || undefined,
+		iconWebResourceId:
+			draftIcon(draft) && draftIcon(draft) === cmd.iconWebResourceName
+				? cmd.iconWebResourceId
+				: undefined,
 		sequence: draft.sequence,
 		hidden: draft.hidden,
 		disabled: draft.disabled,
@@ -316,7 +351,11 @@ function groupOfDraft(
 	entity: { logicalName: string; metadataId?: string },
 ): ModernCommand {
 	return {
-		...commandOfDraft(id, { ...menu, type: "button", library: "", parentId: menuId }, entity),
+		...commandOfDraft(
+			id,
+			{ ...menu, type: "button", library: "", iconWebResource: "", parentId: menuId },
+			entity,
+		),
 		name: `${menu.name.trim()}.Group`,
 		type: "group",
 		sequence: 10,
@@ -353,6 +392,7 @@ function customisationText(was: ModernCommandDraft, now: ModernCommandDraft): st
 		now.tooltipDescription.trim() !== was.tooltipDescription.trim() ||
 		now.accessibilityText.trim() !== was.accessibilityText.trim() ||
 		now.fontIcon.trim() !== was.fontIcon.trim() ||
+		draftIcon(now) !== draftIcon(was) ||
 		now.sequence !== was.sequence;
 	if (appearance) parts.push(parts.length ? "and more" : "its appearance or order");
 	return parts.length ? parts.join(", ") : undefined;
