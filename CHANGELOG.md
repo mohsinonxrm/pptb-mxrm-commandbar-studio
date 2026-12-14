@@ -9,6 +9,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.0-beta.2] - 2026-12-13
+
+The second beta of 1.1.0 (npm `beta`): modern commands get icons, and Power Fx commands open
+straight in Power Apps' command designer.
+
+### ✨ Added
+
+- **A modern command's icon can be an SVG (#369).** The command dialog's **Icon** takes a font icon,
+  as before, or **Choose SVG…** opens the icon picker: a Fluent icon (added to the working solution
+  as an SVG web resource, as for classic buttons), an existing SVG web resource, or an upload.
+  Choosing one clears the other. Publish binds the command's icon web resource, writing it only when
+  it changes and clearing it when it's removed. Simulate and the command designer now draw modern
+  commands' icons: the SVG, or the font icon's glyph.
+
+- **A Power Fx command opens straight in Power Apps' command designer (#370).** Its Properties link
+  went to the app designer, with steps to find the command bar from there. For an entity's command
+  in one app it now opens the command designer itself, on the command's entity, app and location
+  (main form, main grid, sub-grid or associated grid; each checked live). A global command, or one in
+  every app, keeps the app designer link, since the command designer needs one entity and one app.
+
 ## [1.1.0-beta.1] - 2026-12-12
 
 The first beta of 1.1.0 (npm `beta`): modern commands with JavaScript actions, next to the

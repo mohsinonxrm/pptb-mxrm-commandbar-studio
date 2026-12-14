@@ -46,6 +46,7 @@ import { canDeleteControl, isGlobalOobReadOnly } from "@/utils/ribbonProvenance"
 import { GLOBAL_NEW_GROUP_ID, newButtonBlockedReason } from "@/utils/globalTab";
 import { LOCATION_INFO } from "@/constants/locationInfo";
 import { RibbonButtonIcon } from "@/components/shared/RibbonButtonIcon";
+import { ModernCommandIcon } from "@/components/shared/ModernCommandIcon";
 import { ConfirmDialog } from "@/components/modals/ConfirmDialog";
 import { ButtonContextMenu, type ButtonMenuTarget } from "@/components/shared/ButtonContextMenu";
 import { useButtonActions } from "@/hooks/useButtonActions";
@@ -566,6 +567,8 @@ interface Row {
 	/** A classic control: its icon, and its menu. */
 	button?: RibbonButton;
 	modern?: boolean;
+	/** A modern command's own icon (#369): its SVG web resource or font icon. */
+	modernIcon?: { webResource?: string; fontIcon?: string };
 	choose: () => void;
 	/** Its menu's items. */
 	children: Row[];
@@ -573,6 +576,13 @@ interface Row {
 	top: SimulatedEntry;
 	/** A menu item's place: its menu and section (#350). */
 	inMenu?: { parentId: string; sectionId: string };
+}
+
+/** A modern command's own icon, if it has one (#369). */
+function iconOf(c: ModernCommand): Row["modernIcon"] {
+	return c.iconWebResourceName?.trim() || c.fontIcon?.trim()
+		? { webResource: c.iconWebResourceName, fontIcon: c.fontIcon }
+		: undefined;
 }
 
 function modernItems(node: ModernCommandNode | undefined): ModernCommand[] {
@@ -666,6 +676,7 @@ function CommandsList({
 					key: `m:${m.command.id}`,
 					id: m.command.uniqueName,
 					modern: true,
+					modernIcon: iconOf(m.command),
 					choose: () => selectCommand(m.command.id),
 					children: modernItems(node).map((c) => ({
 						key: `m:${c.id}`,
@@ -674,6 +685,7 @@ function CommandsList({
 						...(c.hidden ? { offBar: "Hidden" } : {}),
 						mine: !c.managed,
 						modern: true,
+						modernIcon: iconOf(c),
 						choose: () => selectCommand(c.id),
 						children: [],
 						top: m,
@@ -870,7 +882,15 @@ function CommandsList({
 						hint && styles[`drop_${hint}`],
 					)}
 					iconBefore={
-						r.button ? <RibbonButtonIcon button={r.button} size={16} /> : undefined
+						r.button ? (
+							<RibbonButtonIcon button={r.button} size={16} />
+						) : r.modernIcon ? (
+							<ModernCommandIcon
+								webResource={r.modernIcon.webResource}
+								fontIcon={r.modernIcon.fontIcon}
+								size={16}
+							/>
+						) : undefined
 					}
 					aside={
 						<>

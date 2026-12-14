@@ -61,7 +61,7 @@ else needs a manual edit:
 | What | How | Checked by |
 |---|---|---|
 | **Version** (semver: `X.Y.Z`, `X.Y.Z-beta.N` or `X.Y.Z-rc.N`) in `package.json` and `package-lock.json` | `npm version X.Y.Z[-beta.N] --no-git-tag-version` updates both | `check-release.mjs` (CI and `release.yml`); the tag must match too |
-| **CHANGELOG** | Rename `## [Unreleased]` to `## [X.Y.Z] - YYYY-MM-DD` and add an empty `## [Unreleased]` above it | `check-release.mjs`: the newest section is the version, dated, with entries |
+| **CHANGELOG** | Rename `## [Unreleased]` to `## [X.Y.Z] - YYYY-MM-DD` and add an empty `## [Unreleased]` above it | `check-release.mjs`: the newest section is the version, dated, with entries; dated sections go newest first; and the release just before it in its line (`X.Y.(Z-1)` before a patch, the previous `beta.N` or `rc.N`) still has its heading, since an edit that drops it runs two releases' notes together (as the 1.0.1 prep did) |
 | **Version badge** (`assets/badges/version.svg`), the **README's badge lines** and **`readmeUrl`** | `npm run version-badge` (`-- --support` for a support release) | `check-release.mjs`: the file is what the script writes for the version, every badge line reads the version's tag, and `configurations.readmeUrl` reads the branch it's released from (*Tool icon and README images*) |
 | **Icon** | Nothing to do: the build bundles the gold Insider icon for `-beta.N` / `-rc.N` and the release icon for `X.Y.Z` | `check-release.mjs --dist` compares `dist/icons/icon.svg` with the right source |
 | **npm package** | Published by `release.yml` on the tag, with provenance, to `beta`, `latest` or `support-X.Y` | `release.yml` |

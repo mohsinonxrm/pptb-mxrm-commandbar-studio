@@ -18,7 +18,11 @@ import { useModernCommandActions } from "@/hooks/useModernCommandActions";
 import { useRibbonStore } from "@/store/ribbonStore";
 import { groupIdOf, isPendingId } from "@/services/modernChanges";
 import { describeFormula, describeModernCommand, layerLabel } from "@/services/modernCommands";
-import { commandDesignerUrl, fetchEnvironmentId } from "@/services/dataverse/makerPortal";
+import {
+	commandDesignerUrl,
+	fetchEnvironmentId,
+	opensInCommandDesigner,
+} from "@/services/dataverse/makerPortal";
 import {
 	draftOfCommand,
 	emptyModernDraft,
@@ -31,7 +35,7 @@ import { ConfirmDialog } from "@/components/modals/ConfirmDialog";
 import { useState } from "react";
 import { Button } from "@fluentui/react-components";
 import { AddRegular, DeleteRegular, EditRegular, CopyRegular } from "@fluentui/react-icons";
-import type { ModernCommand } from "@/types/modernCommand";
+import { APP_ACTION_LOCATION_LABELS, type ModernCommand } from "@/types/modernCommand";
 import { WhyItShows } from "./WhyItShows";
 
 const useStyles = makeStyles({
@@ -97,6 +101,12 @@ function PowerFxSection({ command, appName }: { command: ModernCommand; appName?
 	const [unreadable, setUnreadable] = useState(false);
 	// Only where the host opens links (PPTB; not every host has it, #211 review).
 	const canOpen = typeof window.toolboxAPI?.utils?.openInConnectionBrowser === "function";
+	// An entity's command in one app opens straight in the command designer (#370).
+	const place = {
+		entity: command.scope === "entity" ? command.contextValue : undefined,
+		location: command.location,
+	};
+	const direct = opensInCommandDesigner(command.appModuleId, place);
 	const formulas = [
 		command.action === "formula"
 			? { label: "OnSelect", value: describeFormula(command.onSelectFormula) }
@@ -116,7 +126,7 @@ function PowerFxSection({ command, appName }: { command: ModernCommand; appName?
 			}
 			await window.toolboxAPI?.utils
 				?.openInConnectionBrowser(
-					commandDesignerUrl(env, command.appModuleId, connection),
+					commandDesignerUrl(env, command.appModuleId, connection, place),
 					"primary",
 				)
 				.catch(() => undefined);
@@ -140,7 +150,15 @@ function PowerFxSection({ command, appName }: { command: ModernCommand; appName?
 				only the functions are shown. Command Bar Studio doesn&apos;t change Power Fx
 				commands.
 			</Caption1>
-			{canOpen ? (
+			{canOpen && direct ? (
+				<Caption1>
+					<Link inline disabled={opening} onClick={() => void open()}>
+						Open it in the command designer
+					</Link>{" "}
+					in the browser, on {appName ?? "the app"}&apos;s{" "}
+					{(APP_ACTION_LOCATION_LABELS[command.location] ?? "command bar").toLowerCase()}.
+				</Caption1>
+			) : canOpen ? (
 				<Caption1>
 					<Link inline disabled={opening} onClick={() => void open()}>
 						{command.appModuleId
