@@ -99,6 +99,11 @@ export interface ModernCommandDraft {
 	accessibilityText: string;
 	/** `fonticon`, such as `$clientsvg:Add`. */
 	fontIcon: string;
+	/**
+	 * The icon's web resource name (`iconwebresourceid`, an SVG), or empty for none (#369). The
+	 * dialog keeps it and the font icon apart: choosing one clears the other.
+	 */
+	iconWebResource: string;
 	/** The `name`: commands of a narrower scope with the same name override this one. */
 	name: string;
 	scope: "entity" | "all";
@@ -199,6 +204,7 @@ export function emptyModernDraft(input: {
 		tooltipDescription: "",
 		accessibilityText: "",
 		fontIcon: "",
+		iconWebResource: "",
 		name: defaultModernName(input.prefix, label),
 		scope: "entity",
 		appModuleId: input.appModuleId,
@@ -230,6 +236,7 @@ export function draftOfCommand(cmd: ModernCommand): {
 			tooltipDescription: cmd.tooltipDescription ?? "",
 			accessibilityText: cmd.accessibilityText ?? "",
 			fontIcon: cmd.fontIcon ?? "",
+			iconWebResource: cmd.iconWebResourceName ?? "",
 			name: cmd.name,
 			scope: cmd.scope,
 			appModuleId: cmd.appModuleId,
@@ -285,6 +292,7 @@ export function sameCustomisation(a: ModernCommandDraft, b: ModernCommandDraft):
 			d.tooltipDescription.trim(),
 			d.accessibilityText.trim(),
 			d.fontIcon.trim(),
+			d.iconWebResource.trim(),
 			d.sequence,
 			d.hidden,
 			d.disabled,
@@ -301,9 +309,33 @@ export interface ModernWriteContext {
 	entityMetadataId: string;
 	/** The library's web resource id, or null for no action (or a dropdown). */
 	webResourceId: string | null;
+	/** The icon's web resource id (#369), or null for none. */
+	iconWebResourceId?: string | null;
 }
 
 const bind = (set: string, id: string) => `/${set}(${id})`;
+
+const ICON_BIND = "IconWebResourceId@odata.bind";
+
+/**
+ * The icon's lookup (#369), sent only when it changes: bound to the new web resource, or cleared
+ * when a command that had one no longer does. `was` is the icon the row has; unknown, an update
+ * never clears.
+ */
+function iconField(
+	draft: ModernCommandDraft,
+	ctx: ModernWriteContext,
+	create: boolean,
+	was?: string,
+): Record<string, unknown> {
+	const now = draft.iconWebResource.trim();
+	if (!create && now === (was ?? "").trim()) return {};
+	if (now)
+		return ctx.iconWebResourceId
+			? { [ICON_BIND]: bind("webresourceset", ctx.iconWebResourceId) }
+			: {};
+	return !create && was?.trim() ? { [ICON_BIND]: null } : {};
+}
 
 /**
  * The `appaction` record of a draft. A create sends scope, app, location, parent and unique name
@@ -320,14 +352,21 @@ export function appActionRecord(
 		 * managed command's layer holds just the changes and the rest stays Microsoft's.
 		 */
 		original?: ModernCommandDraft;
+		/** The icon's web resource name the row has now, for an update (#369). */
+		iconWas?: string;
 	},
 ): Record<string, unknown> {
 	if (!opts.create && opts.original) {
 		const was = appActionRecord(opts.original, ctx, { create: false });
 		const now = appActionRecord(draft, ctx, { create: false });
-		return Object.fromEntries(
-			Object.entries(now).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(was[k])),
+		const changed = Object.fromEntries(
+			Object.entries(now).filter(
+				([k, v]) => k !== ICON_BIND && JSON.stringify(v) !== JSON.stringify(was[k]),
+			),
 		);
+		// The icon by its name: both sides were built with the new one's id.
+		Object.assign(changed, iconField(draft, ctx, false, opts.original.iconWebResource));
+		return changed;
 	}
 	const text = (s: string) => (s.trim() ? s.trim() : null);
 	const withAction = draft.type !== "dropdown" && !!ctx.webResourceId;
@@ -354,6 +393,7 @@ export function appActionRecord(
 			"webresourceset",
 			ctx.webResourceId!,
 		);
+	Object.assign(record, iconField(draft, ctx, opts.create, opts.iconWas));
 	// An update leaves the command's visibility (its classic rules, say) as it is.
 	if (!opts.create) return record;
 	record.visibilitytype = 0;

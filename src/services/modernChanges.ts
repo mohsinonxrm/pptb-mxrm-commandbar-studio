@@ -24,6 +24,8 @@ export type ModernChange =
 			label: string;
 			/** `versionnumber` when it was loaded: a different one at Publish means someone changed it. */
 			version?: string;
+			/** The icon's web resource name as loaded (#369): Publish writes the icon only if it changed. */
+			iconWas?: string;
 			/**
 			 * A managed command's values as loaded (#209): the change is a customisation, an Active
 			 * layer with only what differs from these, and the command joins the solution.
@@ -127,6 +129,8 @@ export function stageModernChange(
 							...change,
 							label: earlier.label,
 							version: change.version ?? earlier.version,
+							// As loaded, before the first edit: the command on screen has it applied.
+							iconWas: earlier.iconWas ?? change.iconWas,
 							// What it was before the first customisation.
 							original: earlier.original ?? change.original,
 						}
@@ -258,6 +262,11 @@ function applyDraft(cmd: ModernCommand, draft: ModernCommandDraft): ModernComman
 		tooltipDescription: text(draft.tooltipDescription),
 		accessibilityText: text(draft.accessibilityText),
 		fontIcon: text(draft.fontIcon),
+		iconWebResourceName: text(draft.iconWebResource),
+		iconWebResourceId:
+			draft.iconWebResource.trim() && draft.iconWebResource.trim() === cmd.iconWebResourceName
+				? cmd.iconWebResourceId
+				: undefined,
 		sequence: draft.sequence,
 		hidden: draft.hidden,
 		disabled: draft.disabled,
@@ -316,7 +325,11 @@ function groupOfDraft(
 	entity: { logicalName: string; metadataId?: string },
 ): ModernCommand {
 	return {
-		...commandOfDraft(id, { ...menu, type: "button", library: "", parentId: menuId }, entity),
+		...commandOfDraft(
+			id,
+			{ ...menu, type: "button", library: "", iconWebResource: "", parentId: menuId },
+			entity,
+		),
 		name: `${menu.name.trim()}.Group`,
 		type: "group",
 		sequence: 10,
@@ -353,6 +366,7 @@ function customisationText(was: ModernCommandDraft, now: ModernCommandDraft): st
 		now.tooltipDescription.trim() !== was.tooltipDescription.trim() ||
 		now.accessibilityText.trim() !== was.accessibilityText.trim() ||
 		now.fontIcon.trim() !== was.fontIcon.trim() ||
+		now.iconWebResource.trim() !== was.iconWebResource.trim() ||
 		now.sequence !== was.sequence;
 	if (appearance) parts.push(parts.length ? "and more" : "its appearance or order");
 	return parts.length ? parts.join(", ") : undefined;

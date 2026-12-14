@@ -37,11 +37,21 @@ import {
 import { resolveLibrary } from "@/services/dataverse/modernCommandWriteService";
 import { loadWebResources } from "@/services/dataverse/webResourceService";
 import { APP_ACTION_LOCATION_LABELS } from "@/types/modernCommand";
+import { ModernCommandIcon } from "@/components/shared/ModernCommandIcon";
+import { useUIStore } from "@/store/uiStore";
+import { iconPickerCallbackRegistry } from "@/utils/iconPickerCallback";
 
 const useStyles = makeStyles({
 	form: { display: "flex", flexDirection: "column", gap: tokens.spacingVerticalM },
 	row: { display: "flex", gap: tokens.spacingHorizontalM, flexWrap: "wrap" },
 	grow: { flex: "1 1 200px", minWidth: 0 },
+	iconRow: {
+		display: "flex",
+		alignItems: "center",
+		gap: tokens.spacingHorizontalS,
+		minWidth: 0,
+	},
+	iconName: { flex: "1 1 auto", minWidth: 0, overflowWrap: "anywhere" },
 	param: { display: "flex", gap: tokens.spacingHorizontalS, alignItems: "center" },
 	paramValue: { flex: 1, minWidth: 0 },
 	note: { color: tokens.colorNeutralForeground3 },
@@ -153,6 +163,7 @@ export const ModernCommandDialog: React.FC = () => {
 	const [nameEdited, setNameEdited] = useState(false);
 	const scriptNames = useScriptNames(!!dialog && draft?.type !== "dropdown");
 	const [libraryQuery, setLibraryQuery] = useState("");
+	const openIconPicker = useUIStore((s) => s.openIconPicker);
 
 	useEffect(() => {
 		setDraft(dialog?.draft ?? null);
@@ -180,6 +191,13 @@ export const ModernCommandDialog: React.FC = () => {
 		dialog.kind === "edit" ? dialog.customise?.original : undefined,
 	);
 	const set = (patch: Partial<ModernCommandDraft>) => setDraft({ ...draft, ...patch });
+	// The icon picker (#369): an SVG web resource in the working solution. It replaces a font icon.
+	const chooseIcon = () => {
+		iconPickerCallbackRegistry.set((name) =>
+			setDraft((d) => (d ? { ...d, iconWebResource: name, fontIcon: "" } : d)),
+		);
+		openIconPicker();
+	};
 	const appName = (id: string | null) =>
 		id === null ? "All apps" : (apps.find((a) => a.id === id)?.name ?? id);
 	const paramsLocked = dialog.kind === "edit" && !dialog.parametersReadable;
@@ -240,6 +258,7 @@ export const ModernCommandDialog: React.FC = () => {
 				draft,
 				label: customise ? customise.original.label : dialog.draft.label,
 				version: was?.pending === "create" ? undefined : was?.version,
+				iconWas: was?.iconWebResourceName,
 				...(customise ? { original: customise.original } : {}),
 			},
 			{
@@ -542,13 +561,43 @@ export const ModernCommandDialog: React.FC = () => {
 				<div className={styles.row}>
 					<Field
 						label="Icon"
-						hint="A font icon, like $clientsvg:Add."
+						hint={
+							draft.iconWebResource
+								? "An SVG web resource. Remove it to use a font icon instead."
+								: "A font icon, like $clientsvg:Add, or choose an SVG."
+						}
 						className={styles.grow}
 					>
-						<Input
-							value={draft.fontIcon}
-							onChange={(_, d) => set({ fontIcon: d.value })}
-						/>
+						{draft.iconWebResource ? (
+							<div className={styles.iconRow}>
+								<ModernCommandIcon webResource={draft.iconWebResource} size={20} />
+								<Text className={styles.iconName} title={draft.iconWebResource}>
+									{draft.iconWebResource}
+								</Text>
+								<Button size="small" onClick={chooseIcon}>
+									Change…
+								</Button>
+								<Button
+									size="small"
+									appearance="subtle"
+									onClick={() => set({ iconWebResource: "" })}
+								>
+									Remove
+								</Button>
+							</div>
+						) : (
+							<div className={styles.iconRow}>
+								<Input
+									className={styles.iconName}
+									aria-label="Font icon"
+									value={draft.fontIcon}
+									onChange={(_, d) => set({ fontIcon: d.value })}
+								/>
+								<Button size="small" onClick={chooseIcon}>
+									Choose SVG…
+								</Button>
+							</div>
+						)}
 					</Field>
 					<Field label="Tooltip title" className={styles.grow}>
 						<Input

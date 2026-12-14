@@ -16,6 +16,7 @@ import { useUIStore } from "@/store/uiStore";
 import type { RibbonDefinition, RibbonLocation } from "@/types/ribbon";
 import type { Solution } from "@/types/solution";
 
+import { iconPickerCallbackRegistry } from "@/utils/iconPickerCallback";
 const svc = vi.hoisted(() => ({
 	resources: [] as { id: string; name: string; webResourceType: string; isCustom: boolean }[],
 	saved: [] as string[],
@@ -276,5 +277,56 @@ describe("#187 the icon picker", () => {
 		expect(dialog().textContent).toContain("Select an unmanaged solution first");
 		expect(document.body.textContent).not.toContain("Upload logo.svg");
 		act(() => useSessionStore.setState({ activeSolution: solution }));
+	});
+});
+
+describe("#369 for a caller waiting for an icon (the modern command dialog)", () => {
+	const reopenFor = async (cb: (name: string) => void) => {
+		act(() => useUIStore.getState().closeIconPicker());
+		iconPickerCallbackRegistry.set(cb);
+		act(() => useUIStore.getState().openIconPicker());
+		await flush();
+	};
+
+	it("hands back a Fluent icon's web resource, and leaves the selected button alone", async () => {
+		const got: string[] = [];
+		await reopenFor((n) => got.push(n));
+		act(() => buttonNamed("Add")!.click());
+		await act(async () => buttonNamed("Use Add")!.click());
+		await flush();
+		expect(got).toEqual(["cbs_/icons/fluent/add_regular.svg"]);
+		expect(approve().image16).toBeUndefined();
+		expect(useUIStore.getState().iconPickerOpen).toBe(false);
+		expect(iconPickerCallbackRegistry.hasPending()).toBe(false);
+	});
+
+	it("hands back a chosen web resource", async () => {
+		svc.resources = [
+			{ id: "wr1", name: "cbs_/icons/approve.svg", webResourceType: "svg", isCustom: true },
+		];
+		const got: string[] = [];
+		await reopenFor((n) => got.push(n));
+		act(() => tab("Web resources").click());
+		await flush();
+		act(() => buttonNamed("cbs_/icons/approve.svg")!.click());
+		await act(async () => buttonNamed("Use web resource")!.click());
+		await flush();
+		expect(got).toEqual(["cbs_/icons/approve.svg"]);
+		expect(approve().image16).toBeUndefined();
+	});
+
+	it("Cancel hands back nothing, and the next opening is for the selected button again", async () => {
+		const got: string[] = [];
+		await reopenFor((n) => got.push(n));
+		act(() => buttonNamed("Cancel")!.click());
+		await flush();
+		expect(got).toEqual([]);
+		expect(iconPickerCallbackRegistry.hasPending()).toBe(false);
+		act(() => useUIStore.getState().openIconPicker());
+		await flush();
+		act(() => buttonNamed("Add")!.click());
+		await act(async () => buttonNamed("Use Add")!.click());
+		await flush();
+		expect(approve().image16).toBe("$webresource:cbs_/icons/fluent/add_regular.svg");
 	});
 });
