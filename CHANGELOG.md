@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### ✨ Added
+
+- **A Power Fx command opens straight in Power Apps' command designer (#370).** Its Properties link
+  went to the app designer, with steps to find the command bar from there. For an entity's command
+  in one app it now opens the command designer itself, on the command's entity, app and location
+  (main form, main grid, sub-grid or associated grid; each checked live). A global command, or one in
+  every app, keeps the app designer link, since the command designer needs one entity and one app.
+
 ## [1.1.0-beta.1] - 2026-12-12
 
 The first beta of 1.1.0 (npm `beta`): modern commands with JavaScript actions, next to the
