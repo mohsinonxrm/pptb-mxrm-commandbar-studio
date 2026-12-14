@@ -11,6 +11,39 @@ export const VERSION_PATTERN =
 
 export const isPrerelease = (version) => version.includes("-");
 
+/**
+ * Release order of two versions of VERSION_PATTERN's shapes: negative when a is older. A
+ * pre-release comes before its release, and beta before rc.
+ */
+export function compareVersions(a, b) {
+	const parts = (v) => {
+		const m = VERSION_PATTERN.exec(v);
+		if (!m) return undefined;
+		// No pre-release sorts after any: [label rank, N]
+		const pre = m[5] ? [m[5] === "beta" ? 0 : 1, Number(m[6])] : [2, 0];
+		return [Number(m[1]), Number(m[2]), Number(m[3]), ...pre];
+	};
+	const x = parts(a);
+	const y = parts(b);
+	if (!x || !y) return 0;
+	for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return x[i] - y[i];
+	return 0;
+}
+
+/**
+ * The version released just before this one in its line, when it can be told: X.Y.(Z-1) before a
+ * patch, and the previous beta or rc of the same version. Undefined for a first beta or rc, or an
+ * X.Y.0 (what came before depends on the betas).
+ */
+export function previousInLine(version) {
+	const m = VERSION_PATTERN.exec(version ?? "");
+	if (!m) return undefined;
+	const [, major, minor, patch, , label, n] = m;
+	if (label)
+		return Number(n) > 1 ? `${major}.${minor}.${patch}-${label}.${Number(n) - 1}` : undefined;
+	return Number(patch) > 0 ? `${major}.${minor}.${Number(patch) - 1}` : undefined;
+}
+
 /** Where the README's version badge lives: repo-hosted, since PPTB's README viewer doesn't allow img.shields.io */
 export const BADGE_PATH = "assets/badges/version.svg";
 
@@ -210,6 +243,22 @@ export function checkReleaseFiles({ pkg, lock, changelog, badge, readme, branch 
 	}
 	const duplicates = sections.filter((s) => s.name === version).length;
 	if (duplicates > 1) problems.push(`CHANGELOG.md has ${duplicates} [${version}] sections.`);
+	// Newest first: a section out of order is usually a merge resolved the wrong way round.
+	const dated = sections.filter((s) => VERSION_PATTERN.test(s.name));
+	const outOfOrder = dated.findIndex(
+		(s, i) => i > 0 && compareVersions(dated[i - 1].name, s.name) < 0,
+	);
+	if (outOfOrder > 0)
+		problems.push(
+			`CHANGELOG.md's [${dated[outOfOrder].name}] comes after the older [${dated[outOfOrder - 1].name}]: sections go newest first.`,
+		);
+	// The release before this one keeps its heading: an edit that drops it runs two releases'
+	// notes together, as the 1.0.1 prep did with [1.0.0].
+	const previous = previousInLine(version);
+	if (previous && !sections.some((s) => s.name === previous))
+		problems.push(
+			`CHANGELOG.md has no [${previous}] section. ${version} follows it, so its heading must still be there: check that adding [${version}] didn't replace it.`,
+		);
 	// git can check the badge out with CRLF endings; compare the content
 	if (badge?.replace(/\r\n/g, "\n") !== versionBadgeSvg(version)) {
 		problems.push(`${BADGE_PATH} isn't the ${version} badge. Run \`npm run version-badge\`.`);
